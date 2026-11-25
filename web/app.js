@@ -91,7 +91,7 @@ function showHelp() {
     <ol class="guide-list"><li><div><b>拍下商品</b>一张背景简单、单件商品完整入镜的正面照即可。可以补充同款的近景照片，帮助提取纹理。</div></li>
     <li><div><b>识别品类</b>登录后上传图片。支持上衣、裤子、鞋、眼镜、耳环、项链和戒指。</div></li>
     <li><div><b>打开镜头</b>根据提示将对应部位放入画面。在均匀光线下缓慢转动，观察三维预览。</div></li></ol>
-    <p class="modal-copy">厚度、背面和贴合程度由照片估算。摄像头画面在设备上处理。</p>
+    <p class="modal-copy">也可以现场拍摄、Ctrl+V 粘贴图片或读取公开 HTTPS 图片链接。试穿时可保存照片和最长 12 秒的短片；支持的桌面浏览器可打开悬浮窗口。厚度、背面和贴合程度由照片估算，摄像头画面在设备上处理。</p>
     <button class="primary full" id="guide-upload">上传商品</button>`);
   $('#guide-upload').onclick = () => requireLogin(() => showUpload());
 }
@@ -181,9 +181,12 @@ renderSamples();
 $('#upload').onclick = $('#closet-upload').onclick = () => requireLogin(() => showUpload());
 
 function showUpload(sample = null) {
-  const version = openView(`<h2 id="dialog-title">上传商品</h2><p class="modal-copy">选择一件商品的清晰正面照，尽量让商品完整入镜。</p>
-    <form id="product-form"><label class="upload-label" id="drop-zone">${icon('photo')}<img id="file-preview" alt="已选商品预览" hidden><span id="main-name">选择或拖入商品主图</span><small>JPG、PNG 或 WebP</small>
+  const version = openView(`<h2 id="dialog-title">上传商品</h2><p class="modal-copy">选择一件商品的清晰正面照，尽量让商品完整入镜。支持拖拽或 Ctrl+V 粘贴图片。</p>
+   <form id="product-form"><label class="upload-label" id="drop-zone">${icon('photo')}<img id="file-preview" alt="已选商品预览" hidden><span id="main-name">选择或拖入商品主图</span><small>JPG、PNG 或 WebP</small>
     <input aria-label="商品主图" type="file" id="main-file" accept="image/jpeg,image/png,image/webp"></label>
+    <div class="upload-methods"><button type="button" class="secondary" id="take-photo">${icon('camera')}拍摄商品</button><button type="button" class="secondary" id="paste-photo">${icon('photo')}粘贴图片</button></div>
+    <input type="file" id="camera-file" aria-label="拍摄商品照片" accept="image/*" capture="environment" hidden>
+    <label class="field link-field">商品图片链接（选填）<input id="image-link" type="url" inputmode="url" maxlength="2048" placeholder="https://example.com/product.jpg" autocomplete="url"></label>
     <label class="detail-row">${icon('plus')}<span id="detail-name">添加同款细节照片</span><small>选填</small><input type="file" id="detail-file" aria-label="细节照片" accept="image/jpeg,image/png,image/webp"></label>
     <p class="form-error" role="alert"></p><button type="submit" id="recognize" class="primary full upload-submit" disabled>${icon('focus')}识别商品</button></form>`);
   const form = $('#product-form');
@@ -191,14 +194,25 @@ function showUpload(sample = null) {
   const errorText = form.querySelector('.form-error');
   const mainInput = $('#main-file');
   const detailInput = $('#detail-file');
+  const cameraInput = $('#camera-file');
+  const imageLink = $('#image-link');
   let mainFile = null, preview = '', sampleRequest = 0;
   const controller = new AbortController();
-  releaseView = () => { controller.abort(); if (preview) URL.revokeObjectURL(preview); };
+  const pasteImage = event => {
+    const file = Array.from(event.clipboardData?.items || []).find(item => item.type.startsWith('image/'))?.getAsFile();
+    if (!file) return;
+    event.preventDefault();
+    sampleRequest++;
+    selectFile(file, '剪贴板中的商品图片');
+  };
+  document.addEventListener('paste', pasteImage);
+  releaseView = () => { controller.abort(); document.removeEventListener('paste', pasteImage); if (preview) URL.revokeObjectURL(preview); };
   function selectFile(file, name = null) {
     if (!file) return;
     if (preview) URL.revokeObjectURL(preview);
     preview = URL.createObjectURL(file);
     mainFile = file;
+    imageLink.value = '';
     $('#file-preview').src = preview;
     $('#file-preview').hidden = false;
     $('#drop-zone svg').style.display = 'none';
@@ -207,11 +221,33 @@ function showUpload(sample = null) {
     errorText.textContent = '';
   }
   mainInput.onchange = () => { sampleRequest++; selectFile(mainInput.files[0]); };
+  cameraInput.onchange = () => { sampleRequest++; selectFile(cameraInput.files[0], '拍摄的商品图片'); };
   detailInput.onchange = () => { $('#detail-name').textContent = detailInput.files[0]?.name || '添加同款细节照片'; };
+  imageLink.oninput = () => { submit.disabled = !imageLink.value.trim(); errorText.textContent = ''; };
+  $('#take-photo').onclick = () => cameraInput.click();
+  $('#paste-photo').onclick = async () => {
+    if (!navigator.clipboard?.read) { toast('请在弹窗内按 Ctrl+V 粘贴商品图片'); return; }
+    try {
+      const items = await navigator.clipboard.read();
+      for (const item of items) {
+        const type = item.types.find(value => value.startsWith('image/'));
+        if (type) { sampleRequest++; selectFile(await item.getType(type), '剪贴板中的商品图片'); return; }
+      }
+      toast('剪贴板里还没有图片，请先复制商品图片');
+    } catch { toast('浏览器未允许读取剪贴板，请按 Ctrl+V 粘贴'); }
+  };
   const zone = $('#drop-zone');
   zone.ondragover = event => { event.preventDefault(); zone.classList.add('dragging'); };
   zone.ondragleave = () => zone.classList.remove('dragging');
-  zone.ondrop = event => { event.preventDefault(); zone.classList.remove('dragging'); sampleRequest++; selectFile(event.dataTransfer.files[0]); };
+  zone.ondrop = event => {
+    event.preventDefault(); zone.classList.remove('dragging'); sampleRequest++;
+    const file = event.dataTransfer.files[0];
+    if (file) selectFile(file);
+    else {
+      const link = event.dataTransfer.getData('text/uri-list') || event.dataTransfer.getData('text/plain');
+      if (link) { imageLink.value = link.trim(); imageLink.oninput(); }
+    }
+  };
   if (sample) {
     const ticket = ++sampleRequest;
     fetch('/media/' + sample.category + '.webp', {signal:controller.signal}).then(async response => {
@@ -222,19 +258,34 @@ function showUpload(sample = null) {
   }
   form.onsubmit = async event => {
     event.preventDefault();
-    if (!mainFile || submit.disabled) return;
+    if ((!mainFile && !imageLink.value.trim()) || submit.disabled) return;
     const detail = detailInput.files[0];
-    if (mainFile.size + (detail?.size || 0) >= 18 * 1024 * 1024) {
+    if (mainFile && !imageLink.value.trim() && mainFile.size + (detail?.size || 0) >= 18 * 1024 * 1024) {
       errorText.textContent = '请将两张图片的总大小控制在 18 MB 以内。'; return;
     }
-    const body = new FormData();
-    body.append('image', mainFile);
-    if (detail) body.append('detail', detail);
-    submit.disabled = mainInput.disabled = detailInput.disabled = true;
+    submit.disabled = mainInput.disabled = detailInput.disabled = cameraInput.disabled = imageLink.disabled = true;
+    $('#take-photo').disabled = $('#paste-photo').disabled = true;
     zone.ondrop = event => event.preventDefault();
-    submit.textContent = '正在识别并提取商品外观…';
+    submit.textContent = imageLink.value.trim() ? '正在读取商品图片链接…' : '正在识别并提取商品外观…';
     errorText.textContent = '';
     try {
+      if (imageLink.value.trim()) {
+        const response = await fetch('/api/image-from-url', {method:'POST', credentials:'same-origin', cache:'no-store',
+          headers:{'Content-Type':'application/json'}, body:JSON.stringify({url:imageLink.value.trim()}), signal:controller.signal});
+        if (!response.ok) {
+          const data = await response.json().catch(() => ({}));
+          const error = new Error(data.error || '图片链接无法读取，请改用上传或粘贴图片。');
+          error.status = response.status;
+          throw error;
+        }
+        selectFile(new File([await response.blob()], 'linked-product.png', {type:'image/png'}), '来自链接的商品图片');
+        submit.disabled = true;
+        imageLink.disabled = true;
+        submit.textContent = '正在识别并提取商品外观…';
+      }
+      const body = new FormData();
+      body.append('image', mainFile);
+      if (detail) body.append('detail', detail);
       const {product} = await api('products', {method:'POST', body, signal:controller.signal});
       if (version !== viewVersion) return;
       if (location.hash === '#wardrobe') loadWardrobe();
@@ -247,7 +298,8 @@ function showUpload(sample = null) {
       toast(errorText.textContent);
     } finally {
       if (version === viewVersion) {
-        submit.disabled = mainInput.disabled = detailInput.disabled = false;
+        submit.disabled = mainInput.disabled = detailInput.disabled = cameraInput.disabled = imageLink.disabled = false;
+        $('#take-photo').disabled = $('#paste-photo').disabled = false;
         zone.ondrop = event => { event.preventDefault(); zone.classList.remove('dragging'); selectFile(event.dataTransfer.files[0]); };
         submit.innerHTML = icon('focus') + '识别商品';
       }
@@ -262,14 +314,124 @@ function showFitting(product) {
     <p class="modal-copy">${instruction}</p>
     <div class="camera-stage" hidden>${icon('focus')}<video muted autoplay playsinline></video><canvas aria-label="实时三维试穿画面"></canvas></div>
     <div class="info-line" role="status"><span class="indicator"></span><span id="camera-status">允许摄像头后开始试穿。</span></div>
-    <div class="modal-actions"><button class="primary" id="start-camera">${icon('camera')}打开摄像头</button><button class="secondary" id="switch-camera" hidden>${icon('switch')}切换镜头</button></div>`, true);
+    <div class="modal-actions"><button class="primary" id="start-camera">${icon('camera')}打开摄像头</button><button class="secondary" id="switch-camera" hidden>${icon('switch')}切换镜头</button><button class="secondary" id="save-photo" hidden>${icon('photo')}保存照片</button><button class="secondary" id="save-clip" hidden>${icon('camera')}保存短片</button><button class="secondary" id="float-view" hidden>${icon('window')}悬浮试穿</button></div>`, true);
   const stage = $('.camera-stage');
   stage.firstElementChild.classList.add('target');
   $('#selected-image').src = product.image;
   const video = stage.querySelector('video'), canvas = stage.querySelector('canvas');
-  const start = $('#start-camera'), flip = $('#switch-camera');
+  const start = $('#start-camera'), flip = $('#switch-camera'), photo = $('#save-photo'), clip = $('#save-clip'), float = $('#float-view');
   let camera = null, pending = null, facing = 'user';
+  let recorder = null, recordRAF = 0, recordTimer = 0, floating = null, placeholder = null;
+  const extras = visible => {
+    flip.hidden = photo.hidden = clip.hidden = !visible;
+    float.hidden = !visible || !window.documentPictureInPicture;
+  };
+  function frameCanvas() {
+    const output = document.createElement('canvas');
+    const scale = Math.min(1, 1280 / video.videoWidth);
+    output.width = Math.round(video.videoWidth * scale);
+    output.height = Math.round(video.videoHeight * scale);
+    const context = output.getContext('2d');
+    return {output, paint() {
+      context.save();
+      if (canvas.style.transform.includes('scaleX(-1)')) { context.translate(output.width, 0); context.scale(-1, 1); }
+      context.drawImage(video, 0, 0, output.width, output.height);
+      context.drawImage(canvas, 0, 0, output.width, output.height);
+      context.restore();
+    }};
+  }
+  async function shareFile(blob, filename, message) {
+    const file = new File([blob], filename, {type:blob.type});
+    try {
+      if (matchMedia('(pointer: coarse)').matches && navigator.share && navigator.canShare?.({files:[file]})) {
+        await navigator.share({files:[file], title:'衣来 rely 试穿'});
+      } else {
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url; link.download = filename; link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 30000);
+      }
+      toast(message);
+    } catch (error) { if (error.name !== 'AbortError') toast('保存失败，请重试。'); }
+  }
+  function stopClip(save = false) {
+    if (!recorder) return;
+    clearTimeout(recordTimer);
+    cancelAnimationFrame(recordRAF);
+    recorder.relyDiscard = !save;
+    if (recorder.state !== 'inactive') recorder.stop();
+    recorder = null;
+    clip.classList.remove('recording');
+    clip.innerHTML = icon('camera') + '保存短片';
+  }
+  clip.onclick = () => {
+    if (recorder) { stopClip(true); return; }
+    if (!camera || !window.MediaRecorder || !canvas.captureStream) { toast('当前浏览器不支持保存短片'); return; }
+    const mime = ['video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(type => MediaRecorder.isTypeSupported(type)) || '';
+    const composite = frameCanvas();
+    const stream = composite.output.captureStream(24);
+    const chunks = [];
+    try {
+      recorder = new MediaRecorder(stream, mime ? {mimeType:mime, videoBitsPerSecond:3500000} : undefined);
+    } catch { stream.getTracks().forEach(track => track.stop()); recorder = null; toast('当前浏览器无法保存试穿短片'); return; }
+    const activeRecorder = recorder;
+    recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
+    recorder.onerror = () => stopClip(false);
+    recorder.onstop = () => {
+      stream.getTracks().forEach(track => track.stop());
+      if (!activeRecorder.relyDiscard && chunks.length) {
+        const type = activeRecorder.mimeType || mime || 'video/webm';
+        shareFile(new Blob(chunks, {type}), `rely-${Date.now()}.${type.includes('mp4') ? 'mp4' : 'webm'}`, '试穿短片已保存');
+      }
+    };
+    const paint = () => { if (recorder !== activeRecorder) return; composite.paint(); recordRAF = requestAnimationFrame(paint); };
+    composite.paint();
+    recorder.start(250);
+    paint();
+    clip.classList.add('recording');
+    clip.textContent = '停止并保存（12 秒内）';
+    recordTimer = setTimeout(() => { if (recorder === activeRecorder) stopClip(true); }, 12000);
+    toast('已开始录制，最长 12 秒');
+  };
+  photo.onclick = () => {
+    if (!camera) return;
+    photo.disabled = true;
+    const composite = frameCanvas();
+    composite.paint();
+    composite.output.toBlob(blob => {
+      photo.disabled = false;
+      if (blob) shareFile(blob, `rely-${Date.now()}.png`, '试穿照片已保存');
+      else toast('试穿照片保存失败，请重试');
+    }, 'image/png');
+  };
+  function restoreStage() {
+    if (placeholder?.isConnected) placeholder.replaceWith(stage);
+    placeholder = null;
+    floating = null;
+    float.innerHTML = icon('window') + '悬浮试穿';
+  }
+  float.onclick = async () => {
+    if (floating) { floating.close(); return; }
+    if (!window.documentPictureInPicture) return;
+    try {
+      const pip = await window.documentPictureInPicture.requestWindow({width:480, height:640});
+      const style = pip.document.createElement('style');
+      style.textContent = '*{box-sizing:border-box}body{margin:0;background:#18251d;width:100%;height:100%;overflow:hidden}.camera-stage{position:relative;width:100%;height:100%;overflow:hidden}.camera-stage video,.camera-stage canvas{position:absolute;inset:0;width:100%;height:100%}.target{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:42px;height:42px;color:#dde7db}';
+      pip.document.head.append(style);
+      placeholder = document.createElement('div');
+      placeholder.className = 'floating-placeholder';
+      placeholder.textContent = '试穿画面正在悬浮窗口中显示，可继续挑选下一件商品。';
+      stage.replaceWith(placeholder);
+      pip.document.body.append(stage);
+      floating = pip;
+      pip.addEventListener('pagehide', restoreStage, {once:true});
+      float.innerHTML = icon('window') + '收回画面';
+    } catch (error) { if (error.name !== 'AbortError') toast('无法打开悬浮窗口，请检查浏览器权限'); }
+  };
   function stop() {
+    stopClip(false);
+    if (floating) floating.close();
+    restoreStage();
     pending?.abort(); pending = null;
     camera?.stop(); camera = null;
   }
@@ -277,9 +439,11 @@ function showFitting(product) {
     $('#camera-status').textContent = message;
     $('.indicator').dataset.state = phase;
     stage.firstElementChild.hidden = phase !== 'loading';
+    if (phase === 'error') { extras(false); start.innerHTML = icon('camera') + '重新打开'; }
   };
   async function startCamera() {
     stop();
+    extras(false);
     pending = new AbortController();
     const controller = pending;
     start.disabled = flip.disabled = true;
@@ -294,11 +458,12 @@ function showFitting(product) {
       if (controller.signal.aborted) { active.stop(); return; }
       camera = active;
       start.innerHTML = icon('camera') + '关闭摄像头';
-      flip.hidden = false;
+      extras(true);
     } catch (error) {
       if (controller.signal.aborted || version !== viewVersion) return;
       stop();
-      stage.hidden = true; flip.hidden = true;
+      extras(false);
+      stage.hidden = true;
       start.innerHTML = icon('camera') + '重新打开';
       status(error.message || '无法启动摄像头，请检查浏览器权限。', 'error');
     } finally {
@@ -307,12 +472,12 @@ function showFitting(product) {
   }
   start.onclick = () => {
     if (!camera) { startCamera(); return; }
-    stop(); stage.hidden = true; flip.hidden = true;
+    stop(); stage.hidden = true; extras(false);
     start.innerHTML = icon('camera') + '打开摄像头';
     status('摄像头已关闭。', 'idle');
   };
   flip.onclick = () => { facing = facing === 'user' ? 'environment' : 'user'; startCamera(); };
-  const background = () => { if (document.hidden && (camera || pending)) { stop(); stage.hidden = true; flip.hidden = true; start.disabled = false; start.innerHTML = icon('camera') + '重新打开'; status('已暂停摄像头。', 'idle'); } };
+  const background = () => { if (document.hidden && !floating && (camera || pending)) { stop(); stage.hidden = true; extras(false); start.disabled = false; start.innerHTML = icon('camera') + '重新打开'; status('已暂停摄像头。', 'idle'); } };
   document.addEventListener('visibilitychange', background);
   window.addEventListener('pagehide', stop);
   releaseView = () => { stop(); document.removeEventListener('visibilitychange', background); window.removeEventListener('pagehide', stop); };

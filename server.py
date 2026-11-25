@@ -2,15 +2,21 @@
 import argparse
 from contextlib import closing
 import hashlib
+import io
+import ipaddress
 import json
 import logging
 import os
 from pathlib import Path
 import re
 import secrets
+import socket
 import sqlite3
 import time
-from urllib.parse import urlsplit
+from types import SimpleNamespace
+from urllib.error import HTTPError
+from urllib.parse import urljoin, urlsplit
+from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 from flask import Flask, Response, abort, g, jsonify, request
 from werkzeug.security import check_password_hash, generate_password_hash
@@ -158,6 +164,62 @@ def create_app(data_dir=None, classifier=None):
         response = jsonify(user=None)
         response.delete_cookie(COOKIE, httponly=True, samesite="Lax")
         return response
+
+    class NoRedirect(HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
+            return None
+
+    remote = build_opener(ProxyHandler({}), NoRedirect)
+
+    def public_https(value):
+        if not isinstance(value, str) or len(value) > 2048:
+            raise ValueError("图片链接无效。")
+        parts = urlsplit(value.strip())
+        if parts.scheme != "https" or not parts.hostname or parts.username or parts.password:
+            raise ValueError("仅支持公开 HTTPS 商品图片链接。")
+        try:
+            port = parts.port or 443
+            addresses = socket.getaddrinfo(parts.hostname, port, type=socket.SOCK_STREAM)
+            if not addresses or not all(ipaddress.ip_address(item[4][0]).is_global for item in addresses):
+                raise ValueError("图片链接必须指向公开网络地址。")
+        except (OSError, UnicodeError) as exc:
+            raise ValueError("无法解析商品图片链接。") from exc
+        return value.strip()
+
+    def linked_image(url):
+        current = public_https(url)
+        for _attempt in range(4):
+            outgoing = Request(current, headers={"User-Agent": "rely-image-reader/1.0", "Accept": "image/*"})
+            try:
+                response = remote.open(outgoing, timeout=12)
+            except HTTPError as exc:
+                if exc.code not in {301, 302, 303, 307, 308} or not exc.headers.get("Location"):
+                    raise ValueError("商品图片链接无法读取，请改用上传或粘贴图片。") from exc
+                current = public_https(urljoin(current, exc.headers["Location"]))
+                exc.close()
+                continue
+            with response:
+                length = response.headers.get("Content-Length")
+                if length and (not length.isdigit() or int(length) > 12 * 1024 * 1024):
+                    raise ValueError("链接中的图片超过 12 MB，请下载后再上传。")
+                data = response.read(12 * 1024 * 1024 + 1)
+            if len(data) > 12 * 1024 * 1024:
+                raise ValueError("链接中的图片超过 12 MB，请下载后再上传。")
+            image = read_image(SimpleNamespace(stream=io.BytesIO(data)))
+            output = io.BytesIO()
+            image.save(output, format="PNG", optimize=True)
+            return output.getvalue()
+        raise ValueError("图片链接跳转次数过多，请改用直接图片地址。")
+
+    @app.post("/api/image-from-url")
+    def image_from_url():
+        require_user()
+        body = request.get_json(silent=True)
+        try:
+            data = linked_image(body.get("url") if isinstance(body, dict) else None)
+        except (ValueError, OSError):
+            return jsonify(error="商品图片链接无法读取，请确认是公开的直接图片地址，或改用上传、粘贴图片。"), 400
+        return Response(data, mimetype="image/png")
 
     @app.get("/api/products")
     def wardrobe():

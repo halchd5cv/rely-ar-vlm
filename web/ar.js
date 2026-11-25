@@ -151,7 +151,9 @@ export async function startAR({ video, canvas, product, onStatus = () => {}, fac
     status('摄像头已关闭，可重新开始试穿', 'error');
   }
   function visibility() {
-    if (document.visibilityState === 'hidden') ended();
+    // Moving the fitting stage into an always-on-top window must not pause it
+    // when the user keeps browsing in another tab.
+    if (document.visibilityState === 'hidden' && canvas.ownerDocument === document) ended();
   }
   function failed(error) {
     if (scope.signal.aborted) return;

@@ -75,6 +75,18 @@ def run(origin):
         page.get_by_label("商品主图").set_input_files(blank)
         page.get_by_role("button", name="识别商品").click()
         expect(page.locator("#notice")).to_have_text("❌未识别成功，换个商品试试吧")
+        page.get_by_label("拍摄商品照片").set_input_files(ROOT / "web/media/glasses.webp")
+        expect(page.locator("#main-name")).to_have_text("拍摄的商品图片")
+        page.locator("#image-link").fill("https://127.0.0.1/product.jpg")
+        page.get_by_role("button", name="识别商品").click()
+        expect(page.locator(".form-error")).to_contain_text("图片链接无法读取")
+        page.evaluate("""async () => {
+          const response = await fetch('/media/glasses.webp');
+          const file = new File([await response.blob()], 'pasted.webp', {type: 'image/webp'});
+          const transfer = new DataTransfer(); transfer.items.add(file);
+          document.dispatchEvent(new ClipboardEvent('paste', {clipboardData: transfer, cancelable: true}));
+        }""")
+        expect(page.locator("#main-name")).to_have_text("剪贴板中的商品图片")
         page.get_by_label("商品主图").set_input_files(ROOT / "web/media/glasses.webp")
         page.get_by_label("细节照片").set_input_files(ROOT / "web/media/glasses.webp")
         page.get_by_role("button", name="识别商品").click()
@@ -83,6 +95,19 @@ def run(origin):
         page.get_by_role("button", name="打开摄像头", exact=True).click()
         expect(page.locator(".indicator")).to_have_attribute("data-state", "tracking", timeout=90000)
         screenshot(page, "fitting-camera-fixture")
+        with page.expect_download(timeout=30000) as photo_download:
+            page.locator("#save-photo").click()
+        assert Path(photo_download.value.path()).stat().st_size > 1000
+        page.locator("#save-clip").click()
+        page.wait_for_timeout(800)
+        with page.expect_download(timeout=30000) as clip_download:
+            page.locator("#save-clip").click()
+        assert Path(clip_download.value.path()).stat().st_size > 1000
+        if page.evaluate("Boolean(window.documentPictureInPicture)"):
+            page.locator("#float-view").click()
+            expect(page.locator(".floating-placeholder")).to_be_visible(timeout=10000)
+            page.evaluate("documentPictureInPicture.window.close()")
+            expect(page.locator(".camera-stage")).to_be_visible()
         page.evaluate("window.hideTestFace = true")
         expect(page.locator(".indicator")).to_have_attribute("data-state", "searching", timeout=15000)
         page.get_by_role("button", name="关闭", exact=True).click()
@@ -130,7 +155,7 @@ if __name__ == "__main__":
                         raise RuntimeError("Test server stopped before startup.")
                     time.sleep(.25)
             run(origin)
-            print("PASS: responsive layout, account, image upload, recognition, tracked preview, camera release and wardrobe.")
+            print("PASS: responsive single-line slogan; account; file, camera, paste and link upload paths; recognition; tracked preview; photo and clip downloads; optional floating window; camera release and wardrobe.")
         finally:
             server.terminate()
             server.wait(timeout=10)
