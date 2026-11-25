@@ -1,0 +1,16 @@
+{
+  "id": "/",
+  "lang": "zh-CN",
+  "name": "衣来 rely",
+  "short_name": "衣来",
+  "description": "登录衣来，上传商品，打开摄像头实时试穿。",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f9fbf6",
+  "theme_color": "#f9fbf6",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

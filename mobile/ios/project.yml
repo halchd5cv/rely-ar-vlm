@@ -1,0 +1,26 @@
+name: Rely
+options:
+  deploymentTarget:
+    iOS: "16.0"
+targets:
+  Rely:
+    type: application
+    platform: iOS
+    sources:
+      - path: Rely
+      - path: ../service/origin.txt
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.yilai.rely
+        PRODUCT_NAME: Rely
+        SWIFT_VERSION: "5.0"
+        CURRENT_PROJECT_VERSION: 1
+        MARKETING_VERSION: "0.1.0"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: 衣来
+        INFOPLIST_KEY_NSCameraUsageDescription: 打开摄像头，让试穿商品跟随你的动作。
+        INFOPLIST_KEY_NSPhotoLibraryUsageDescription: 选择要试穿的商品照片。
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        TARGETED_DEVICE_FAMILY: "1,2"

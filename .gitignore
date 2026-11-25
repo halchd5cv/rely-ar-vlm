@@ -1,0 +1,7 @@
+.venv/
+.rely-data/
+.rely-models/
+__pycache__/
+.pytest_cache/
+.codex/
+.workbuddy/

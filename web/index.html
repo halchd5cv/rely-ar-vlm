@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f9faf6">
+  <meta name="description" content="衣来 rely 虚拟试穿工作室。上传自己的商品照片，在镜头里实时试穿。">
+  <title>衣来 rely · AR 试穿工作室</title>
+  <link rel="icon" href="/icon-192.png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V3m-5 5 5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 5v13h13m-6-6 6 6-6 5"/></symbol>
+    <symbol id="i-up-right" viewBox="0 0 24 24"><path d="m6 18 12-12M6 6h12v12"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M4.5 21v-1a7.5 7.5 0 0 1 15 0v1"/></symbol>
+    <symbol id="i-camera" viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="3.5"/></symbol>
+    <symbol id="i-hanger" viewBox="0 0 24 24"><path d="M9.8 7a2.4 2.4 0 1 1 4.2 1.5L12 11v1l8.5 5.4a1.5 1.5 0 0 1-.8 2.7H4.3a1.5 1.5 0 0 1-.8-2.7L12 12"/></symbol>
+    <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.6 2.6 0 1 1 4 2.3c-.9.5-1.5 1-1.5 2.4m0 2.4v.3"/></symbol>
+    <symbol id="i-focus" viewBox="0 0 24 24"><path d="M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-switch" viewBox="0 0 24 24"><path d="M3 9a9 9 0 0 1 15-4l3 3m0-5v5h-5M21 15a9 9 0 0 1-15 4l-3-3m0 5v-5h5"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></symbol>
+    <symbol id="i-photo" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m4 17 5-5 4 4 3-3 5 5"/></symbol>
+  </defs></svg>
+  <div id="splash" class="splash" aria-hidden="true"><img src="/handwriting.svg" alt=""></div>
+  <header class="site-header"><div class="header-inner">
+    <a href="#studio" class="brand" aria-label="衣来 rely 首页"><img src="/brand.svg" alt="rely"><span>衣来</span></a>
+    <nav aria-label="主导航"><a href="#studio" id="nav-studio" aria-current="page">试穿工作室</a><a href="#wardrobe" id="nav-wardrobe">我的衣橱</a></nav>
+    <div class="header-actions"><button id="help" class="icon-button help" aria-label="使用指引" title="使用指引"><svg><use href="#i-help"/></svg></button><button id="account" class="account"><svg><use href="#i-user"/></svg><span id="account-label">登录</span></button></div>
+  </div></header>
+  <main class="page">
+    <div id="studio">
+      <section class="hero" aria-labelledby="studio-title">
+        <div class="hero-copy">
+          <div class="eyebrow"><span class="green-line"></span> VIRTUAL FITTING STUDIO</div>
+          <h1 id="studio-title">实时 <em>AR</em><br>试穿工作室<span class="period">.</span></h1>
+          <p>上传商品照片，打开镜头，看看它穿在你身上的样子。</p>
+          <div class="hero-actions"><button class="primary" id="upload"><svg><use href="#i-upload"/></svg>上传商品</button><a class="text-action" href="#examples">试用示例<svg><use href="#i-down"/></svg></a></div>
+        </div>
+        <figure class="hero-photo">
+          <img src="/media/studio.webp" alt="戴绿色方框眼镜和银色耳环的模特造型示意" fetchpriority="high">
+          <span class="focus-frame" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+          <figcaption><span></span>造型示意</figcaption>
+        </figure>
+      </section>
+      <section id="examples" aria-labelledby="example-title">
+        <div class="section-top"><div><div class="eyebrow">THE EDIT</div><h2 id="example-title">从示例开始</h2></div>
+          <div class="filter" role="group" aria-label="筛选示例"><button type="button" data-filter="all" aria-pressed="true">全部</button><button type="button" data-filter="clothes" aria-pressed="false">服装</button><button type="button" data-filter="accessories" aria-pressed="false">配饰</button></div>
+        </div>
+        <div class="product-grid" id="sample-grid"></div>
+      </section>
+    </div>
+    <section id="wardrobe" hidden aria-labelledby="wardrobe-title"><div class="section-top"><div><div class="eyebrow"><span class="green-line"></span> MY WARDROBE</div><h1 id="wardrobe-title">我的衣橱</h1></div><button id="closet-upload" class="primary small"><svg><use href="#i-plus"/></svg>添加商品</button></div><div id="wardrobe-content" aria-live="polite"></div></section>
+  </main>
+  <footer class="site-footer"><span>衣来 <b>rely</b></span><button id="footer-help">试穿使用指引 <svg><use href="#i-up-right"/></svg></button></footer>
+  <dialog id="dialog" aria-labelledby="dialog-title"><div id="dialog-content"></div><button id="close-dialog" class="icon-button modal-close" aria-label="关闭"><svg><use href="#i-close"/></svg></button></dialog>
+  <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+  <noscript>请启用 JavaScript 使用衣来的商品识别和摄像头试穿。</noscript>
+</body>
+</html>
