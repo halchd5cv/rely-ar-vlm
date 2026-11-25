@@ -190,7 +190,8 @@ function faceAccessory(parent, product, metal, trim) {
     const z = x.clone().cross(y).normalize();
     if (product.category === 'glasses') {
       const center = mix(p[33], p[263], 0.5);
-      center.addScaledVector(z, vec(center, p[168]).dot(z) + x.length() * 0.07);
+      // Keep virtual frames in front of prescription glasses the user may still be wearing.
+      center.addScaledVector(z, vec(center, p[168]).dot(z) + x.length() * 0.13);
       setFrame(head, center, x, y, p[234].distanceTo(p[454]) * 1.04);
     } else {
       const w = p[234].distanceTo(p[454]);

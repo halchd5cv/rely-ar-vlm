@@ -3,7 +3,7 @@ import { makeGarment } from './garments.js';
 import { loadTracker } from './tracker.js';
 
 const guides = {
-  glasses: '请摘下已有眼镜，让整张脸进入画面，再缓缓转头',
+  glasses: '无需摘下自己的眼镜，请让整张脸进入画面，再缓缓转头',
   earrings: '请露出双耳，让整张脸进入画面',
   ring: '请伸开一只手，让手掌和手指完整入镜',
   necklace: '请让头部、颈部和双肩同时入镜',

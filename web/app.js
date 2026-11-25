@@ -3,7 +3,7 @@ const icon = name => `<svg aria-hidden="true"><use href="#i-${name}"/></svg>`;
 const dialog = $('#dialog');
 const content = $('#dialog-content');
 const categories = {
-  glasses: ['眼镜', '请先摘下脸上已有眼镜，正面对准镜头，让双眼和鼻梁完整入镜，再缓慢转头。'],
+  glasses: ['眼镜', '无需摘下自己的眼镜。正面对准镜头，让双眼和鼻梁完整入镜，再缓慢转头；已有镜框会保留在画面中。'],
   earrings: ['耳环', '将镜头对准脸部，把头发拨到耳后，再缓慢转头。'],
   necklace: ['项链', '让双肩和颈部一起入镜，露出领口，缓慢转动身体。'],
   ring: ['戒指', '伸出一只手，张开五指，让无名指和整个手掌清晰入镜。'],
