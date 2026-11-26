@@ -9,15 +9,15 @@
 <defs>
 <clipPath id="clip-r1"><polygon points="-5,50 62,50 56,77 49,105 45,148 48,190 62,255 -5,255"/></clipPath>
 <clipPath id="clip-r2"><polygon points="46,104 135,52 135,146 43,149"/></clipPath>
-<clipPath id="clip-e1"><polygon points="152,134 188,138 228,132 244,118 286,114 286,158 235,178 195,180 152,182"/></clipPath>
+<clipPath id="clip-e1"><polygon points="177,144 188,142 228,132 244,118 286,114 286,158 235,178 196,178"/></clipPath>
 <clipPath id="clip-e2"><polygon points="238,126 286,122 305,122 305,55 135,55 135,255 305,255 305,160 255,160 235,178 195,178 192,152 196,136 218,122"/></clipPath>
 <clipPath id="clip-y1"><polygon points="408,55 478,55 516,168 500,214 408,214"/></clipPath>
 <clipPath id="clip-y2"><polygon points="520,55 595,55 595,300 405,300 405,222 498,214 514,168"/></clipPath>
 <mask id="ink" x="-10%" y="-10%" width="120%" height="120%" shape-rendering="geometricPrecision"><g class="ink">
 <path clip-path="url(#clip-r1)" d="M 34 34 C 27 98 22 162 38 256" pathLength="1" stroke-width="68" style="--start:0.050s;--duration:0.210s"/>
 <path clip-path="url(#clip-r2)" d="M 28 140 C 58 118 92 100 136 86" pathLength="1" stroke-width="68" style="--start:0.335s;--duration:0.165s"/>
-<path clip-path="url(#clip-e1)" d="M 178 158 C 212 160 248 152 266 128" pathLength="1" stroke-width="44" style="--start:0.585s;--duration:0.145s;--ease:cubic-bezier(.40,0,.70,.65)"/>
-<path clip-path="url(#clip-e2)" d="M 260 126 C 264 88 232 76 202 89 C 166 106 158 160 176 198 C 196 232 248 228 288 184" pathLength="1" stroke-width="64" style="--start:0.725s;--duration:0.415s;--ease:cubic-bezier(.25,.23,.32,1)"/>
+<path clip-path="url(#clip-e1)" d="M 164 158 C 204 158 244 150 266 128" pathLength="1" stroke-width="48" style="--start:0.585s;--duration:0.150s;--ease:cubic-bezier(.40,0,.70,.65)"/>
+<path clip-path="url(#clip-e2)" d="M 260 126 C 264 88 232 76 202 89 C 166 106 158 160 176 198 C 196 232 248 228 288 184" pathLength="1" stroke-width="64" style="--start:0.730s;--duration:0.415s;--ease:cubic-bezier(.25,.24,.32,1)"/>
 <path d="M 374 3 C 352 65 342 147 373 241" pathLength="1" stroke-width="69" style="--start:1.230s;--duration:0.255s"/>
 <path clip-path="url(#clip-y1)" d="M 435 36 C 452 96 476 148 512 200" pathLength="1" stroke-width="68" style="--start:1.570s;--duration:0.180s"/>
 <path clip-path="url(#clip-y2)" d="M 570 34 C 558 116 540 196 510 242 C 488 274 460 278 416 260" pathLength="1" stroke-width="72" style="--start:1.830s;--duration:0.320s"/>
