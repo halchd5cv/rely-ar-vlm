@@ -115,7 +115,7 @@ def run(origin):
         assert Path(photo_download.value.path()).stat().st_size > 1000
         stage("photo saved")
         page.locator("#save-clip").click()
-        page.wait_for_timeout(800)
+        page.wait_for_timeout(1600)
         with page.expect_download(timeout=30000) as clip_download:
             page.locator("#save-clip").click()
         assert Path(clip_download.value.path()).stat().st_size > 1000
