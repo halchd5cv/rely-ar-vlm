@@ -63,14 +63,15 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(self.client.post("/api/login", json=self.account).status_code, 200)
         self.assertEqual(self.client.get("/api/products").json["products"], [product])
 
-    def test_image_link_requires_login_and_public_https(self):
-        self.assertEqual(self.client.post("/api/image-from-url", json={"url": "https://example.com/item.jpg"}).status_code, 401)
+    def test_image_link_endpoint_removed(self):
         self.client.post("/api/register", json=self.account)
-        for url in ["http://example.com/item.jpg", "https://127.0.0.1/item.jpg", "https://localhost/item.jpg", "not-a-url"]:
-            with self.subTest(url=url):
-                result = self.client.post("/api/image-from-url", json={"url": url})
-                self.assertEqual(result.status_code, 400)
-                self.assertIn("图片", result.json["error"])
+        self.assertEqual(self.client.post("/api/image-from-url", json={"url": "https://example.com/item.jpg"}).status_code, 405)
+        self.assertEqual(self.client.get("/api/image-from-url").status_code, 404)
+
+    def test_project_manager_endpoint_removed(self):
+        self.client.post("/api/register", json=self.account)
+        self.assertEqual(self.client.get("/api/manager").status_code, 404)
+        self.assertEqual(self.client.put("/api/manager", json={"version": 0, "state": {}}).status_code, 405)
 
     def test_validation_and_unsupported_upload(self):
         self.assertEqual(self.client.post("/api/register", json={**self.account, "password": "a"}).status_code, 400)

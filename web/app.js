@@ -91,7 +91,7 @@ function showHelp() {
     <ol class="guide-list"><li><div><b>拍下商品</b>一张背景简单、单件商品完整入镜的正面照即可。可以补充同款的近景照片，帮助提取纹理。</div></li>
     <li><div><b>识别品类</b>登录后上传图片。支持上衣、裤子、鞋、眼镜、耳环、项链和戒指。</div></li>
     <li><div><b>打开镜头</b>根据提示将对应部位放入画面。在均匀光线下缓慢转动，观察三维预览。</div></li></ol>
-    <p class="modal-copy">也可以现场拍摄、Ctrl+V 粘贴图片或读取公开 HTTPS 图片链接。试穿时可保存照片和最长 12 秒的短片；支持的桌面浏览器可打开悬浮窗口。厚度、背面和贴合程度由照片估算，摄像头画面在设备上处理。</p>
+    <p class="modal-copy">也可以现场拍摄或按 Ctrl+V 粘贴图片。试穿时可保存照片和最长 12 秒的短片；支持的桌面浏览器可打开悬浮窗口。厚度、背面和贴合程度由照片估算，摄像头画面在设备上处理。</p>
     <button class="primary full" id="guide-upload">上传商品</button>`);
   $('#guide-upload').onclick = () => requireLogin(() => showUpload());
 }
@@ -186,7 +186,6 @@ function showUpload(sample = null) {
     <input aria-label="商品主图" type="file" id="main-file" accept="image/jpeg,image/png,image/webp"></label>
     <div class="upload-methods"><button type="button" class="secondary" id="take-photo">${icon('camera')}拍摄商品</button><button type="button" class="secondary" id="paste-photo">${icon('photo')}粘贴图片</button></div>
     <input type="file" id="camera-file" aria-label="拍摄商品照片" accept="image/*" capture="environment" hidden>
-    <label class="field link-field">商品图片链接（选填）<input id="image-link" type="url" inputmode="url" maxlength="2048" placeholder="https://example.com/product.jpg" autocomplete="url"></label>
     <label class="detail-row">${icon('plus')}<span id="detail-name">添加同款细节照片</span><small>选填</small><input type="file" id="detail-file" aria-label="细节照片" accept="image/jpeg,image/png,image/webp"></label>
     <p class="form-error" role="alert"></p><button type="submit" id="recognize" class="primary full upload-submit" disabled>${icon('focus')}识别商品</button></form>`);
   const form = $('#product-form');
@@ -195,7 +194,6 @@ function showUpload(sample = null) {
   const mainInput = $('#main-file');
   const detailInput = $('#detail-file');
   const cameraInput = $('#camera-file');
-  const imageLink = $('#image-link');
   let mainFile = null, preview = '', sampleRequest = 0;
   const controller = new AbortController();
   const pasteImage = event => {
@@ -212,7 +210,6 @@ function showUpload(sample = null) {
     if (preview) URL.revokeObjectURL(preview);
     preview = URL.createObjectURL(file);
     mainFile = file;
-    imageLink.value = '';
     $('#file-preview').src = preview;
     $('#file-preview').hidden = false;
     $('#drop-zone svg').style.display = 'none';
@@ -223,7 +220,6 @@ function showUpload(sample = null) {
   mainInput.onchange = () => { sampleRequest++; selectFile(mainInput.files[0]); };
   cameraInput.onchange = () => { sampleRequest++; selectFile(cameraInput.files[0], '拍摄的商品图片'); };
   detailInput.onchange = () => { $('#detail-name').textContent = detailInput.files[0]?.name || '添加同款细节照片'; };
-  imageLink.oninput = () => { submit.disabled = !imageLink.value.trim(); errorText.textContent = ''; };
   $('#take-photo').onclick = () => cameraInput.click();
   $('#paste-photo').onclick = async () => {
     if (!navigator.clipboard?.read) { toast('请在弹窗内按 Ctrl+V 粘贴商品图片'); return; }
@@ -243,10 +239,7 @@ function showUpload(sample = null) {
     event.preventDefault(); zone.classList.remove('dragging'); sampleRequest++;
     const file = event.dataTransfer.files[0];
     if (file) selectFile(file);
-    else {
-      const link = event.dataTransfer.getData('text/uri-list') || event.dataTransfer.getData('text/plain');
-      if (link) { imageLink.value = link.trim(); imageLink.oninput(); }
-    }
+    else errorText.textContent = '请拖入商品图片文件。';
   };
   if (sample) {
     const ticket = ++sampleRequest;
@@ -258,31 +251,17 @@ function showUpload(sample = null) {
   }
   form.onsubmit = async event => {
     event.preventDefault();
-    if ((!mainFile && !imageLink.value.trim()) || submit.disabled) return;
+    if (!mainFile || submit.disabled) return;
     const detail = detailInput.files[0];
-    if (mainFile && !imageLink.value.trim() && mainFile.size + (detail?.size || 0) >= 18 * 1024 * 1024) {
+    if (mainFile.size + (detail?.size || 0) >= 18 * 1024 * 1024) {
       errorText.textContent = '请将两张图片的总大小控制在 18 MB 以内。'; return;
     }
-    submit.disabled = mainInput.disabled = detailInput.disabled = cameraInput.disabled = imageLink.disabled = true;
+    submit.disabled = mainInput.disabled = detailInput.disabled = cameraInput.disabled = true;
     $('#take-photo').disabled = $('#paste-photo').disabled = true;
     zone.ondrop = event => event.preventDefault();
-    submit.textContent = imageLink.value.trim() ? '正在读取商品图片链接…' : '正在识别并提取商品外观…';
+    submit.textContent = '正在识别并提取商品外观…';
     errorText.textContent = '';
     try {
-      if (imageLink.value.trim()) {
-        const response = await fetch('/api/image-from-url', {method:'POST', credentials:'same-origin', cache:'no-store',
-          headers:{'Content-Type':'application/json'}, body:JSON.stringify({url:imageLink.value.trim()}), signal:controller.signal});
-        if (!response.ok) {
-          const data = await response.json().catch(() => ({}));
-          const error = new Error(data.error || '图片链接无法读取，请改用上传或粘贴图片。');
-          error.status = response.status;
-          throw error;
-        }
-        selectFile(new File([await response.blob()], 'linked-product.png', {type:'image/png'}), '来自链接的商品图片');
-        submit.disabled = true;
-        imageLink.disabled = true;
-        submit.textContent = '正在识别并提取商品外观…';
-      }
       const body = new FormData();
       body.append('image', mainFile);
       if (detail) body.append('detail', detail);
@@ -298,7 +277,7 @@ function showUpload(sample = null) {
       toast(errorText.textContent);
     } finally {
       if (version === viewVersion) {
-        submit.disabled = mainInput.disabled = detailInput.disabled = cameraInput.disabled = imageLink.disabled = false;
+        submit.disabled = mainInput.disabled = detailInput.disabled = cameraInput.disabled = false;
         $('#take-photo').disabled = $('#paste-photo').disabled = false;
         zone.ondrop = event => { event.preventDefault(); zone.classList.remove('dragging'); selectFile(event.dataTransfer.files[0]); };
         submit.innerHTML = icon('focus') + '识别商品';
@@ -515,13 +494,16 @@ async function loadWardrobe() {
 }
 
 function navigate() {
-  const wardrobe = location.hash === '#wardrobe';
+  const route = location.hash === '#wardrobe' ? 'wardrobe' : 'studio';
   if (dialog.open) closeView();
-  $('#studio').hidden = wardrobe; $('#wardrobe').hidden = !wardrobe;
-  $('#nav-studio').toggleAttribute('aria-current', !wardrobe);
-  $('#nav-wardrobe').toggleAttribute('aria-current', wardrobe);
-  $(wardrobe ? '#nav-wardrobe' : '#nav-studio').setAttribute('aria-current','page');
-  if (wardrobe) loadWardrobe();
+  for (const page of ['studio', 'wardrobe']) {
+    $('#' + page).hidden = page !== route;
+    const link = $('#nav-' + page);
+    if (page === route) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  }
+  document.title = '衣来 rely · AR 试穿工作室';
+  if (route === 'wardrobe') loadWardrobe();
   else { wardrobeVersion++; $('#wardrobe-content').replaceChildren(); }
   if (location.hash === '#examples') $('#examples').scrollIntoView();
   else window.scrollTo({top:0,behavior:'instant'});

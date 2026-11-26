@@ -2,21 +2,15 @@
 import argparse
 from contextlib import closing
 import hashlib
-import io
-import ipaddress
 import json
 import logging
 import os
 from pathlib import Path
 import re
 import secrets
-import socket
 import sqlite3
 import time
-from types import SimpleNamespace
-from urllib.error import HTTPError
-from urllib.parse import urljoin, urlsplit
-from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
+from urllib.parse import urlsplit
 
 from flask import Flask, Response, abort, g, jsonify, request
 from werkzeug.security import check_password_hash, generate_password_hash
@@ -27,7 +21,6 @@ from product_vision import MODEL_DIR, ModelUnavailable, ProductClassifier, Unrec
 ROOT = Path(__file__).resolve().parent
 COOKIE = "rely_session"
 SESSION_SECONDS = 30 * 24 * 60 * 60
-MANAGER_REQUEST_LIMIT = 1024 * 1024
 UNRECOGNIZED = "❌未识别成功，换个商品试试吧"
 
 
@@ -51,10 +44,6 @@ def create_app(data_dir=None, classifier=None):
                 descriptor TEXT NOT NULL, thumbnail BLOB NOT NULL, texture BLOB NOT NULL, frontTexture BLOB NOT NULL
             );
             CREATE INDEX IF NOT EXISTS wardrobe ON products(owner, created);
-            CREATE TABLE IF NOT EXISTS project_managers (
-                owner INTEGER PRIMARY KEY REFERENCES users(id),
-                version INTEGER NOT NULL, state TEXT NOT NULL
-            );
             CREATE TABLE IF NOT EXISTS login_failures (client TEXT NOT NULL, ts INTEGER NOT NULL);
             CREATE INDEX IF NOT EXISTS login_attempts ON login_failures(client, ts);
         """)
@@ -73,12 +62,6 @@ def create_app(data_dir=None, classifier=None):
 
     @app.before_request
     def same_origin():
-        if request.path == "/api/manager":
-            scheme = "https" if os.getenv("RELY_SECURE_COOKIE") == "1" else request.scheme
-            origin = request.headers.get("Origin")
-            if ((origin is not None and origin != f"{scheme}://{request.host}") or
-                    request.headers.get("Sec-Fetch-Site") in {"cross-site", "same-site"}):
-                return jsonify(error="请求来源无效。"), 403
         if request.method == "POST" and request.path.startswith("/api/"):
             origin = request.headers.get("Origin")
             if (origin and urlsplit(origin).netloc != request.host) or request.headers.get("Sec-Fetch-Site") == "cross-site":
@@ -112,8 +95,6 @@ def create_app(data_dir=None, classifier=None):
 
     @app.errorhandler(413)
     def too_large(_error):
-        if request.path == "/api/manager":
-            return jsonify(error="项目记录超过 1 MB，请缩短输入后重试。"), 413
         return jsonify(error="图片总大小超过 18 MB，请压缩后重试。"), 413
 
     @app.get("/")
@@ -124,43 +105,6 @@ def create_app(data_dir=None, classifier=None):
     def get_session():
         user = current_user()
         return jsonify(user={"email": user["email"]} if user else None)
-
-    @app.get("/api/manager")
-    def get_manager():
-        owner = require_user()["id"]
-        row = db().execute("SELECT state, version FROM project_managers WHERE owner=?", (owner,)).fetchone()
-        if row is None:
-            return jsonify(state=None, version=0)
-        return jsonify(state=json.loads(row["state"]), version=row["version"])
-
-    @app.put("/api/manager")
-    def save_manager():
-        owner = require_user()["id"]
-        request.max_content_length = MANAGER_REQUEST_LIMIT
-        try:
-            body = request.get_json(silent=True)
-            if not isinstance(body, dict) or not isinstance(body.get("state"), dict):
-                return jsonify(error="项目记录格式无效。"), 400
-            version = body.get("version")
-            if type(version) is not int or not 0 <= version < 2**53 - 1:
-                return jsonify(error="项目版本无效。"), 400
-            state = json.dumps(body["state"], ensure_ascii=False, allow_nan=False, separators=(",", ":"))
-            if len(state.encode("utf-8")) > MANAGER_REQUEST_LIMIT:
-                abort(413)
-        except (ValueError, RecursionError):
-            return jsonify(error="项目记录格式无效。"), 400
-
-        conn = db()
-        with conn:
-            if version == 0:
-                changed = conn.execute("INSERT INTO project_managers(owner,version,state) VALUES(?,1,?) "
-                                       "ON CONFLICT(owner) DO NOTHING", (owner, state))
-            else:
-                changed = conn.execute("UPDATE project_managers SET version=version+1, state=? "
-                                       "WHERE owner=? AND version=?", (state, owner, version))
-            if changed.rowcount == 0:
-                return jsonify(error="项目已在其他设备上更新，请读取最新版本后再保存。"), 409
-        return jsonify(version=version + 1)
 
     def signed_in(user_id, email):
         token = secrets.token_urlsafe(32)
@@ -214,62 +158,6 @@ def create_app(data_dir=None, classifier=None):
         response = jsonify(user=None)
         response.delete_cookie(COOKIE, httponly=True, samesite="Lax")
         return response
-
-    class NoRedirect(HTTPRedirectHandler):
-        def redirect_request(self, req, fp, code, msg, headers, newurl):
-            return None
-
-    remote = build_opener(ProxyHandler({}), NoRedirect)
-
-    def public_https(value):
-        if not isinstance(value, str) or len(value) > 2048:
-            raise ValueError("图片链接无效。")
-        parts = urlsplit(value.strip())
-        if parts.scheme != "https" or not parts.hostname or parts.username or parts.password:
-            raise ValueError("仅支持公开 HTTPS 商品图片链接。")
-        try:
-            port = parts.port or 443
-            addresses = socket.getaddrinfo(parts.hostname, port, type=socket.SOCK_STREAM)
-            if not addresses or not all(ipaddress.ip_address(item[4][0]).is_global for item in addresses):
-                raise ValueError("图片链接必须指向公开网络地址。")
-        except (OSError, UnicodeError) as exc:
-            raise ValueError("无法解析商品图片链接。") from exc
-        return value.strip()
-
-    def linked_image(url):
-        current = public_https(url)
-        for _attempt in range(4):
-            outgoing = Request(current, headers={"User-Agent": "rely-image-reader/1.0", "Accept": "image/*"})
-            try:
-                response = remote.open(outgoing, timeout=12)
-            except HTTPError as exc:
-                if exc.code not in {301, 302, 303, 307, 308} or not exc.headers.get("Location"):
-                    raise ValueError("商品图片链接无法读取，请改用上传或粘贴图片。") from exc
-                current = public_https(urljoin(current, exc.headers["Location"]))
-                exc.close()
-                continue
-            with response:
-                length = response.headers.get("Content-Length")
-                if length and (not length.isdigit() or int(length) > 12 * 1024 * 1024):
-                    raise ValueError("链接中的图片超过 12 MB，请下载后再上传。")
-                data = response.read(12 * 1024 * 1024 + 1)
-            if len(data) > 12 * 1024 * 1024:
-                raise ValueError("链接中的图片超过 12 MB，请下载后再上传。")
-            image = read_image(SimpleNamespace(stream=io.BytesIO(data)))
-            output = io.BytesIO()
-            image.save(output, format="PNG", optimize=True)
-            return output.getvalue()
-        raise ValueError("图片链接跳转次数过多，请改用直接图片地址。")
-
-    @app.post("/api/image-from-url")
-    def image_from_url():
-        require_user()
-        body = request.get_json(silent=True)
-        try:
-            data = linked_image(body.get("url") if isinstance(body, dict) else None)
-        except (ValueError, OSError):
-            return jsonify(error="商品图片链接无法读取，请确认是公开的直接图片地址，或改用上传、粘贴图片。"), 400
-        return Response(data, mimetype="image/png")
 
     @app.get("/api/products")
     def wardrobe():
