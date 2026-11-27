@@ -44,6 +44,14 @@ class CachedThreeViewDataset(Dataset):
         )
 
 
+def _as_tensor(out):
+    """Unwrap transformers 4.x Tensor or 5.x BaseModelOutputWithPooling."""
+    if isinstance(out, torch.Tensor):
+        return out
+    pooled = getattr(out, "pooler_output", None)
+    return pooled if pooled is not None else out[0]
+
+
 @torch.no_grad()
 def extract_backbone_features(manifest_path, data_root, model, processor, device="cuda", test_manifest=None):
     """Extract L2-normalized 3-view visual features + frozen PROMPTS text features."""
@@ -55,7 +63,7 @@ def extract_backbone_features(manifest_path, data_root, model, processor, device
     prompts = ["a photo of " + item for items in PROMPTS.values() for item in items]
     offsets = np.cumsum([0] + [len(items) for items in PROMPTS.values()]).tolist()
     text_inputs = processor(text=prompts, return_tensors="pt", padding=True, truncation=True).to(device)
-    t_emb = model.get_text_features(**text_inputs)
+    t_emb = _as_tensor(model.get_text_features(**text_inputs))
     t_emb = torch.nn.functional.normalize(t_emb.float(), dim=-1).cpu()
 
     e_full_list, e_fg_list, e_ctx_list, targets, is_known, domains = [], [], [], [], [], []
@@ -68,7 +76,7 @@ def extract_backbone_features(manifest_path, data_root, model, processor, device
         rgb, fg_img, ctx_img, _, _ = extract_three_views(img)
 
         vis_inputs = processor(images=[rgb, fg_img, ctx_img], return_tensors="pt").to(device)
-        v_emb = model.get_image_features(**vis_inputs)
+        v_emb = _as_tensor(model.get_image_features(**vis_inputs))
         v_emb = torch.nn.functional.normalize(v_emb.float(), dim=-1).cpu()
 
         e_full_list.append(v_emb[0])
