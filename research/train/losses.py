@@ -11,6 +11,57 @@ Every term has an explicit ablation weight (set lambda_* = 0 to disable).
 import torch
 import torch.nn.functional as F
 
+# Pure non-fashion scene/body confounder prototypes (strictly disjoint from Near-OOD fashion items)
+SCENE_CONFOUNDER_PROMPTS = [
+    "a photo of a person standing outdoors",
+    "a portrait of a human face",
+    "a closeup of a human hand and fingers",
+    "a photo of a busy city street and sidewalk",
+    "a photo of an indoor room wall and furniture",
+    "a photo of a wooden table surface",
+    "a photo of outdoor grass, trees, and sunlight",
+    "a photo of a person walking in a park",
+    "a photo of a dim indoor studio shadow",
+    "a photo of a museum display case",
+    "a photo of a person's arm and shoulder",
+    "a photo of asphalt pavement and concrete",
+]
+
+
+def sample_hypersphere_cci(emb_fg, scene_embeds, eta_min=0.15, eta_max=0.40):
+    """Language-Guided Counterfactual Context Intervention (LG-CCI) on the CLIP hypersphere.
+
+        e_mix = unit( (1 - eta) * e_fg + eta * e_scene ),   eta ~ Uniform(eta_min, eta_max)
+
+    Constructs manifold-preserving cluttered embeddings without pixel copy-paste artifacts
+    and without Near-OOD fashion donor contamination.
+    """
+    bsz = emb_fg.shape[0]
+    idx = torch.randint(0, scene_embeds.shape[0], (bsz,), device=emb_fg.device)
+    e_scene = scene_embeds[idx]
+    eta = torch.empty((bsz, 1), device=emb_fg.device, dtype=emb_fg.dtype).uniform_(eta_min, eta_max)
+    e_mix = F.normalize((1.0 - eta) * emb_fg + eta * e_scene, dim=-1)
+    return e_mix, e_scene
+
+
+def lg_cci_loss(adapter, emb_fg, targets, scene_embeds, text_embeds, offsets, known_dim, eta_min=0.15, eta_max=0.40):
+    """Compute LG-CCI invariance + scene neutralization + known-vs-other margin loss."""
+    e_mix, e_scene = sample_hypersphere_cci(emb_fg, scene_embeds, eta_min=eta_min, eta_max=eta_max)
+    with torch.no_grad():
+        h_fg_target = adapter(emb_fg)
+    z_mix_all, h_mix = adapter.category_logits(e_mix, text_embeds, offsets)
+    z_scene_all, _ = adapter.category_logits(e_scene, text_embeds, offsets)
+
+    # 1. Project out scene/body confounder subspace so h_mix aligns with clean h_fg
+    l_inv = causal_invariance_loss(h_fg_target, h_mix)
+    # 2. Pure scene/body confounders must not activate any specific product class
+    l_scene_ent = counterfactual_entropy_loss(z_scene_all[:, :known_dim])
+    # 3. Preserve known-class accuracy and prevent 'other' ('a person without...') from dominating e_mix
+    l_mix_ce = F.cross_entropy(z_mix_all[:, :known_dim], targets)
+    other_idx = known_dim
+    l_not_other = torch.mean(F.relu(z_mix_all[:, other_idx] - torch.logsumexp(z_mix_all[:, :known_dim], dim=-1) + 1.0))
+    return l_inv + 0.25 * l_scene_ent + 0.25 * l_mix_ce + 0.15 * l_not_other
+
 
 def gla_cross_entropy(logits_known, targets, log_prior_src=None, gamma_src=1.0):
     """Generalized Logit Adjustment (GLA) training cross-entropy loss.

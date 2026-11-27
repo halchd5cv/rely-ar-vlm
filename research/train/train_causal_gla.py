@@ -30,7 +30,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "research" / "train"))
 
 from dataset import KNOWN_CLASSES, CachedThreeViewDataset, extract_backbone_features
-from losses import causal_gla_total_loss
+from losses import SCENE_CONFOUNDER_PROMPTS, causal_gla_total_loss, lg_cci_loss
 from model import CausalGLAAdapter, load_vlm_backbone
 
 
@@ -60,6 +60,8 @@ def main():
     parser.add_argument("--lambda-inv", type=float, default=1.0)
     parser.add_argument("--lambda-cf", type=float, default=0.25)
     parser.add_argument("--lambda-ood", type=float, default=0.10)
+    parser.add_argument("--lambda-cci", type=float, default=0.0, help="Language-Guided Counterfactual Context Intervention weight")
+    parser.add_argument("--cci-eta-max", type=float, default=0.35, help="Max mixing ratio of scene confounder on CLIP hypersphere")
     parser.add_argument("--ccc-views", type=int, default=0, help="Counterfactual Context Compositing views per known image")
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
@@ -104,6 +106,18 @@ def main():
     offsets = payload["prompt_offsets"]
     known_dim = len(KNOWN_CLASSES)
 
+    scene_embeds = None
+    if args.lambda_cci > 0.0:
+        from dataset import _as_tensor
+        bb, proc = load_vlm_backbone(args.backbone, device=device)
+        with torch.no_grad():
+            s_in = proc(text=SCENE_CONFOUNDER_PROMPTS, return_tensors="pt", padding=True, truncation=True).to(device)
+            s_out = _as_tensor(bb.get_text_features(**s_in))
+            scene_embeds = torch.nn.functional.normalize(s_out.float(), dim=-1).to(device)
+        del bb
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+
     # Estimate source class prior pi_src and zero-shot marginal prior pi_zs
     known_targets = payload["targets"][payload["is_known"]].numpy()
     counts = np.bincount(known_targets, minlength=known_dim).astype(np.float64)
@@ -129,7 +143,7 @@ def main():
     history = []
     for epoch in range(1, args.epochs + 1):
         adapter.train()
-        totals = {"total": 0.0, "gla": 0.0, "inv": 0.0, "cf": 0.0, "ood": 0.0}
+        totals = {"total": 0.0, "gla": 0.0, "inv": 0.0, "cf": 0.0, "ood": 0.0, "cci": 0.0}
         steps = 0
         for e_full, e_fg, e_ctx, y, known_flag in loader:
             e_full, e_fg, e_ctx = e_full.to(device), e_fg.to(device), e_ctx.to(device)
@@ -154,6 +168,22 @@ def main():
                 lambda_cf=args.lambda_cf,
                 lambda_ood=args.lambda_ood,
             )
+            l_cci_val = 0.0
+            if args.lambda_cci > 0.0 and scene_embeds is not None and known_flag.any():
+                l_cci = lg_cci_loss(
+                    raw_model,
+                    e_fg[known_flag],
+                    y[known_flag],
+                    scene_embeds,
+                    text_embeds,
+                    offsets,
+                    known_dim,
+                    eta_max=args.cci_eta_max,
+                )
+                loss = loss + float(args.lambda_cci) * l_cci
+                l_cci_val = float(l_cci.detach().item())
+            parts["cci"] = l_cci_val
+            parts["total"] = float(loss.detach().item())
             optimizer.zero_grad()
             if accel is not None:
                 accel.backward(loss)
