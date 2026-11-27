@@ -83,7 +83,24 @@ def extract_test_embeddings_torch(manifest_path, data_root, backbone_name):
     return rows, np.asarray(embs, dtype=np.float32), text_embeds.astype(np.float32), lat_ms
 
 
-def extract_test_embeddings_onnx(manifest_path, data_root):
+def extract_test_embeddings_onnx(manifest_path, data_root, fp32_onnx_dir=None):
+    if fp32_onnx_dir is not None:
+        clf = ProductClassifier(fp32_onnx_dir, mode="causal_adapter", preprocess="crop")
+        clf.load()
+        with Path(manifest_path).open(encoding="utf-8", newline="") as f:
+            rows = list(csv.DictReader(f))
+        embs, lat_ms = [], []
+        for row in rows:
+            p = ROOT / row["path"]
+            if not p.exists():
+                p = Path(data_root) / row["path"]
+            with p.open("rb") as stream:
+                img = read_image(SimpleNamespace(stream=stream))
+            t0 = time.perf_counter()
+            embs.append(clf._encode_image(img)[0])
+            lat_ms.append((time.perf_counter() - t0) * 1000.0)
+        return rows, np.asarray(embs, dtype=np.float32), clf.text.astype(np.float32), lat_ms
+
     from causal_tde import CausalTDEExtractor
 
     ext = CausalTDEExtractor(ProductClassifier(MODEL_DIR))
@@ -114,7 +131,8 @@ def main():
     parser.add_argument("--adapter", type=Path, required=True)
     parser.add_argument("--manifest", type=Path, default=ROOT / "research" / "data" / "manifests" / "rely-diag-v1.csv")
     parser.add_argument("--data-root", type=Path, default=Path(os.getenv("RELY_DATA_ROOT", "/root/autodl-tmp/datasets")))
-    parser.add_argument("--backbone", default=None, help="HF path for PyTorch FP32 eval; omit to use local INT8 ONNX")
+    parser.add_argument("--backbone", default=None, help="HF path for PyTorch FP32 eval; omit to use local ONNX")
+    parser.add_argument("--fp32-onnx-dir", type=Path, default=None, help="Directory with vision_model_fp32.onnx + text_embeds_fp32.npy")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--lambda-zs", type=float, default=None, help="Override GLA-Ens zero-shot blend weight")
     parser.add_argument("--max-ood-far", type=float, default=0.06)
@@ -126,6 +144,9 @@ def main():
     if args.backbone:
         rows, embs, text_embeds, lat_ms = extract_test_embeddings_torch(args.manifest, args.data_root, args.backbone)
         backend = f"PyTorch FP32 ({args.backbone})"
+    elif args.fp32_onnx_dir:
+        rows, embs, text_embeds, lat_ms = extract_test_embeddings_onnx(args.manifest, args.data_root, fp32_onnx_dir=args.fp32_onnx_dir)
+        backend = f"Local FP32 Slim ONNX ({args.fp32_onnx_dir})"
     else:
         rows, embs, text_embeds, lat_ms = extract_test_embeddings_onnx(args.manifest, args.data_root)
         backend = "Local INT8 ONNX (vision_model_quantized.onnx)"

@@ -43,10 +43,11 @@ def unit(values):
 
 
 class ProductClassifier:
-    def __init__(self, directory, mode=None, adapter_path=None):
-        self.directory = directory
+    def __init__(self, directory, mode=None, adapter_path=None, preprocess=None):
+        self.directory = Path(directory)
         self.mode = mode or os.getenv("RELY_CLASSIFIER_MODE", "zeroshot")
         self.adapter_path = adapter_path or os.getenv("RELY_ADAPTER_PATH")
+        self.preprocess = preprocess
         self.adapter = None
         self.loading = Lock()
         self.vision = None
@@ -62,20 +63,34 @@ class ProductClassifier:
                 options.intra_op_num_threads = min(4, os.cpu_count() or 1)
                 def session(name):
                     return ort.InferenceSession(str(self.directory / name), options, providers=["CPUExecutionProvider"])
-                encoder = session("text_model_quantized.onnx")
-                tokenizer = Tokenizer.from_file(str(self.directory / "tokenizer.json"))
-                prompts = ["a photo of " + item for items in PROMPTS.values() for item in items]
-                inputs = encoder.get_inputs()
-                vectors = []
-                for start in range(0, len(prompts), 8):
-                    rows = [tokens.ids for tokens in tokenizer.encode_batch(prompts[start:start + 8])]
-                    size = max(len(row) for row in rows)
-                    ids = np.array([row + [49407] * (size - len(row)) for row in rows], dtype=np.int64)
-                    mask = (np.arange(size) < np.array([len(row) for row in rows])[:, None]).astype(np.int64)
-                    feed = {"input_ids": ids, "attention_mask": mask}
-                    vectors.extend(encoder.run(["text_embeds"], {spec.name: feed[spec.name] for spec in inputs})[0])
-                self.text = unit(np.asarray(vectors))
-                self.vision = session("vision_model_quantized.onnx")
+
+                fp32_vision = self.directory / "vision_model_fp32.onnx"
+                fp32_text = self.directory / "text_embeds_fp32.npy"
+                use_fp32 = self.mode == "causal_adapter" and fp32_vision.exists() and fp32_text.exists()
+
+                if use_fp32:
+                    self.text = unit(np.load(fp32_text).astype(np.float32))
+                    self.vision = session("vision_model_fp32.onnx")
+                    if self.preprocess is None:
+                        self.preprocess = "crop"
+                else:
+                    encoder = session("text_model_quantized.onnx")
+                    tokenizer = Tokenizer.from_file(str(self.directory / "tokenizer.json"))
+                    prompts = ["a photo of " + item for items in PROMPTS.values() for item in items]
+                    inputs = encoder.get_inputs()
+                    vectors = []
+                    for start in range(0, len(prompts), 8):
+                        rows = [tokens.ids for tokens in tokenizer.encode_batch(prompts[start:start + 8])]
+                        size = max(len(row) for row in rows)
+                        ids = np.array([row + [49407] * (size - len(row)) for row in rows], dtype=np.int64)
+                        mask = (np.arange(size) < np.array([len(row) for row in rows])[:, None]).astype(np.int64)
+                        feed = {"input_ids": ids, "attention_mask": mask}
+                        vectors.extend(encoder.run(["text_embeds"], {spec.name: feed[spec.name] for spec in inputs})[0])
+                    self.text = unit(np.asarray(vectors))
+                    self.vision = session("vision_model_quantized.onnx")
+                    if self.preprocess is None:
+                        self.preprocess = "pad"
+
                 if self.mode == "causal_adapter" and self.adapter_path and Path(self.adapter_path).exists():
                     with np.load(self.adapter_path) as data:
                         self.adapter = {k: data[k] for k in data.files}
@@ -93,8 +108,16 @@ class ProductClassifier:
     def _encode_image(self, image):
         rgb = opaque_image(image)
         self.load()
-        padding = tuple(int(x) for x in np.median(np.asarray(rgb.resize((16, 16)))[[0, -1]], axis=(0, 1)))
-        square = ImageOps.pad(rgb, (224, 224), method=Image.Resampling.BICUBIC, color=padding)
+        if self.preprocess == "crop":
+            w0, h0 = rgb.size
+            scale = 224.0 / max(1, min(w0, h0))
+            resized = rgb.resize((round(w0 * scale), round(h0 * scale)), Image.Resampling.BICUBIC)
+            left = (resized.width - 224) // 2
+            top = (resized.height - 224) // 2
+            square = resized.crop((left, top, left + 224, top + 224))
+        else:
+            padding = tuple(int(x) for x in np.median(np.asarray(rgb.resize((16, 16)))[[0, -1]], axis=(0, 1)))
+            square = ImageOps.pad(rgb, (224, 224), method=Image.Resampling.BICUBIC, color=padding)
         pixels = np.asarray(square).astype(np.float32) / 255
         pixels = (pixels - [0.48145466, 0.4578275, 0.40821073]) / [0.26862954, 0.26130258, 0.27577711]
         try:
