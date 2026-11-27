@@ -1,0 +1,121 @@
+{
+  "created": "2026-11-27T13:19:19+00:00",
+  "git_commit": "1be54d556cba3bfbf08aab17f4f3683274d21cd5",
+  "manifest": "research/data/manifests/rely-diag-v1.csv",
+  "manifest_sha256": "a9267b20dbd4d18b585c237edd484e06887408ce1f361e6bd0dede202b977f41",
+  "model": "CLIP ViT-B/32 quantized ONNX + 1-View Open-Set GLA Only (5-Fold Leak-Free OOF)",
+  "model_sha256": {
+    "vision_model_quantized.onnx": "583fd1110a514667812fee7d684952aaf82a99b959760c8d7dca7e0ab9839299",
+    "text_model_quantized.onnx": "73baab855d406190da9faa498cfedf65f15cf309f4cc7385b7b032e6d08e5c3a",
+    "tokenizer.json": "f7f3b7af117d467b58374797691a6438d3e6b9e9cef800dfd5dced7f697a90cd"
+  },
+  "python": "3.13.5",
+  "numpy": "2.1.3",
+  "onnxruntime": "1.32.0",
+  "tde_config": {
+    "alpha": 0.0,
+    "beta": 0.0
+  },
+  "cv_folds": [
+    {
+      "fold": 0,
+      "config": {
+        "temperature": 1.0,
+        "gamma": 0.35,
+        "w_msp": 0.4,
+        "energy_temp": 1.5,
+        "tau_ood": 0.8482699320862067,
+        "min_margin": 0.01
+      },
+      "prior": [
+        0.14012,
+        0.13009,
+        0.14068,
+        0.15299,
+        0.16103,
+        0.14275,
+        0.13235
+      ]
+    },
+    {
+      "fold": 1,
+      "config": {
+        "temperature": 1.0,
+        "gamma": 0.0,
+        "w_msp": 0.4,
+        "energy_temp": 1.5,
+        "tau_ood": 0.7781067432797054,
+        "min_margin": 0.01
+      },
+      "prior": [
+        0.13917,
+        0.1296,
+        0.15015,
+        0.15093,
+        0.15432,
+        0.14729,
+        0.12853
+      ]
+    },
+    {
+      "fold": 2,
+      "config": {
+        "temperature": 1.0,
+        "gamma": 0.35,
+        "w_msp": 0.6,
+        "energy_temp": 1.5,
+        "tau_ood": 0.7988069629354856,
+        "min_margin": 0.01
+      },
+      "prior": [
+        0.13995,
+        0.1328,
+        0.1442,
+        0.14742,
+        0.15946,
+        0.14349,
+        0.13268
+      ]
+    },
+    {
+      "fold": 3,
+      "config": {
+        "temperature": 1.0,
+        "gamma": 0.0,
+        "w_msp": 0.4,
+        "energy_temp": 1.5,
+        "tau_ood": 0.8125677843147671,
+        "min_margin": 0.01
+      },
+      "prior": [
+        0.14178,
+        0.12443,
+        0.14489,
+        0.14759,
+        0.16971,
+        0.13827,
+        0.13333
+      ]
+    },
+    {
+      "fold": 4,
+      "config": {
+        "temperature": 1.0,
+        "gamma": 0.0,
+        "w_msp": 0.4,
+        "energy_temp": 1.5,
+        "tau_ood": 0.7278499805883193,
+        "min_margin": 0.01
+      },
+      "prior": [
+        0.13762,
+        0.13488,
+        0.14888,
+        0.14337,
+        0.15607,
+        0.14962,
+        0.12955
+      ]
+    }
+  ]
+}

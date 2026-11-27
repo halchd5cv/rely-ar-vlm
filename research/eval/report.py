@@ -57,9 +57,15 @@ def evaluate(records):
     decisions = np.array([r["decision"] for r in records])
     cos = np.array([[r["cos"][c] for c in categories] for r in records])
 
-    probs = softmax(LOGIT_SCALE * cos)[:, known_idx]
+    has_probs = all("probs" in r for r in records)
+    if has_probs:
+        probs = np.array([[r["probs"][c] for c in known] for r in records], dtype=float)
+    else:
+        probs = softmax(LOGIT_SCALE * cos)[:, known_idx]
     msp = probs.max(axis=1)
     maxcos = cos[:, known_idx].max(axis=1)
+    has_knownness = all("knownness" in r for r in records)
+    score_ood = np.array([float(r["knownness"]) for r in records], dtype=float) if has_knownness else msp
     top1 = np.array(known)[probs.argmax(axis=1)]
     is_known = labels != UNKNOWN
     correct = top1 == labels
@@ -69,6 +75,11 @@ def evaluate(records):
         bootstrap_ci(lambda s, k: auroc(s[k], s[~k]), msp, is_known)
         if is_known.any() and (~is_known).any()
         else (float("nan"), float("nan"))
+    )
+    auroc_kn_ci = (
+        bootstrap_ci(lambda s, k: auroc(s[k], s[~k]), score_ood, is_known)
+        if has_knownness and is_known.any() and (~is_known).any()
+        else None
     )
 
     # 1. Stratified domain analysis (Clean vs Context-Biased, Near-OOD vs Far-OOD)
@@ -92,8 +103,12 @@ def evaluate(records):
                 "unknown_false_accept_rate": rate(decisions != UNKNOWN, sub_unk),
                 "mean_msp": float(msp[sub_unk].mean()),
                 "auroc_vs_all_known_msp": auroc(msp[is_known], msp[sub_unk]) if is_known.any() else float("nan"),
-                "fpr_at_95tpr_vs_all_known": fpr_at_tpr(msp[is_known], msp[sub_unk]) if is_known.any() else float("nan"),
+                "fpr_at_95tpr_vs_all_known": fpr_at_tpr(score_ood[is_known], score_ood[sub_unk]) if is_known.any() else float("nan"),
             })
+            if has_knownness:
+                entry["auroc_vs_all_known_knownness"] = (
+                    auroc(score_ood[is_known], score_ood[sub_unk]) if is_known.any() else float("nan")
+                )
         by_domain[dom] = entry
 
     # Context bias gap Δ = metric(clean) - metric(context)
@@ -146,6 +161,12 @@ def evaluate(records):
             "closed_set_top1_accuracy": rate(correct, is_known),
             "auroc_msp": auroc(msp[is_known], msp[~is_known]),
             "auroc_msp_ci95": auroc_ci,
+            **({
+                "auroc_knownness": auroc(score_ood[is_known], score_ood[~is_known]),
+                "auroc_knownness_ci95": auroc_kn_ci,
+                "fpr_at_95tpr_knownness": fpr_at_tpr(score_ood[is_known], score_ood[~is_known]),
+                "aurc_knownness": aurc(score_ood, correct),
+            } if has_knownness else {}),
             "auroc_maxcos": auroc(maxcos[is_known], maxcos[~is_known]),
             "fpr_at_95tpr_msp": fpr_at_tpr(msp[is_known], msp[~is_known]),
             "aurc_msp": aurc(msp, correct),

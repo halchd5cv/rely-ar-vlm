@@ -43,8 +43,11 @@ def unit(values):
 
 
 class ProductClassifier:
-    def __init__(self, directory):
+    def __init__(self, directory, mode=None, adapter_path=None):
         self.directory = directory
+        self.mode = mode or os.getenv("RELY_CLASSIFIER_MODE", "zeroshot")
+        self.adapter_path = adapter_path or os.getenv("RELY_ADAPTER_PATH")
+        self.adapter = None
         self.loading = Lock()
         self.vision = None
 
@@ -73,8 +76,19 @@ class ProductClassifier:
                     vectors.extend(encoder.run(["text_embeds"], {spec.name: feed[spec.name] for spec in inputs})[0])
                 self.text = unit(np.asarray(vectors))
                 self.vision = session("vision_model_quantized.onnx")
+                if self.mode == "causal_adapter" and self.adapter_path and Path(self.adapter_path).exists():
+                    with np.load(self.adapter_path) as data:
+                        self.adapter = {k: data[k] for k in data.files}
             except Exception as exc:
                 raise ModelUnavailable("商品识别模型未就绪，请检查服务器模型安装。") from exc
+
+    def _adapt_embedding(self, emb):
+        if self.adapter is None:
+            return emb
+        h = np.maximum(0.0, emb @ self.adapter["w1"].T + self.adapter["b1"])
+        delta = h @ self.adapter["w2"].T + self.adapter["b2"]
+        scale = float(self.adapter.get("res_scale", 1.0))
+        return unit(emb + scale * delta)
 
     def __call__(self, image):
         rgb = opaque_image(image)
@@ -99,7 +113,8 @@ class ProductClassifier:
             vector = self.vision.run(["image_embeds"], {"pixel_values": pixels.transpose(2, 0, 1)[None].astype(np.float32)})[0]
         except Exception as exc:
             raise ModelUnavailable("商品识别模型运行失败。") from exc
-        similarities = (unit(vector) @ self.text.T)[0]
+        emb = self._adapt_embedding(unit(vector))
+        similarities = (emb @ self.text.T)[0]
         offsets = np.cumsum([0] + [len(items) for items in PROMPTS.values()])
         return np.maximum.reduceat(similarities, offsets[:-1])
 

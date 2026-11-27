@@ -1,0 +1,126 @@
+{
+  "created": "2026-11-27T13:19:16+00:00",
+  "git_commit": "1be54d556cba3bfbf08aab17f4f3683274d21cd5",
+  "manifest": "research/data/manifests/rely-diag-v1.csv",
+  "manifest_sha256": "a9267b20dbd4d18b585c237edd484e06887408ce1f361e6bd0dede202b977f41",
+  "model": "CLIP ViT-B/32 quantized ONNX + Causal TDE + Open-Set GLA (5-Fold Leak-Free OOF)",
+  "model_sha256": {
+    "vision_model_quantized.onnx": "583fd1110a514667812fee7d684952aaf82a99b959760c8d7dca7e0ab9839299",
+    "text_model_quantized.onnx": "73baab855d406190da9faa498cfedf65f15cf309f4cc7385b7b032e6d08e5c3a",
+    "tokenizer.json": "f7f3b7af117d467b58374797691a6438d3e6b9e9cef800dfd5dced7f697a90cd"
+  },
+  "python": "3.13.5",
+  "numpy": "2.1.3",
+  "onnxruntime": "1.32.0",
+  "tde_config": {
+    "alpha": 0.65,
+    "beta": 0.35,
+    "logit_scale": 100.0,
+    "min_fg_area": 0.015,
+    "max_fg_area": 0.92,
+    "center_context": true,
+    "pad_ratio": 0.08
+  },
+  "cv_folds": [
+    {
+      "fold": 0,
+      "config": {
+        "temperature": 1.0,
+        "gamma": 0.65,
+        "w_msp": 0.4,
+        "energy_temp": 1.5,
+        "tau_ood": 0.822567746027551,
+        "min_margin": 0.01
+      },
+      "prior": [
+        0.14461,
+        0.14139,
+        0.13859,
+        0.16298,
+        0.17462,
+        0.12068,
+        0.11713
+      ]
+    },
+    {
+      "fold": 1,
+      "config": {
+        "temperature": 1.0,
+        "gamma": 0.65,
+        "w_msp": 0.4,
+        "energy_temp": 1.5,
+        "tau_ood": 0.7769298500389782,
+        "min_margin": 0.01
+      },
+      "prior": [
+        0.14586,
+        0.1398,
+        0.1415,
+        0.15883,
+        0.17328,
+        0.12608,
+        0.11465
+      ]
+    },
+    {
+      "fold": 2,
+      "config": {
+        "temperature": 1.0,
+        "gamma": 0.9,
+        "w_msp": 0.4,
+        "energy_temp": 1.5,
+        "tau_ood": 0.780773346015682,
+        "min_margin": 0.01
+      },
+      "prior": [
+        0.14917,
+        0.14027,
+        0.13565,
+        0.15781,
+        0.17709,
+        0.12362,
+        0.1164
+      ]
+    },
+    {
+      "fold": 3,
+      "config": {
+        "temperature": 1.0,
+        "gamma": 0.9,
+        "w_msp": 0.4,
+        "energy_temp": 1.5,
+        "tau_ood": 0.7907304715909551,
+        "min_margin": 0.01
+      },
+      "prior": [
+        0.1504,
+        0.13598,
+        0.1396,
+        0.15496,
+        0.18572,
+        0.11794,
+        0.11541
+      ]
+    },
+    {
+      "fold": 4,
+      "config": {
+        "temperature": 1.0,
+        "gamma": 0.65,
+        "w_msp": 0.4,
+        "energy_temp": 1.5,
+        "tau_ood": 0.7529927338452178,
+        "min_margin": 0.01
+      },
+      "prior": [
+        0.14622,
+        0.14617,
+        0.14276,
+        0.15236,
+        0.17214,
+        0.12555,
+        0.1148
+      ]
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "created": "2026-11-27T13:19:14+00:00",
+  "git_commit": "1be54d556cba3bfbf08aab17f4f3683274d21cd5",
+  "manifest": "research/data/manifests/rely-diag-v1.csv",
+  "manifest_sha256": "a9267b20dbd4d18b585c237edd484e06887408ce1f361e6bd0dede202b977f41",
+  "model": "CLIP ViT-B/32 quantized ONNX + Causal TDE + Open-Set GLA (Zero-Fit)",
+  "model_sha256": {
+    "vision_model_quantized.onnx": "583fd1110a514667812fee7d684952aaf82a99b959760c8d7dca7e0ab9839299",
+    "text_model_quantized.onnx": "73baab855d406190da9faa498cfedf65f15cf309f4cc7385b7b032e6d08e5c3a",
+    "tokenizer.json": "f7f3b7af117d467b58374797691a6438d3e6b9e9cef800dfd5dced7f697a90cd"
+  },
+  "python": "3.13.5",
+  "numpy": "2.1.3",
+  "onnxruntime": "1.32.0",
+  "tde_config": {
+    "alpha": 0.65,
+    "beta": 0.35,
+    "logit_scale": 100.0,
+    "min_fg_area": 0.015,
+    "max_fg_area": 0.92,
+    "center_context": true,
+    "pad_ratio": 0.08
+  },
+  "gla_config": {
+    "temperature": 1.35,
+    "gamma": 0.65,
+    "w_msp": 0.6,
+    "energy_temp": 1.5,
+    "tau_ood": 0.48,
+    "min_margin": 0.025
+  }
+}
