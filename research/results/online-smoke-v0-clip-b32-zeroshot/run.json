@@ -1,0 +1,16 @@
+{
+  "created": "2026-11-27T02:58:27+00:00",
+  "git_commit": "2403b40c268023caa6ffee496f9c983fbb807004",
+  "manifest": "research/data/manifests/online-smoke-v0.csv",
+  "manifest_sha256": "9bfe37528aa267e9ce0a1ffeb6e5a4fc3fb061194bf73171323a2e3b793119f5",
+  "model": "CLIP ViT-B/32 quantized ONNX, zero-shot prompts from product_vision.PROMPTS",
+  "model_sha256": {
+    "vision_model_quantized.onnx": "583fd1110a514667812fee7d684952aaf82a99b959760c8d7dca7e0ab9839299",
+    "text_model_quantized.onnx": "73baab855d406190da9faa498cfedf65f15cf309f4cc7385b7b032e6d08e5c3a",
+    "tokenizer.json": "f7f3b7af117d467b58374797691a6438d3e6b9e9cef800dfd5dced7f697a90cd"
+  },
+  "decision_rule": "reject if top group is 'other', top cos < 0.195, or top-second < 0.012",
+  "python": "3.13.5",
+  "numpy": "2.1.3",
+  "onnxruntime": "1.32.0"
+}

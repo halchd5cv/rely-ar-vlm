@@ -1,0 +1,32 @@
+{
+  "n": 10,
+  "n_known": 7,
+  "n_unknown": 3,
+  "operating_point": {
+    "known_macro_f1": 0.7142857142857143,
+    "known_macro_f1_ci95": [
+      0.5,
+      1.0
+    ],
+    "known_accept_accuracy": 0.7142857142857143,
+    "known_false_reject_rate": 0.2857142857142857,
+    "known_confusion_rate": 0.0,
+    "unknown_false_accept_rate": 0.0
+  },
+  "threshold_free": {
+    "closed_set_top1_accuracy": 0.8571428571428571,
+    "auroc_msp": 1.0,
+    "auroc_msp_ci95": [
+      1.0,
+      1.0
+    ],
+    "auroc_maxcos": 1.0,
+    "fpr_at_95tpr_msp": 0.0,
+    "aurc_msp": 0.11261904761904762,
+    "ece_known_msp_15bins": 0.14461136300062652
+  },
+  "latency_ms": {
+    "median": 66.825,
+    "p95": 101.14599999999999
+  }
+}

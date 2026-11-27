@@ -80,6 +80,16 @@ class ProductClassifier:
         rgb = opaque_image(image)
         if np.max(np.std(np.array(rgb.resize((32, 32))), axis=(0, 1))) < 4:
             raise Unrecognized()
+        scores = self.scores(image)
+        winner, second = np.argsort(scores)[-2:][::-1]
+        category = list(PROMPTS)[winner]
+        if category == "other" or scores[winner] < 0.195 or scores[winner] - scores[second] < 0.012:
+            raise Unrecognized()
+        return category
+
+    def scores(self, image):
+        """Best prompt cosine similarity for each category, in PROMPTS order."""
+        rgb = opaque_image(image)
         self.load()
         padding = tuple(int(x) for x in np.median(np.asarray(rgb.resize((16, 16)))[[0, -1]], axis=(0, 1)))
         square = ImageOps.pad(rgb, (224, 224), method=Image.Resampling.BICUBIC, color=padding)
@@ -91,12 +101,7 @@ class ProductClassifier:
             raise ModelUnavailable("商品识别模型运行失败。") from exc
         similarities = (unit(vector) @ self.text.T)[0]
         offsets = np.cumsum([0] + [len(items) for items in PROMPTS.values()])
-        scores = np.maximum.reduceat(similarities, offsets[:-1])
-        winner, second = np.argsort(scores)[-2:][::-1]
-        category = list(PROMPTS)[winner]
-        if category == "other" or scores[winner] < 0.195 or scores[winner] - scores[second] < 0.012:
-            raise Unrecognized()
-        return category
+        return np.maximum.reduceat(similarities, offsets[:-1])
 
 
 def read_image(upload):

@@ -1,0 +1,11 @@
+id,path,label,domain,source
+online-01-top,tests/fixtures/online-2026-11-26/01-top.jpg,top,wikimedia-product,https://commons.wikimedia.org/wiki/File:White-tshirt.jpg
+online-02-pants,tests/fixtures/online-2026-11-26/02-pants.jpg,pants,wikimedia-product,https://commons.wikimedia.org/wiki/File:Denimjeans.JPG
+online-03-shoe,tests/fixtures/online-2026-11-26/03-shoe.jpg,shoe,wikimedia-product,https://commons.wikimedia.org/wiki/File:Sneaker.jpg
+online-04-earrings,tests/fixtures/online-2026-11-26/04-earrings.jpg,earrings,wikimedia-product,"https://commons.wikimedia.org/wiki/File:Earrings,_pair_(AM_1967.67-4).jpg"
+online-05-necklace,tests/fixtures/online-2026-11-26/05-necklace.jpg,necklace,wikimedia-product,"https://commons.wikimedia.org/wiki/File:Galvanic_necklace_with_2_charms,_made_by_N._Bertrand,_Paris,_Wellcome_L0057917.jpg"
+online-06-ring,tests/fixtures/online-2026-11-26/06-ring.jpg,ring,wikimedia-product,https://commons.wikimedia.org/wiki/File:Weddingring.JPG
+online-07-glasses,tests/fixtures/online-2026-11-26/07-glasses.jpg,glasses,wikimedia-product,https://commons.wikimedia.org/wiki/File:Blue_light_glasses.jpg
+online-08-backpack,tests/fixtures/online-2026-11-26/08-other-backpack.jpg,other,wikimedia-product,https://commons.wikimedia.org/wiki/File:Backpack_Klein_Tools.jpg
+online-09-mug,tests/fixtures/online-2026-11-26/09-other-mug.jpg,other,wikimedia-product,https://commons.wikimedia.org/wiki/File:Coffee_in_a_mug.jpg
+online-10-banana,tests/fixtures/online-2026-11-26/10-other-banana.jpg,other,wikimedia-product,https://commons.wikimedia.org/wiki/File:Banana-Single.jpg
