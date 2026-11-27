@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT / "research" / "methods"))
 sys.path.insert(0, str(ROOT / "research" / "eval"))
 sys.path.insert(0, str(ROOT / "research" / "data"))
 
-from causal_tde import CausalTDEConfig, compute_tde_logits, extract_three_views
+from causal_tde import CausalTDEConfig, compose_counterfactual_context, compute_tde_logits, extract_three_views
 from collect_train import verify_disjoint
 from gla_calibrator import (
     GLAConfig,
@@ -66,6 +66,22 @@ class CausalTDETests(unittest.TestCase):
         # Unreliable fallback returns pure full logits
         z_fb = compute_tde_logits(cf, cfg_v, cc, fg_reliable=False, config=cfg)
         np.testing.assert_allclose(z_fb, np.array(cf) * 10.0)
+
+    def test_counterfactual_context_compositing_changes_background(self):
+        arr = np.full((80, 80, 3), 250, dtype=np.uint8)
+        arr[20:60, 25:55] = [20, 40, 200]
+        img = Image.fromarray(arr).convert("RGBA")
+
+        def box_mask(_):
+            m = np.zeros((80, 80), dtype=bool)
+            m[20:60, 25:55] = True
+            return m
+
+        ccc, bg = compose_counterfactual_context(img, mask_fn=box_mask, rng=np.random.default_rng(3), canvas_size=96)
+        self.assertEqual(ccc.size, (96, 96))
+        self.assertEqual(bg.size, (96, 96))
+        # Cluttered composite differs substantially from pure white studio background
+        self.assertGreater(float(np.abs(np.asarray(ccc, float) - 250.0).mean()), 15.0)
 
 
 class GLACalibratorTests(unittest.TestCase):

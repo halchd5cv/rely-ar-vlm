@@ -73,6 +73,76 @@ def extract_three_views(image, mask_fn=salient_mask, min_area=0.015, max_area=0.
     return rgb, fg_img, ctx_img, True, area
 
 
+def synthesize_context_background(size, rng, donor_images=None):
+    """Create a realistic cluttered background (donor crop/blur or multi-scale procedural scene)."""
+    w, h = size
+    if donor_images and rng.random() < 0.70:
+        donor = donor_images[int(rng.integers(0, len(donor_images)))]
+        dw, dh = donor.size
+        crop_scale = float(rng.uniform(0.45, 0.95))
+        cw, ch = max(16, int(dw * crop_scale)), max(16, int(dh * crop_scale))
+        x0 = int(rng.integers(0, max(1, dw - cw + 1)))
+        y0 = int(rng.integers(0, max(1, dh - ch + 1)))
+        bg = donor.crop((x0, y0, x0 + cw, y0 + ch)).resize((w, h), Image.Resampling.BILINEAR)
+        if rng.random() < 0.5:
+            bg = bg.filter(ImageFilter.GaussianBlur(radius=float(rng.uniform(1.0, 3.5))))
+        arr = np.asarray(bg, dtype=np.float32)
+        arr = np.clip(arr * float(rng.uniform(0.75, 1.2)) + float(rng.uniform(-18, 18)), 0, 255).astype(np.uint8)
+        return Image.fromarray(arr)
+
+    # Procedural multi-band indoor/outdoor/skin-tone scene texture
+    palettes = [
+        ([180, 145, 120], [110, 85, 70]),   # warm skin / wood indoor
+        ([95, 105, 115], [160, 165, 170]),  # asphalt / urban concrete
+        ([70, 105, 65], [135, 165, 120]),   # outdoor foliage / park
+        ([55, 65, 85], [120, 130, 150]),    # dark indoor / denim studio
+    ]
+    c1, c2 = palettes[int(rng.integers(0, len(palettes)))]
+    gx = np.linspace(0.0, 1.0, w, dtype=np.float32)[None, :, None]
+    gy = np.linspace(0.0, 1.0, h, dtype=np.float32)[:, None, None]
+    mix = 0.5 * gx + 0.5 * gy if rng.random() < 0.5 else gx
+    base = (1.0 - mix) * np.array(c1, dtype=np.float32) + mix * np.array(c2, dtype=np.float32)
+    noise = rng.normal(0.0, 18.0, size=(max(8, h // 8), max(8, w // 8), 3)).astype(np.float32)
+    noise_img = Image.fromarray(np.clip(128.0 + noise, 0, 255).astype(np.uint8)).resize((w, h), Image.Resampling.BICUBIC)
+    arr = np.clip(base + (np.asarray(noise_img, dtype=np.float32) - 128.0), 0, 255).astype(np.uint8)
+    return Image.fromarray(arr)
+
+
+def compose_counterfactual_context(image, mask_fn=salient_mask, rng=None, donor_images=None, canvas_size=224):
+    """Build counterfactual cluttered pair (x_ccc, x_bg) by compositing foreground onto random context.
+
+    Simulates real-world context domain shifts (background clutter + smaller product scale + off-center placement)
+    so L_inv distills genuine context invariance into the 1-view adapter.
+    """
+    rng = rng if rng is not None else np.random.default_rng()
+    rgb = opaque_image(image)
+    arr = np.asarray(rgb, dtype=np.uint8)
+    mask = np.asarray(mask_fn(rgb), dtype=bool)
+    area = float(mask.mean())
+    bg = synthesize_context_background((canvas_size, canvas_size), rng, donor_images=donor_images)
+    if not (0.015 <= area <= 0.92):
+        return rgb.resize((canvas_size, canvas_size), Image.Resampling.BICUBIC), bg
+
+    ys, xs = np.where(mask)
+    y0, y1, x0, x1 = int(ys.min()), int(ys.max()) + 1, int(xs.min()), int(xs.max()) + 1
+    fg_crop = Image.fromarray(arr[y0:y1, x0:x1])
+    mask_crop = Image.fromarray((mask[y0:y1, x0:x1].astype(np.uint8)) * 255)
+
+    # Scale product to 38%-82% of canvas and place with random offset
+    scale = float(rng.uniform(0.38, 0.82))
+    fw, fh = fg_crop.size
+    ratio = min((canvas_size * scale) / max(fw, 1), (canvas_size * scale) / max(fh, 1))
+    nw, nh = max(12, int(fw * ratio)), max(12, int(fh * ratio))
+    fg_resized = fg_crop.resize((nw, nh), Image.Resampling.BICUBIC)
+    mask_resized = mask_crop.resize((nw, nh), Image.Resampling.BILINEAR)
+
+    ox = int(rng.integers(0, max(1, canvas_size - nw + 1)))
+    oy = int(rng.integers(0, max(1, canvas_size - nh + 1)))
+    ccc = bg.copy()
+    ccc.paste(fg_resized, (ox, oy), mask=mask_resized)
+    return ccc, bg
+
+
 def compute_tde_logits(cos_full, cos_fg, cos_ctx, fg_reliable, config=CausalTDEConfig()):
     """Compute counterfactual TDE logits from per-view cosine similarity vectors."""
     z_full = config.logit_scale * np.asarray(cos_full, dtype=np.float64)

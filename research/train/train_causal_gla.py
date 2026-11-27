@@ -60,6 +60,7 @@ def main():
     parser.add_argument("--lambda-inv", type=float, default=1.0)
     parser.add_argument("--lambda-cf", type=float, default=0.25)
     parser.add_argument("--lambda-ood", type=float, default=0.10)
+    parser.add_argument("--ccc-views", type=int, default=0, help="Counterfactual Context Compositing views per known image")
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
 
@@ -79,7 +80,14 @@ def main():
         if is_main:
             backbone, processor = load_vlm_backbone(args.backbone, device=device)
             payload = extract_backbone_features(
-                args.train_manifest, args.data_root, backbone, processor, device=device, test_manifest=args.test_manifest
+                args.train_manifest,
+                args.data_root,
+                backbone,
+                processor,
+                device=device,
+                test_manifest=args.test_manifest,
+                ccc_views=args.ccc_views,
+                seed=args.seed,
             )
             torch.save(payload, cache_path)
             del backbone

@@ -13,8 +13,8 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "research" / "data"))
 sys.path.insert(0, str(ROOT / "research" / "methods"))
 
-from product_vision import PROMPTS, read_image
-from causal_tde import extract_three_views
+from product_vision import PROMPTS, opaque_image, read_image
+from causal_tde import compose_counterfactual_context, extract_three_views
 from collect_train import verify_disjoint
 
 KNOWN_CLASSES = [c for c in PROMPTS if c != "other"]
@@ -53,8 +53,15 @@ def _as_tensor(out):
 
 
 @torch.no_grad()
-def extract_backbone_features(manifest_path, data_root, model, processor, device="cuda", test_manifest=None):
-    """Extract L2-normalized 3-view visual features + frozen PROMPTS text features."""
+def extract_backbone_features(
+    manifest_path, data_root, model, processor, device="cuda", test_manifest=None, ccc_views=0, seed=42
+):
+    """Extract L2-normalized 3-view visual features + frozen PROMPTS text features.
+
+    When ccc_views > 0, synthesizes `ccc_views` Counterfactual Context Composited (CCC)
+    cluttered views per known sample (pairing clean foreground teacher `e_fg` with cluttered
+    full view `e_ccc` and pure background `e_bg`).
+    """
     with Path(manifest_path).open(encoding="utf-8", newline="") as f:
         rows = list(csv.DictReader(f))
     if test_manifest is not None:
@@ -66,6 +73,21 @@ def extract_backbone_features(manifest_path, data_root, model, processor, device
     t_emb = _as_tensor(model.get_text_features(**text_inputs))
     t_emb = torch.nn.functional.normalize(t_emb.float(), dim=-1).cpu()
 
+    # Load a small pool of donor OOD images as realistic background clutter sources for CCC
+    rng = np.random.default_rng(seed)
+    donor_images = []
+    if ccc_views > 0:
+        for row in rows:
+            if row["label"] not in KNOWN_CLASSES:
+                p = ROOT / row["path"]
+                if not p.exists():
+                    p = Path(data_root) / row["path"]
+                if p.exists():
+                    with p.open("rb") as stream:
+                        donor_images.append(opaque_image(read_image(SimpleNamespace(stream=stream))))
+                if len(donor_images) >= 120:
+                    break
+
     e_full_list, e_fg_list, e_ctx_list, targets, is_known, domains = [], [], [], [], [], []
     for idx, row in enumerate(rows, 1):
         p = ROOT / row["path"]
@@ -75,21 +97,41 @@ def extract_backbone_features(manifest_path, data_root, model, processor, device
             img = read_image(SimpleNamespace(stream=stream))
         rgb, fg_img, ctx_img, _, _ = extract_three_views(img)
 
-        vis_inputs = processor(images=[rgb, fg_img, ctx_img], return_tensors="pt").to(device)
+        lbl = row["label"]
+        known_flag = lbl in KNOWN_CLASSES
+        target_idx = KNOWN_CLASSES.index(lbl) if known_flag else -1
+        dom = row.get("domain", "default")
+
+        images_batch = [rgb, fg_img, ctx_img]
+        if known_flag and ccc_views > 0:
+            for _ in range(ccc_views):
+                ccc_img, bg_img = compose_counterfactual_context(img, rng=rng, donor_images=donor_images)
+                images_batch.extend([ccc_img, bg_img])
+
+        vis_inputs = processor(images=images_batch, return_tensors="pt").to(device)
         v_emb = _as_tensor(model.get_image_features(**vis_inputs))
         v_emb = torch.nn.functional.normalize(v_emb.float(), dim=-1).cpu()
 
+        # Original 3-view sample
         e_full_list.append(v_emb[0])
         e_fg_list.append(v_emb[1])
         e_ctx_list.append(v_emb[2])
-
-        lbl = row["label"]
-        known_flag = lbl in KNOWN_CLASSES
-        targets.append(KNOWN_CLASSES.index(lbl) if known_flag else -1)
+        targets.append(target_idx)
         is_known.append(known_flag)
-        domains.append(row.get("domain", "default"))
+        domains.append(dom)
+
+        # Counterfactual Context Composited (CCC) augmented samples sharing clean foreground teacher v_emb[1]
+        if known_flag and ccc_views > 0:
+            for k in range(ccc_views):
+                e_full_list.append(v_emb[3 + 2 * k])
+                e_fg_list.append(v_emb[1])
+                e_ctx_list.append(v_emb[4 + 2 * k])
+                targets.append(target_idx)
+                is_known.append(True)
+                domains.append("ccc-context")
+
         if idx % 100 == 0 or idx == len(rows):
-            print(f"[features {idx}/{len(rows)}] {row['id']}", flush=True)
+            print(f"[features {idx}/{len(rows)}] {row['id']} (total_samples={len(targets)})", flush=True)
 
     return {
         "e_full": torch.stack(e_full_list),
