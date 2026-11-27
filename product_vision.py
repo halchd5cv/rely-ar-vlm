@@ -90,19 +90,7 @@ class ProductClassifier:
         scale = float(self.adapter.get("res_scale", 1.0))
         return unit(emb + scale * delta)
 
-    def __call__(self, image):
-        rgb = opaque_image(image)
-        if np.max(np.std(np.array(rgb.resize((32, 32))), axis=(0, 1))) < 4:
-            raise Unrecognized()
-        scores = self.scores(image)
-        winner, second = np.argsort(scores)[-2:][::-1]
-        category = list(PROMPTS)[winner]
-        if category == "other" or scores[winner] < 0.195 or scores[winner] - scores[second] < 0.012:
-            raise Unrecognized()
-        return category
-
-    def scores(self, image):
-        """Best prompt cosine similarity for each category, in PROMPTS order."""
+    def _encode_image(self, image):
         rgb = opaque_image(image)
         self.load()
         padding = tuple(int(x) for x in np.median(np.asarray(rgb.resize((16, 16)))[[0, -1]], axis=(0, 1)))
@@ -113,10 +101,81 @@ class ProductClassifier:
             vector = self.vision.run(["image_embeds"], {"pixel_values": pixels.transpose(2, 0, 1)[None].astype(np.float32)})[0]
         except Exception as exc:
             raise ModelUnavailable("商品识别模型运行失败。") from exc
-        emb = self._adapt_embedding(unit(vector))
+        return unit(vector)
+
+    def _group_scores(self, emb):
         similarities = (emb @ self.text.T)[0]
         offsets = np.cumsum([0] + [len(items) for items in PROMPTS.values()])
         return np.maximum.reduceat(similarities, offsets[:-1])
+
+    def _gla_ens_predict(self, emb_zs):
+        """1-view GLA-Ens + Open-Set Knownness decision matching research/eval/eval_adapter.py."""
+        categories = list(PROMPTS)
+        known = [c for c in categories if c != "other"]
+        known_idx = [categories.index(c) for c in known]
+        other_idx = categories.index("other")
+
+        cos_zs = self._group_scores(emb_zs)
+        cos_ft = self._group_scores(self._adapt_embedding(emb_zs))
+        w = self.adapter
+        scale = float(w.get("logit_scale", 100.0))
+        gamma_src = float(w.get("gamma_src", 0.8))
+        gamma_zs = float(w.get("gamma_zs", 0.5))
+        lam_zs = float(w.get("lambda_zs", 1.0))
+
+        z_ft_k = scale * cos_ft[known_idx]
+        z_zs_k = 100.0 * cos_zs[known_idx]
+        if "prior_src" in w:
+            z_ft_k = z_ft_k - gamma_src * np.log(np.clip(w["prior_src"], 1e-6, None))
+        if "prior_zs" in w:
+            z_zs_k = z_zs_k - gamma_zs * np.log(np.clip(w["prior_zs"], 1e-6, None))
+
+        z_known = (z_ft_k + lam_zs * z_zs_k) / (1.0 + lam_zs)
+        z_other = (scale * cos_ft[other_idx] + lam_zs * 100.0 * cos_zs[other_idx]) / (1.0 + lam_zs)
+
+        temp = float(w.get("temperature", 1.35))
+        z_cal = z_known / max(temp, 1e-6)
+        shifted = z_cal - np.max(z_cal)
+        probs = np.exp(shifted) / np.sum(np.exp(shifted))
+        msp = float(np.max(probs))
+        sorted_p = np.sort(probs)
+        margin = float(sorted_p[-1] - sorted_p[-2])
+
+        e_known = float(np.max(z_cal) + np.log(np.sum(np.exp(shifted))))
+        energy_temp = float(w.get("energy_temp", 1.5))
+        diff = np.clip((e_known - z_other / max(temp, 1e-6)) / max(energy_temp, 1e-6), -40.0, 40.0)
+        energy_prob = float(1.0 / (1.0 + np.exp(-diff)))
+        w_msp = float(w.get("w_msp", 0.6))
+        knownness = w_msp * msp + (1.0 - w_msp) * energy_prob
+
+        tau_ood = float(w.get("tau_ood", 0.48))
+        min_margin = float(w.get("min_margin", 0.025))
+        if knownness < tau_ood or margin < min_margin:
+            return None, dict(zip(known, probs.tolist())), knownness
+        return known[int(np.argmax(probs))], dict(zip(known, probs.tolist())), knownness
+
+    def __call__(self, image):
+        rgb = opaque_image(image)
+        if np.max(np.std(np.array(rgb.resize((32, 32))), axis=(0, 1))) < 4:
+            raise Unrecognized()
+        if self.mode == "causal_adapter" and self.adapter_path:
+            emb_zs = self._encode_image(image)
+            if self.adapter is not None:
+                category, _, _ = self._gla_ens_predict(emb_zs)
+                if category is None:
+                    raise Unrecognized()
+                return category
+        scores = self.scores(image)
+        winner, second = np.argsort(scores)[-2:][::-1]
+        category = list(PROMPTS)[winner]
+        if category == "other" or scores[winner] < 0.195 or scores[winner] - scores[second] < 0.012:
+            raise Unrecognized()
+        return category
+
+    def scores(self, image):
+        """Best prompt cosine similarity for each category, in PROMPTS order."""
+        emb = self._adapt_embedding(self._encode_image(image))
+        return self._group_scores(emb)
 
 
 def read_image(upload):

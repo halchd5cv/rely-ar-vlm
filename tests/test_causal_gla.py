@@ -139,6 +139,44 @@ class GLACalibratorTests(unittest.TestCase):
         self.assertIn("auroc_knownness", m["threshold_free"])
         self.assertAlmostEqual(m["threshold_free"]["auroc_knownness"], 1.0)
 
+    def test_product_classifier_gla_ens_parity_with_calibrator(self):
+        from product_vision import PROMPTS, ProductClassifier, unit
+
+        clf = ProductClassifier(Path("."))
+        rng = np.random.default_rng(11)
+        n_prompts = sum(len(v) for v in PROMPTS.values())
+        clf.text = unit(rng.normal(size=(n_prompts, 16))).astype(np.float32)
+        emb = unit(rng.normal(size=(1, 16))).astype(np.float32)
+        clf.adapter = {
+            "w1": np.zeros((4, 16), dtype=np.float32),
+            "b1": np.zeros((4,), dtype=np.float32),
+            "w2": np.zeros((16, 4), dtype=np.float32),
+            "b2": np.zeros((16,), dtype=np.float32),
+            "res_scale": np.array(0.1, dtype=np.float32),
+            "logit_scale": np.array(100.0, dtype=np.float32),
+            "gamma_src": np.array(0.0, dtype=np.float32),
+            "gamma_zs": np.array(0.0, dtype=np.float32),
+            "lambda_zs": np.array(1.0, dtype=np.float32),
+            "temperature": np.array(1.35, dtype=np.float32),
+            "w_msp": np.array(0.6, dtype=np.float32),
+            "energy_temp": np.array(1.5, dtype=np.float32),
+            "tau_ood": np.array(0.0, dtype=np.float32),
+            "min_margin": np.array(0.0, dtype=np.float32),
+        }
+        cat, probs_dict, kn = clf._gla_ens_predict(emb)
+        known = [c for c in PROMPTS if c != "other"]
+        cos = clf._group_scores(emb)
+        z_k = (100.0 * cos[:len(known)])[None, :]
+        z_o = np.array([100.0 * cos[len(known)]])
+        dec, probs_ref, kn_ref, _ = predict_open_set(
+            z_k, z_o, known, prior=None,
+            config=GLAConfig(temperature=1.35, gamma=0.0, w_msp=0.6, energy_temp=1.5, tau_ood=0.0, min_margin=0.0),
+        )
+        self.assertEqual(cat, str(dec[0]))
+        self.assertAlmostEqual(kn, float(kn_ref[0]), places=5)
+        for idx, k in enumerate(known):
+            self.assertAlmostEqual(probs_dict[k], float(probs_ref[0, idx]), places=5)
+
 
 class DisjointGuardTests(unittest.TestCase):
     def test_verify_disjoint_rejects_test_overlap(self):

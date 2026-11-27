@@ -29,7 +29,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "research" / "train"))
 
-from dataset import KNOWN_CLASSES, CachedThreeViewDataset, extract_backbone_features
+from dataset import KNOWN_CLASSES, CachedThreeViewDataset, extract_backbone_features, extract_onnx_features
 from losses import SCENE_CONFOUNDER_PROMPTS, causal_gla_total_loss, lg_cci_loss
 from model import CausalGLAAdapter, load_vlm_backbone
 
@@ -48,6 +48,8 @@ def main():
     parser.add_argument("--test-manifest", type=Path, default=ROOT / "research" / "data" / "manifests" / "rely-diag-v1.csv")
     parser.add_argument("--data-root", type=Path, default=Path(os.getenv("RELY_DATA_ROOT", "/root/autodl-tmp/datasets")))
     parser.add_argument("--backbone", default="openai/clip-vit-base-patch32")
+    parser.add_argument("--feature-backend", choices=("torch", "onnx"), default="torch",
+                        help="Feature extractor: 'torch' (FP32 HF CLIP) or 'onnx' (production INT8 ONNX QAAT)")
     parser.add_argument("--feature-cache", type=Path, default=None)
     parser.add_argument("--out-dir", type=Path, default=ROOT / "research" / "results" / "trained-causal-gla")
     parser.add_argument("--epochs", type=int, default=40)
@@ -80,21 +82,26 @@ def main():
         payload = torch.load(cache_path, map_location="cpu", weights_only=False)
     else:
         if is_main:
-            backbone, processor = load_vlm_backbone(args.backbone, device=device)
-            payload = extract_backbone_features(
-                args.train_manifest,
-                args.data_root,
-                backbone,
-                processor,
-                device=device,
-                test_manifest=args.test_manifest,
-                ccc_views=args.ccc_views,
-                seed=args.seed,
-            )
+            if args.feature_backend == "onnx":
+                payload = extract_onnx_features(
+                    args.train_manifest, args.data_root, test_manifest=args.test_manifest
+                )
+            else:
+                backbone, processor = load_vlm_backbone(args.backbone, device=device)
+                payload = extract_backbone_features(
+                    args.train_manifest,
+                    args.data_root,
+                    backbone,
+                    processor,
+                    device=device,
+                    test_manifest=args.test_manifest,
+                    ccc_views=args.ccc_views,
+                    seed=args.seed,
+                )
+                del backbone
+                if torch.cuda.is_available():
+                    torch.cuda.empty_cache()
             torch.save(payload, cache_path)
-            del backbone
-            if torch.cuda.is_available():
-                torch.cuda.empty_cache()
         if accel is not None:
             accel.wait_for_everyone()
         payload = torch.load(cache_path, map_location="cpu", weights_only=False)

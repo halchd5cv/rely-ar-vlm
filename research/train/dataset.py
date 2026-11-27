@@ -143,3 +143,63 @@ def extract_backbone_features(
         "text_embeds": t_emb,
         "prompt_offsets": offsets,
     }
+
+
+def extract_onnx_features(manifest_path, data_root, test_manifest=None):
+    """Extract 3-view visual + text features directly from production INT8 ONNX models.
+
+    Eliminates FP32->INT8 quantization drift and center-crop vs square-pad preprocessing
+    skew by training CausalGLAAdapter natively inside the production ONNX embedding space.
+    """
+    from product_vision import MODEL_DIR, ProductClassifier
+    from causal_tde import CausalTDEExtractor
+
+    with Path(manifest_path).open(encoding="utf-8", newline="") as f:
+        rows = list(csv.DictReader(f))
+    if test_manifest is not None:
+        verify_disjoint(rows, test_manifest)
+
+    ext = CausalTDEExtractor(ProductClassifier(MODEL_DIR))
+    ext.classifier.load()
+    offsets = np.cumsum([0] + [len(items) for items in PROMPTS.values()]).tolist()
+    t_emb = torch.as_tensor(ext.classifier.text, dtype=torch.float32)
+
+    e_full_list, e_fg_list, e_ctx_list, targets, is_known, domains = [], [], [], [], [], []
+    for idx, row in enumerate(rows, 1):
+        p = ROOT / row["path"]
+        if not p.exists():
+            p = Path(data_root) / row["path"]
+        with p.open("rb") as stream:
+            img = read_image(SimpleNamespace(stream=stream))
+        rgb, fg_img, ctx_img, reliable, _ = extract_three_views(img)
+
+        e_full = ext.encode_embedding(rgb)
+        if reliable:
+            e_fg = ext.encode_embedding(fg_img)
+            e_ctx = ext.encode_embedding(ctx_img)
+        else:
+            e_fg = e_full
+            e_ctx = np.zeros_like(e_full)
+
+        e_full_list.append(torch.as_tensor(e_full, dtype=torch.float32))
+        e_fg_list.append(torch.as_tensor(e_fg, dtype=torch.float32))
+        e_ctx_list.append(torch.as_tensor(e_ctx, dtype=torch.float32))
+
+        lbl = row["label"]
+        known_flag = lbl in KNOWN_CLASSES
+        targets.append(KNOWN_CLASSES.index(lbl) if known_flag else -1)
+        is_known.append(known_flag)
+        domains.append(row.get("domain", "default"))
+        if idx % 100 == 0 or idx == len(rows):
+            print(f"[onnx-features {idx}/{len(rows)}] {row['id']}", flush=True)
+
+    return {
+        "e_full": torch.stack(e_full_list),
+        "e_fg": torch.stack(e_fg_list),
+        "e_ctx": torch.stack(e_ctx_list),
+        "targets": torch.tensor(targets, dtype=torch.long),
+        "is_known": torch.tensor(is_known, dtype=torch.bool),
+        "domains": domains,
+        "text_embeds": t_emb,
+        "prompt_offsets": offsets,
+    }
