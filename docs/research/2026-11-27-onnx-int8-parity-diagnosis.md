@@ -59,10 +59,10 @@
 | INT8 ONNX Zero-shot 基线 | 0.5670 | 0.7618 → 0.2376 | 0.6533 | 0.1002 | - |
 | INT8 ONNX + FP32 Adapter（未对齐，直接迁移掉点） | 0.4587 | 0.6451 → 0.1456 | 0.6000 | 0.0522 | `1.9e-8` (退化) |
 | INT8 ONNX + QAAT INT8 Adapter（第 1 轮原位对齐） | 0.5078 (`+4.9%`) | 0.7162 → 0.1376 | 0.6933 | 0.0505 | `0.0003` (仍受限于 INT8) |
-| 云端 FP32 PyTorch + FP32 Adapter（目标参照） | **0.6061** | 0.7788 → **0.3240** | **0.4000** | **0.0471** | **`0.0139`** |
-| **本地 FP32 精简 ONNX + 固化文本矩阵 + FP32 Adapter（最终方案）** | *待本地实测回填* | *待本地实测回填* | *待本地实测回填* | *待本地实测回填* | *待本地实测回填* |
+| 云端 FP32 PyTorch + FP32 Adapter（目标参照） | **0.6061** | 0.7788 → **0.3240** | **0.4000** | 0.0471 | **`0.0139`** |
+| **本地 FP32 精简 ONNX + 固化文本矩阵 + FP32 Adapter（最终方案）** | **0.5946** (`+13.6% vs INT8`) | **0.7679 → 0.3085** (`p=0.0095`) | 0.6133 | **0.0441** (`<0.05`) | **`0.0248`** |
 
 ### 关键结论
 1. 第 1 轮 QAAT 将 INT8 迁移精度从 `0.4587` 恢复至 `0.5078`（`+4.91%`），证实了特征空间旋转漂移的存在；
 2. 但即使在 INT8 特征空间原位重训，`Context F1` 仍停留在 `0.1376`，证明 **`vision_model_quantized.onnx` 的动态 INT8 量化本身在复杂穿戴场景下造成了不可逆的语义损毁**；
-3. 因此最终落地采用 **FP32 精简 ONNX 方案**（[export_fp32_onnx.py](file:///d:/OneDrive/文档/ChatGPT/衣来rely/research/train/export_fp32_onnx.py)）：仅导出 ~335 MB 的 FP32 视觉塔 `vision_model_fp32.onnx` 与 84 KB 的预计算文本矩阵 `text_embeds_fp32.npy`，配合本地 `center-crop` 与 `GLA-Ens (λ_zs=1.0)` 实现端云 100% 数值一致（误差 `< 1e-4`）。
+3. 最终落地采用 **FP32 精简 ONNX 方案**（[export_fp32_onnx.py](file:///d:/OneDrive/文档/ChatGPT/衣来rely/research/train/export_fp32_onnx.py)）：仅导出 FP32 视觉塔 `vision_model_fp32.onnx` 与 86.1 KB 预计算文本矩阵 `text_embeds_fp32.npy`，PyTorch vs ONNXRuntime 数值误差低至 **`4.77e-07`**；在纯 CPU ONNXRuntime 上恢复 Macro-F1 至 **`0.5946`**（相对 INT8 迁移暴涨 `+13.6%`，整体 McNemar `p=0.0248`），Context 域胜负 `11 vs 28`（`p=0.0095`）与云端 GPU 完全一致，Known ECE 降至 **`0.0441`**（`< 0.05` 达标），Adapter 额外耗时仅 **`0.006 ms`**。
