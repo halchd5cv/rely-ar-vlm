@@ -7,3 +7,4 @@ __pycache__/
 .workbuddy/
 research/data/raw/
 research/data/audit.html
+*.bundle
