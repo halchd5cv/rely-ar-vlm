@@ -45,7 +45,7 @@ class CausalGLAAdapter(nn.Module):
             groups.append(sims[:, start:end].max(dim=-1).values)
         return self.logit_scale * torch.stack(groups, dim=-1), adapted
 
-    def export_npz(self, out_path, prior_src=None, prior_zs=None, gamma_src=0.5, gamma_zs=0.5, lambda_zs=0.5):
+    def export_npz(self, out_path, prior_src=None, prior_zs=None, gamma_src=0.5, gamma_zs=0.5, lambda_zs=1.0):
         """Export lightweight NumPy weights (<50 KB) for CPU ONNX ProductClassifier."""
         out_path = Path(out_path)
         out_path.parent.mkdir(parents=True, exist_ok=True)

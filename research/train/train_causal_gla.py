@@ -56,7 +56,7 @@ def main():
     parser.add_argument("--hidden-dim", type=int, default=128)
     parser.add_argument("--gamma-src", type=float, default=0.8)
     parser.add_argument("--gamma-zs", type=float, default=0.5)
-    parser.add_argument("--lambda-zs", type=float, default=0.5)
+    parser.add_argument("--lambda-zs", type=float, default=1.0)
     parser.add_argument("--lambda-inv", type=float, default=1.0)
     parser.add_argument("--lambda-cf", type=float, default=0.25)
     parser.add_argument("--lambda-ood", type=float, default=0.10)
