@@ -5,6 +5,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "research" / "eval"))
 from metrics import aurc, auroc, bootstrap_ci, ece, fpr_at_tpr, macro_f1, mcnemar
+from report import evaluate
 
 
 class MetricTests(unittest.TestCase):
@@ -36,6 +37,22 @@ class MetricTests(unittest.TestCase):
         lo, hi = bootstrap_ci(lambda x: float(x.mean()), [0, 1] * 50, n_boot=500)
         self.assertLess(lo, 0.5)
         self.assertGreater(hi, 0.5)
+
+    def test_stratified_domain_context_gap(self):
+        records = [
+            {"id": "c1", "domain": "clean", "label": "top", "decision": "top", "cos": {"top": 0.31, "ring": 0.20, "other": 0.18}, "latency_ms": 20.0},
+            {"id": "c2", "domain": "clean", "label": "ring", "decision": "ring", "cos": {"top": 0.19, "ring": 0.30, "other": 0.18}, "latency_ms": 20.0},
+            {"id": "x1", "domain": "context", "label": "top", "decision": "other", "cos": {"top": 0.25, "ring": 0.21, "other": 0.26}, "latency_ms": 22.0},
+            {"id": "x2", "domain": "context", "label": "ring", "decision": "top", "cos": {"top": 0.28, "ring": 0.24, "other": 0.19}, "latency_ms": 22.0},
+            {"id": "o1", "domain": "near-ood", "label": "other", "decision": "top", "cos": {"top": 0.29, "ring": 0.21, "other": 0.19}, "latency_ms": 21.0},
+            {"id": "o2", "domain": "far-ood", "label": "other", "decision": "other", "cos": {"top": 0.18, "ring": 0.17, "other": 0.30}, "latency_ms": 19.0},
+        ]
+        metrics, _ = evaluate(records)
+        self.assertAlmostEqual(metrics["by_domain"]["clean"]["known_macro_f1"], 1.0)
+        self.assertAlmostEqual(metrics["by_domain"]["context"]["known_macro_f1"], 0.0)
+        self.assertAlmostEqual(metrics["bias_diagnosis"]["macro_f1_drop_clean_to_context"], 1.0)
+        self.assertAlmostEqual(metrics["by_domain"]["near-ood"]["unknown_false_accept_rate"], 1.0)
+        self.assertAlmostEqual(metrics["by_domain"]["far-ood"]["unknown_false_accept_rate"], 0.0)
 
 
 if __name__ == "__main__":

@@ -11,6 +11,7 @@ import csv
 from datetime import datetime, timezone
 import hashlib
 import json
+import os
 from pathlib import Path
 import platform
 import sys
@@ -49,6 +50,7 @@ def git_commit():
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("manifest", type=Path)
+    parser.add_argument("--data-root", type=Path, default=Path(os.getenv("RELY_DATA_ROOT", ROOT / "research" / "data" / "raw")))
     parser.add_argument("--out", type=Path, help="default: research/results/<manifest>-clip-b32-zeroshot")
     args = parser.parse_args()
     out = args.out or ROOT / "research" / "results" / f"{args.manifest.stem}-clip-b32-zeroshot"
@@ -63,8 +65,10 @@ def main():
         rows = list(csv.DictReader(source))
 
     with (out / "predictions.jsonl").open("w", encoding="utf-8") as sink:
-        for row in rows:
+        for idx, row in enumerate(rows, 1):
             path = ROOT / row["path"]
+            if not path.exists():
+                path = args.data_root / row["path"]
             with path.open("rb") as stream:
                 image = read_image(SimpleNamespace(stream=stream))  # same preprocessing as uploads
             started = time.perf_counter()
@@ -76,11 +80,13 @@ def main():
             cos = classifier.scores(image)
             sink.write(json.dumps({
                 "id": row["id"], "path": row["path"], "sha256": sha256(path),
-                "label": row["label"], "domain": row["domain"], "decision": decision,
+                "label": row["label"], "sub_label": row.get("sub_label", row["label"]),
+                "domain": row["domain"], "decision": decision,
                 "cos": {c: round(float(v), 6) for c, v in zip(categories, cos)},
                 "latency_ms": round(latency, 2),
             }, ensure_ascii=False) + "\n")
-            print(f"{row['id']:24} {row['label']:9} -> {decision}")
+            if len(rows) <= 30 or idx % 25 == 0 or idx == len(rows):
+                print(f"[{idx}/{len(rows)}] {row['id']:24} {row['label']:9} -> {decision}")
 
     run = {
         "created": datetime.now(timezone.utc).isoformat(timespec="seconds"),

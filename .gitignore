@@ -5,3 +5,5 @@ __pycache__/
 .pytest_cache/
 .codex/
 .workbuddy/
+research/data/raw/
+research/data/audit.html
