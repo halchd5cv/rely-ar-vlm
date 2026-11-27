@@ -212,4 +212,12 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if bool(args.cert) != bool(args.key):
         parser.error("--cert and --key must be supplied together")
+    default_adapter = ROOT / "research" / "results" / "trained-causal-gla" / "causal_gla_adapter.npz"
+    if (
+        (MODEL_DIR / "vision_model_fp32.onnx").exists()
+        and (MODEL_DIR / "text_embeds_fp32.npy").exists()
+        and default_adapter.exists()
+    ):
+        os.environ.setdefault("RELY_CLASSIFIER_MODE", "causal_adapter")
+        os.environ.setdefault("RELY_ADAPTER_PATH", str(default_adapter))
     create_app().run(host=args.host, port=args.port, ssl_context=(args.cert, args.key) if args.cert else None)
