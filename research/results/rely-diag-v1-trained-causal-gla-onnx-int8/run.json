@@ -1,0 +1,8 @@
+{
+  "created": "2026-11-27T14:53:00+00:00",
+  "git_commit": "d6e79ec2c56090d33d7d7732e1e7032c14649031",
+  "backend": "Local INT8 ONNX (vision_model_quantized.onnx)",
+  "adapter": "research\\results\\trained-causal-gla\\causal_gla_adapter.npz",
+  "lambda_zs": 1.0,
+  "adapter_overhead_ms": 0.0265
+}
