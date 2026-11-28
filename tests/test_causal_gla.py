@@ -22,8 +22,11 @@ from gla_calibrator import (
     compute_knownness,
     cross_validate_gla,
     estimate_unsupervised_prior,
+    fit_source_gla_calibrator,
     predict_open_set,
+    rcps_binomial_ucb,
 )
+from prepare_hf_train import ARTICLE_TYPE_MAP, DEFAULT_LIMITS
 from report import evaluate
 
 HAS_TORCH = importlib.util.find_spec("torch") is not None
@@ -177,6 +180,39 @@ class GLACalibratorTests(unittest.TestCase):
         for idx, k in enumerate(known):
             self.assertAlmostEqual(probs_dict[k], float(probs_ref[0, idx]), places=5)
 
+    def test_source_rcps_calibrator_respects_binomial_bound(self):
+        self.assertLessEqual(rcps_binomial_ucb(15, 400, delta=0.05), 0.06)
+        self.assertGreater(rcps_binomial_ucb(16, 400, delta=0.05), 0.06)
+
+        rng = np.random.default_rng(13)
+        classes = ["top", "pants", "ring"]
+        zk, zo, labels, domains = [], [], [], []
+        for idx, c in enumerate(classes):
+            for _ in range(40):
+                v = rng.normal(0.0, 0.4, size=3)
+                v[idx] += 4.0
+                zk.append(v)
+                zo.append(float(rng.normal(0.5, 0.3)))
+                labels.append(c)
+                domains.append("clean")
+        for _ in range(100):
+            zk.append(rng.normal(0.0, 0.4, size=3))
+            zo.append(float(rng.normal(3.2, 0.4)))
+            labels.append("other")
+            domains.append("near-ood")
+
+        cfg, diag = fit_source_gla_calibrator(
+            np.array(zk), np.array(zo), labels, classes, domains=domains,
+            z_known_zs=np.array(zk), z_other_zs=np.array(zo), max_ood_far=0.06, rcps_delta=0.05,
+        )
+        self.assertAlmostEqual(cfg.temperature, 1.35)
+        self.assertLessEqual(diag["rcps_ucb_far"], 0.06)
+
+    def test_prepare_hf_train_mapping_covers_all_known_and_ood(self):
+        mapped_labels = {lbl for lbl, _ in ARTICLE_TYPE_MAP.values()}
+        self.assertEqual(mapped_labels, set(DEFAULT_LIMITS.keys()))
+        self.assertEqual(DEFAULT_LIMITS["other"], 400)
+
 
 class DisjointGuardTests(unittest.TestCase):
     def test_verify_disjoint_rejects_test_overlap(self):
@@ -214,10 +250,11 @@ class PyTorchTrainTests(unittest.TestCase):
         self.assertGreater(parts["total"], 0.0)
 
         with tempfile.TemporaryDirectory() as td:
-            out = adapter.export_npz(Path(td) / "adapter.npz")
+            out = adapter.export_npz(Path(td) / "adapter.npz", calibration={"temperature": 1.35, "tau_ood": 0.75})
             self.assertTrue(out.exists())
-            data = np.load(out)
-            self.assertEqual(data["w1"].shape, (8, 16))
+            with np.load(out) as data:
+                self.assertEqual(data["w1"].shape, (8, 16))
+                self.assertAlmostEqual(float(data["tau_ood"]), 0.75, places=5)
 
 
 if __name__ == "__main__":

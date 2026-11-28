@@ -27,6 +27,7 @@ import onnxruntime
 from product_vision import MODEL_DIR, PROMPTS, ProductClassifier, Unrecognized, read_image
 
 MODEL_FILES = ["vision_model_quantized.onnx", "text_model_quantized.onnx", "tokenizer.json"]
+FP32_MODEL_FILES = ["vision_model_fp32.onnx", "text_embeds_fp32.npy"]
 
 
 def sha256(path):
@@ -52,13 +53,18 @@ def main():
     parser.add_argument("manifest", type=Path)
     parser.add_argument("--data-root", type=Path, default=Path(os.getenv("RELY_DATA_ROOT", ROOT / "research" / "data" / "raw")))
     parser.add_argument("--out", type=Path, help="default: research/results/<manifest>-clip-b32-zeroshot")
+    parser.add_argument("--fp32", action="store_true", help="Use FP32 slim ONNX + center-crop zero-shot baseline (no adapter)")
     args = parser.parse_args()
-    out = args.out or ROOT / "research" / "results" / f"{args.manifest.stem}-clip-b32-zeroshot"
+    default_suffix = "fp32-onnx-zeroshot" if args.fp32 else "clip-b32-zeroshot"
+    out = args.out or ROOT / "research" / "results" / f"{args.manifest.stem}-{default_suffix}"
     if out.exists() and any(out.iterdir()):
         raise SystemExit(f"{out} already has results. Pick a new --out; old results stay untouched.")
     out.mkdir(parents=True, exist_ok=True)
 
-    classifier = ProductClassifier(MODEL_DIR)
+    if args.fp32:
+        classifier = ProductClassifier(MODEL_DIR, mode="zeroshot", preprocess="crop", use_fp32=True)
+    else:
+        classifier = ProductClassifier(MODEL_DIR)
     classifier.load()
     categories = list(PROMPTS)
     with args.manifest.open(encoding="utf-8", newline="") as source:
@@ -88,13 +94,20 @@ def main():
             if len(rows) <= 30 or idx % 25 == 0 or idx == len(rows):
                 print(f"[{idx}/{len(rows)}] {row['id']:24} {row['label']:9} -> {decision}")
 
+    active_files = FP32_MODEL_FILES if args.fp32 else MODEL_FILES
+    model_desc = (
+        "CLIP ViT-B/32 FP32 slim ONNX (center-crop), zero-shot precomputed text_embeds_fp32.npy"
+        if args.fp32
+        else "CLIP ViT-B/32 quantized ONNX, zero-shot prompts from product_vision.PROMPTS"
+    )
     run = {
         "created": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "git_commit": git_commit(),
         "manifest": str(args.manifest.resolve().relative_to(ROOT)).replace("\\", "/"),
         "manifest_sha256": sha256(args.manifest),
-        "model": "CLIP ViT-B/32 quantized ONNX, zero-shot prompts from product_vision.PROMPTS",
-        "model_sha256": {name: sha256(MODEL_DIR / name) for name in MODEL_FILES},
+        "model": model_desc,
+        "preprocess": classifier.preprocess,
+        "model_sha256": {name: sha256(MODEL_DIR / name) for name in active_files},
         "decision_rule": "reject if top group is 'other', top cos < 0.195, or top-second < 0.012",
         "python": platform.python_version(), "numpy": np.__version__, "onnxruntime": onnxruntime.__version__,
     }

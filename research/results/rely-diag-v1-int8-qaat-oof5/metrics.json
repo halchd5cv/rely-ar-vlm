@@ -1,0 +1,212 @@
+{
+  "n": 481,
+  "n_known": 331,
+  "n_unknown": 150,
+  "operating_point": {
+    "known_macro_f1": 0.4856154641758785,
+    "known_macro_f1_ci95": [
+      0.42332357399620407,
+      0.5393050534104853
+    ],
+    "known_accept_accuracy": 0.3474320241691843,
+    "known_false_reject_rate": 0.6253776435045317,
+    "known_confusion_rate": 0.027190332326283987,
+    "unknown_false_accept_rate": 0.06666666666666667
+  },
+  "threshold_free": {
+    "closed_set_top1_accuracy": 0.6797583081570997,
+    "auroc_msp": 0.7453575025176233,
+    "auroc_msp_ci95": [
+      0.6972092486403062,
+      0.7887955879909906
+    ],
+    "auroc_knownness": 0.8295468277945619,
+    "auroc_knownness_ci95": [
+      0.7867116526549836,
+      0.8670453246359038
+    ],
+    "fpr_at_95tpr_knownness": 0.6133333333333333,
+    "aurc_knownness": 0.267395803414765,
+    "auroc_maxcos": 0.7496273917421954,
+    "fpr_at_95tpr_msp": 0.7933333333333333,
+    "aurc_msp": 0.28744934506570285,
+    "ece_known_msp_15bins": 0.0726077371601209
+  },
+  "bias_diagnosis": {
+    "macro_f1_drop_clean_to_context": 0.5743,
+    "closed_top1_drop_clean_to_context": 0.2551,
+    "confusion_increase_clean_to_context": 0.0334,
+    "false_reject_increase_clean_to_context": 0.4176
+  },
+  "by_domain": {
+    "clean": {
+      "n": 175,
+      "n_known": 175,
+      "n_unknown": 0,
+      "known_macro_f1": 0.6936714371889804,
+      "known_accept_accuracy": 0.56,
+      "closed_set_top1_accuracy": 0.8,
+      "known_false_reject_rate": 0.42857142857142855,
+      "known_confusion_rate": 0.011428571428571429,
+      "ece_known_msp_15bins": 0.1148770171428571
+    },
+    "context": {
+      "n": 156,
+      "n_known": 156,
+      "n_unknown": 0,
+      "known_macro_f1": 0.11938061938061938,
+      "known_accept_accuracy": 0.10897435897435898,
+      "closed_set_top1_accuracy": 0.5448717948717948,
+      "known_false_reject_rate": 0.8461538461538461,
+      "known_confusion_rate": 0.04487179487179487,
+      "ece_known_msp_15bins": 0.16524714743589744
+    },
+    "far-ood": {
+      "n": 75,
+      "n_known": 0,
+      "n_unknown": 75,
+      "unknown_false_accept_rate": 0.013333333333333334,
+      "mean_msp": 0.36359874666666664,
+      "auroc_vs_all_known_msp": 0.8410070493454179,
+      "fpr_at_95tpr_vs_all_known": 0.49333333333333335,
+      "auroc_vs_all_known_knownness": 0.8944209466263847
+    },
+    "near-ood": {
+      "n": 75,
+      "n_known": 0,
+      "n_unknown": 75,
+      "unknown_false_accept_rate": 0.12,
+      "mean_msp": 0.5257509733333333,
+      "auroc_vs_all_known_msp": 0.6497079556898288,
+      "fpr_at_95tpr_vs_all_known": 0.7333333333333333,
+      "auroc_vs_all_known_knownness": 0.7646727089627392
+    }
+  },
+  "by_class": {
+    "top": {
+      "n": 50,
+      "f1": 0.4638,
+      "accept_acc": 0.32,
+      "closed_top1_acc": 0.58,
+      "false_reject": 0.6,
+      "confusion": 0.08,
+      "top_confused_as": "ring (4)"
+    },
+    "pants": {
+      "n": 50,
+      "f1": 0.5507,
+      "accept_acc": 0.38,
+      "closed_top1_acc": 0.64,
+      "false_reject": 0.58,
+      "confusion": 0.04,
+      "top_confused_as": "top (2)"
+    },
+    "shoe": {
+      "n": 34,
+      "f1": 0.6545,
+      "accept_acc": 0.5294,
+      "closed_top1_acc": 0.6176,
+      "false_reject": 0.4706,
+      "confusion": 0.0,
+      "top_confused_as": "-"
+    },
+    "earrings": {
+      "n": 47,
+      "f1": 0.1923,
+      "accept_acc": 0.1064,
+      "closed_top1_acc": 0.4255,
+      "false_reject": 0.8723,
+      "confusion": 0.0213,
+      "top_confused_as": "ring (1)"
+    },
+    "necklace": {
+      "n": 50,
+      "f1": 0.4507,
+      "accept_acc": 0.32,
+      "closed_top1_acc": 0.92,
+      "false_reject": 0.68,
+      "confusion": 0.0,
+      "top_confused_as": "-"
+    },
+    "ring": {
+      "n": 50,
+      "f1": 0.6024,
+      "accept_acc": 0.5,
+      "closed_top1_acc": 0.7,
+      "false_reject": 0.46,
+      "confusion": 0.04,
+      "top_confused_as": "necklace (2)"
+    },
+    "glasses": {
+      "n": 50,
+      "f1": 0.4848,
+      "accept_acc": 0.32,
+      "closed_top1_acc": 0.84,
+      "false_reject": 0.68,
+      "confusion": 0.0,
+      "top_confused_as": "-"
+    }
+  },
+  "calibration_bins_known": [
+    {
+      "bin": "(0.2, 0.3]",
+      "n": 22,
+      "mean_conf": 0.2727,
+      "accuracy": 0.3636,
+      "overconfidence": -0.0909
+    },
+    {
+      "bin": "(0.3, 0.4]",
+      "n": 56,
+      "mean_conf": 0.3524,
+      "accuracy": 0.4107,
+      "overconfidence": -0.0583
+    },
+    {
+      "bin": "(0.4, 0.5]",
+      "n": 42,
+      "mean_conf": 0.4548,
+      "accuracy": 0.5714,
+      "overconfidence": -0.1166
+    },
+    {
+      "bin": "(0.5, 0.6]",
+      "n": 39,
+      "mean_conf": 0.5483,
+      "accuracy": 0.5641,
+      "overconfidence": -0.0158
+    },
+    {
+      "bin": "(0.6, 0.7]",
+      "n": 21,
+      "mean_conf": 0.6472,
+      "accuracy": 0.6667,
+      "overconfidence": -0.0194
+    },
+    {
+      "bin": "(0.7, 0.8]",
+      "n": 18,
+      "mean_conf": 0.749,
+      "accuracy": 0.5,
+      "overconfidence": 0.249
+    },
+    {
+      "bin": "(0.8, 0.9]",
+      "n": 28,
+      "mean_conf": 0.861,
+      "accuracy": 0.8929,
+      "overconfidence": -0.0319
+    },
+    {
+      "bin": "(0.9, 1.0]",
+      "n": 105,
+      "mean_conf": 0.9585,
+      "accuracy": 0.9524,
+      "overconfidence": 0.0061
+    }
+  ],
+  "latency_ms": {
+    "median": 34.33,
+    "p95": 49.65
+  }
+}

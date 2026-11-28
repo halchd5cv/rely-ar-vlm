@@ -45,8 +45,17 @@ class CausalGLAAdapter(nn.Module):
             groups.append(sims[:, start:end].max(dim=-1).values)
         return self.logit_scale * torch.stack(groups, dim=-1), adapted
 
-    def export_npz(self, out_path, prior_src=None, prior_zs=None, gamma_src=0.5, gamma_zs=0.5, lambda_zs=1.0):
-        """Export lightweight NumPy weights (<50 KB) for CPU ONNX ProductClassifier."""
+    def export_npz(
+        self,
+        out_path,
+        prior_src=None,
+        prior_zs=None,
+        gamma_src=0.5,
+        gamma_zs=0.5,
+        lambda_zs=1.0,
+        calibration=None,
+    ):
+        """Export lightweight NumPy weights (~470 KB) for CPU ONNX ProductClassifier."""
         out_path = Path(out_path)
         out_path.parent.mkdir(parents=True, exist_ok=True)
         payload = {
@@ -64,6 +73,10 @@ class CausalGLAAdapter(nn.Module):
             payload["prior_src"] = np.asarray(prior_src, dtype=np.float32)
         if prior_zs is not None:
             payload["prior_zs"] = np.asarray(prior_zs, dtype=np.float32)
+        if calibration:
+            for key in ("temperature", "w_msp", "energy_temp", "tau_ood", "min_margin"):
+                if key in calibration:
+                    payload[key] = np.array(float(calibration[key]), dtype=np.float32)
         np.savez_compressed(out_path, **payload)
         return out_path
 

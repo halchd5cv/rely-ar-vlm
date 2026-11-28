@@ -12,11 +12,11 @@
 
 在跨源基准 `rely-diag-v1`（481 张，331 已知 / 150 未知）上，同一份 470 KB 的 `causal_gla_adapter.npz`（`λ_zs = 1.0`）在两个后端表现出现剧烈落差：
 
-| 推理后端 | Known Macro-F1 | Clean → Context F1 | Near-OOD FPR@95 | Known ECE | 额外开销 |
+| 推理后端 | Known Macro-F1 | Clean → Context F1 | Near-OOD FPR@95 | Known ECE | Adapter 额外开销 |
 |---|---:|---:|---:|---:|---:|
 | 本地 INT8 ONNX Zero-shot 基线 | 0.5670 | 0.7618 → 0.2376 | 0.6533 | 0.1002 | 0 ms |
-| **云端 FP32 PyTorch + Causal-GLA (`λ_zs=1.0`)** | **0.6061** (`p=0.0139`) | 0.7788 → **0.3240** (`p=0.0095`) | **0.4000** (`-25.3%`) | **0.0471** | `0.006 ms` |
-| **本地 INT8 ONNX 直接挂载同份 FP32 Adapter** | **0.4587** (`-0.1083`) | 0.6451 → 0.1456 | 0.6000 | 0.0522 | `0.027 ms` |
+| **云端 FP32 PyTorch + Causal-GLA (`λ_zs=1.0`, OOF5)** | **0.6061** (`Acc p=0.0139`, F1 CI `[-0.007, +0.084]`) | 0.7788 → **0.3240** (`Acc p=0.0095`) | **0.4000** (`-25.3%`) | **0.0471** | `0.0058 ms` (batch 摊销) |
+| **本地 INT8 ONNX 直接挂载同份 FP32 Adapter** | **0.4587** (`-0.1083`) | 0.6451 → 0.1456 | 0.6000 | 0.0522 | `0.027 ms` (batch 摊销) |
 
 ---
 
@@ -52,17 +52,20 @@
 
 ---
 
-## 4. 两轮修复对照实测与最终结论
+## 4. 两轮修复对照实测与最终结论（含本地全量逐图归档）
 
-| 配置（均在 `rely-diag-v1` n=481 上评测） | Known Macro-F1 | Clean → Context F1 | Near-OOD FPR@95 | Known ECE | McNemar `p` |
-|---|---:|---:|---:|---:|---:|
-| INT8 ONNX Zero-shot 基线 | 0.5670 | 0.7618 → 0.2376 | 0.6533 | 0.1002 | - |
-| INT8 ONNX + FP32 Adapter（未对齐，直接迁移掉点） | 0.4587 | 0.6451 → 0.1456 | 0.6000 | 0.0522 | `1.9e-8` (退化) |
-| INT8 ONNX + QAAT INT8 Adapter（第 1 轮原位对齐） | 0.5078 (`+4.9%`) | 0.7162 → 0.1376 | 0.6933 | 0.0505 | `0.0003` (仍受限于 INT8) |
-| 云端 FP32 PyTorch + FP32 Adapter（目标参照） | **0.6061** | 0.7788 → **0.3240** | **0.4000** | 0.0471 | **`0.0139`** |
-| **本地 FP32 精简 ONNX + 固化文本矩阵 + FP32 Adapter（最终方案）** | **0.5946** (`+13.6% vs INT8`) | **0.7679 → 0.3085** (`p=0.0095`) | 0.6133 | **0.0441** (`<0.05`) | **`0.0248`** |
+| 配置（均在 `rely-diag-v1` n=481 上评测） | Known Macro-F1 | Clean → Context F1 | Near-OOD FPR@95 | Known ECE | Unknown FAR | vs INT8 基线 Acc McNemar `p` |
+|---|---:|---:|---:|---:|---:|---:|
+| INT8 ONNX Zero-shot 基线 | 0.5670 | 0.7618 → 0.2376 | 0.6533 | 0.1002 | 0.0600 | - |
+| INT8 ONNX + FP32 Adapter（未对齐，直接迁移掉点） | 0.4587 | 0.6451 → 0.1456 | 0.6000 | 0.0522 | 0.0600 | `1.9e-8` (退化) |
+| INT8 ONNX + QAAT INT8 Adapter（`rely-diag-v1-int8-qaat-oof5`） | 0.4856 | 0.6937 → 0.1194 | 0.7333 | 0.0726 | 0.0667 | `4.6e-7` (仍受限于 INT8) |
+| 纯 FP32 精简 ONNX Zero-shot（`rely-diag-v1-fp32-onnx-zeroshot`） | **0.6311** | **0.8129** → 0.3133 | **0.3733** | 0.0855 | 0.0667 | **`0.0011`** |
+| 云端 FP32 PyTorch + FP32 Adapter（OOF5 参照） | 0.6061 | 0.7788 → **0.3240** | 0.4000 | **0.0471** | 0.0667 | **`0.0139`** |
+| 本地 FP32 精简 ONNX + FP32 Adapter（`rely-diag-v1-fp32-onnx-oof5`） | 0.6053 | 0.7795 → 0.3146 | 0.4133 | 0.0714 | 0.0600 | **`0.0043`** |
+| **本地 FP32 精简 ONNX + 固定服务校准参数（`rely-diag-v1-fp32-onnx-service`）** | 0.5699 | 0.7364 → 0.2939 | 0.3867 | **0.0650** | **0.0533** (`8/150`) | `0.0640` (Context `0.0166`) |
 
 ### 关键结论
-1. 第 1 轮 QAAT 将 INT8 迁移精度从 `0.4587` 恢复至 `0.5078`（`+4.91%`），证实了特征空间旋转漂移的存在；
-2. 但即使在 INT8 特征空间原位重训，`Context F1` 仍停留在 `0.1376`，证明 **`vision_model_quantized.onnx` 的动态 INT8 量化本身在复杂穿戴场景下造成了不可逆的语义损毁**；
-3. 最终落地采用 **FP32 精简 ONNX 方案**（[export_fp32_onnx.py](file:///d:/OneDrive/文档/ChatGPT/衣来rely/research/train/export_fp32_onnx.py)）：仅导出 FP32 视觉塔 `vision_model_fp32.onnx` 与 86.1 KB 预计算文本矩阵 `text_embeds_fp32.npy`，PyTorch vs ONNXRuntime 数值误差低至 **`4.77e-07`**；在纯 CPU ONNXRuntime 上恢复 Macro-F1 至 **`0.5946`**（相对 INT8 迁移暴涨 `+13.6%`，整体 McNemar `p=0.0248`），Context 域胜负 `11 vs 28`（`p=0.0095`）与云端 GPU 完全一致，Known ECE 降至 **`0.0441`**（`< 0.05` 达标），Adapter 额外耗时仅 **`0.006 ms`**。
+1. 第 1 轮 QAAT（`rely-diag-v1-int8-qaat-oof5`）将 INT8 迁移 Macro-F1 从 `0.4587` 恢复至 `0.4856`（`+0.0269`），但即便在 INT8 特征空间原位重训，`Context F1` 仍停留在 `0.1194`，证明 **`vision_model_quantized.onnx` 的动态 INT8 量化本身在复杂穿戴场景下造成了不可逆的语义损毁**；
+2. 补齐同口径纯 FP32 ONNX Zero-shot 对照（`rely-diag-v1-fp32-onnx-zeroshot`，`Macro-F1 = 0.6311`）后可知，从 `0.5670` 到 `0.6053/0.6061` 的增益主要来自 **FP32 精度恢复 + `center-crop` 预处理**；而在此之上叠加 `CausalGLAAdapter` 与 `GLA-Ens` 主要降低 `Known ECE`（`0.0855 → 0.0714/0.0650`）；
+3. **线上服务校准参数固化**：通过在 1,633 条跨源训练特征上执行零泄漏精确二项 RCPS 拟合（`calibrate_adapter_npz.py`，将 `temperature=1.35, w_msp=0.4, energy_temp=1.5, tau_ood=0.750653, min_margin=0.01, lambda_zs=1.0` 写入 `.npz`），本地 `server.py` / `ProductClassifier` 的未知商品误收率从 `23.33%`（35/150）压回 **`5.33%`（8/150 ≤ 6%）**，且与 `rely-diag-v1-fp32-onnx-service` 归档达成 **481/481 逐图一致**。单图端到端推理中位耗时 **`48.38 ms`**（其中 Adapter `batch=1` 中位额外开销 **`0.0861 ms`**，批量摊销 **`0.0040 ms/图`**）。
+4. **统计检验口径说明**：表中 McNemar `p` 值检验的是**成对逐图准确率（Accuracy）差异**；相对 INT8 零样本基线，FP32 OOF5 与云端 GPU Full 的 Macro-F1 差值（`+0.0383`、`+0.0390`）的 95% Bootstrap CI（`[-0.0080, +0.0840]`、`[-0.0072, +0.0836]`）均跨零，不将 McNemar `p` 值表述为 Macro-F1 显著。

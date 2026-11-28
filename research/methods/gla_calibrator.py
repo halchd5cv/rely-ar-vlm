@@ -20,6 +20,7 @@ from pathlib import Path
 import sys
 
 import numpy as np
+from scipy.stats import beta as beta_dist
 from sklearn.model_selection import StratifiedKFold
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -187,3 +188,133 @@ def cross_validate_gla(z_known, z_other, labels, domains, classes, n_splits=5, s
         "z_gla": oof_z_gla,
         "fold_configs": fold_configs,
     }
+
+
+def rcps_binomial_ucb(false_accepts, n_unknown, delta=0.05):
+    """Exact Clopper-Pearson / Bates et al. (JACM 2021) RCPS upper confidence bound.
+
+    For k false accepts out of n_unknown calibration OOD samples:
+        R_hat^+(k; n, delta) = sup { p in [0, 1] : P(Binomial(n, p) <= k) >= delta }
+                             = Beta^{-1}(1 - delta; k + 1, n - k)
+    Guarantees population FAR <= alpha with probability at least 1 - delta when R_hat^+ <= alpha.
+    """
+    n = int(n_unknown)
+    k = int(false_accepts)
+    if n <= 0:
+        return 0.0
+    if k >= n:
+        return 1.0
+    return float(beta_dist.ppf(1.0 - float(delta), k + 1, n - k))
+
+
+def fit_source_gla_calibrator(
+    z_known_ens,
+    z_other_ens,
+    labels,
+    classes,
+    domains=None,
+    z_known_zs=None,
+    z_other_zs=None,
+    max_ood_far=0.06,
+    rcps_delta=0.05,
+    default_temperature=1.35,
+):
+    """Fit fixed service GLA-Ens calibration parameters strictly on source training features.
+
+    Designed for zero-leakage deployment export into `causal_gla_adapter.npz` (matching
+    `ProductClassifier._gla_ens_predict`, where `prior_src` and `prior_zs` are already
+    applied inside GLA-Ens so post-hoc `gamma = 0.0`):
+    1. Domain-aware temperature guard: fits temperature T on source known samples only when
+       multi-domain 'context' known samples exist; on single-domain clean studio catalogs
+       (where in-sample accuracy > 95% causes T -> 1.0 overconfidence under domain shift),
+       preserves `default_temperature` (1.35).
+    2. Finite-sample OOD risk control (RCPS, Bates et al. 2021): selects `(w_msp, tau_ood,
+       min_margin)` maximizing source known Macro-F1 subject to
+           rcps_binomial_ucb(k_ood, N_ood, delta=rcps_delta) <= max_ood_far.
+       When unadapted zero-shot logits `(z_known_zs, z_other_zs)` are provided, `k_ood` counts
+       the union of false accepts across `z_ens` and `z_zs` on source OOD samples, eliminating
+       in-sample `L_ood` memorization optimism on unseen open-world categories.
+    """
+    zk = np.asarray(z_known_ens, dtype=np.float64)
+    zo = np.asarray(z_other_ens, dtype=np.float64)
+    labels_arr = np.asarray(labels)
+    is_known = labels_arr != UNKNOWN
+    n_unk = int(np.sum(~is_known))
+
+    has_context_known = (
+        domains is not None
+        and bool(np.any((np.asarray(domains) == "context") & is_known))
+    )
+    if has_context_known:
+        best_temp, best_cal_obj = float(default_temperature), -1e9
+        for cand_t in (1.0, 1.25, 1.35, 1.5, 1.8, 2.2):
+            _, probs = apply_gla(zk, prior=None, temperature=cand_t, gamma=0.0)
+            top1 = np.asarray(classes)[np.argmax(probs, axis=-1)]
+            msp = np.max(probs, axis=-1)
+            acc = float(np.mean(top1[is_known] == labels_arr[is_known]))
+            kece = ece(msp[is_known], top1[is_known] == labels_arr[is_known], bins=15)
+            obj = acc - 0.5 * kece
+            if obj > best_cal_obj:
+                best_cal_obj, best_temp = obj, cand_t
+        temp = best_temp
+    else:
+        temp = float(default_temperature)
+
+    use_zs_envelope = z_known_zs is not None and z_other_zs is not None and (~is_known).any()
+    zk_zs_ood = np.asarray(z_known_zs, dtype=np.float64)[~is_known] if use_zs_envelope else None
+    zo_zs_ood = np.asarray(z_other_zs, dtype=np.float64)[~is_known] if use_zs_envelope else None
+
+    best_f1 = -1e9
+    best_cfg = None
+    best_diag = {}
+
+    for w_msp in (0.4, 0.6, 0.8):
+        for min_margin in (0.01, 0.025, 0.05):
+            probe = GLAConfig(temperature=temp, gamma=0.0, w_msp=w_msp, tau_ood=0.0, min_margin=min_margin)
+            _, _, kn_ens, _ = predict_open_set(zk, zo, classes, prior=None, config=probe)
+            kn_pool = kn_ens
+            if use_zs_envelope:
+                _, _, kn_zs_ood, _ = predict_open_set(zk_zs_ood, zo_zs_ood, classes, prior=None, config=probe)
+                kn_pool = np.concatenate([kn_ens, kn_zs_ood])
+            cand_taus = np.unique(np.quantile(kn_pool, np.linspace(0.15, 0.90, 151)))
+            for tau in cand_taus:
+                cfg = GLAConfig(
+                    temperature=temp, gamma=0.0, w_msp=w_msp, tau_ood=float(tau), min_margin=min_margin
+                )
+                dec_ens, _, _, _ = predict_open_set(zk, zo, classes, prior=None, config=cfg)
+                fa_ens = dec_ens[~is_known] != UNKNOWN if n_unk else np.zeros(0, dtype=bool)
+                if use_zs_envelope:
+                    dec_zs_ood, _, _, _ = predict_open_set(zk_zs_ood, zo_zs_ood, classes, prior=None, config=cfg)
+                    fa_zs = dec_zs_ood != UNKNOWN
+                    k_bound = int(np.sum(fa_ens | fa_zs))
+                else:
+                    fa_zs = fa_ens
+                    k_bound = int(np.sum(fa_ens))
+                ucb = rcps_binomial_ucb(k_bound, n_unk, delta=rcps_delta)
+                if ucb > max_ood_far:
+                    continue
+                f1 = macro_f1(labels_arr, dec_ens, classes)
+                if f1 > best_f1:
+                    best_f1 = f1
+                    best_cfg = cfg
+                    best_diag = {
+                        "source_macro_f1": round(float(f1), 6),
+                        "source_far_ens": round(float(np.mean(fa_ens)), 6) if n_unk else 0.0,
+                        "source_far_zs": round(float(np.mean(fa_zs)), 6) if n_unk else 0.0,
+                        "source_false_accepts_union": k_bound,
+                        "n_source_unknown": n_unk,
+                        "rcps_delta": float(rcps_delta),
+                        "rcps_ucb_far": round(float(ucb), 6),
+                        "max_ood_far": float(max_ood_far),
+                        "used_zs_ood_envelope": bool(use_zs_envelope),
+                        "has_context_known": bool(has_context_known),
+                    }
+
+    if best_cfg is None:
+        probe = GLAConfig(temperature=temp, gamma=0.0, w_msp=0.6, tau_ood=0.0, min_margin=0.025)
+        _, _, kn_ens, _ = predict_open_set(zk, zo, classes, prior=None, config=probe)
+        tau_fb = float(np.quantile(kn_ens[~is_known], 1.0 - max_ood_far)) if n_unk else 0.65
+        best_cfg = GLAConfig(temperature=temp, gamma=0.0, w_msp=0.6, tau_ood=tau_fb, min_margin=0.025)
+        best_diag = {"fallback": True, "n_source_unknown": n_unk, "max_ood_far": float(max_ood_far)}
+
+    return best_cfg, best_diag

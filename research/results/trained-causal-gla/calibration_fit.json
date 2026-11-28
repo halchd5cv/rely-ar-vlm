@@ -1,0 +1,33 @@
+{
+  "created": "2026-11-28T04:16:26+00:00",
+  "git_commit": "208e7c18830b08e5999a99b3d20486069360fc50",
+  "input_adapter": "D:\\download\\causal_gla_adapter.npz",
+  "input_adapter_sha256": "d3e5cee58c680d9f0ff2bc083ae59bea1f4d1f593c6a6ea29f99bfd33a97228e",
+  "train_features": "D:\\download\\train_features.pt",
+  "train_features_sha256": "772db307990c636f321144c8a11ec9d8f847aa14277c72eed0bea73b63365442",
+  "n_train_samples": 1633,
+  "n_train_known": 1233,
+  "n_train_unknown": 400,
+  "output_adapter": "research\\results\\trained-causal-gla\\causal_gla_adapter.npz",
+  "output_adapter_sha256": "7c360f205db767538d4bf5746df057ab655ef9b86e0d5829ac7208fb66d1f3b2",
+  "lambda_zs": 1.0,
+  "calibration": {
+    "temperature": 1.35,
+    "w_msp": 0.4,
+    "energy_temp": 1.5,
+    "tau_ood": 0.750653,
+    "min_margin": 0.01
+  },
+  "diagnostics": {
+    "source_macro_f1": 0.952164,
+    "source_far_ens": 0.015,
+    "source_far_zs": 0.0375,
+    "source_false_accepts_union": 15,
+    "n_source_unknown": 400,
+    "rcps_delta": 0.05,
+    "rcps_ucb_far": 0.057157,
+    "max_ood_far": 0.06,
+    "used_zs_ood_envelope": true,
+    "has_context_known": false
+  }
+}

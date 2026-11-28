@@ -16,9 +16,13 @@ Multi-GPU DDP:
     accelerate launch research/train/train_causal_gla.py ...
 """
 import argparse
+import csv
+from datetime import datetime, timezone
+import hashlib
 import json
 import os
 from pathlib import Path
+import platform
 import sys
 
 import numpy as np
@@ -28,10 +32,15 @@ from torch.utils.data import DataLoader
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "research" / "train"))
+sys.path.insert(0, str(ROOT / "research" / "methods"))
+sys.path.insert(0, str(ROOT / "research" / "eval"))
 
 from dataset import KNOWN_CLASSES, CachedThreeViewDataset, extract_backbone_features, extract_onnx_features
+from gla_calibrator import fit_source_gla_calibrator
 from losses import SCENE_CONFOUNDER_PROMPTS, causal_gla_total_loss, lg_cci_loss
 from model import CausalGLAAdapter, load_vlm_backbone
+from product_vision import PROMPTS
+from run_baseline import git_commit, sha256
 
 
 def build_accelerator(mixed_precision="bf16"):
@@ -65,6 +74,8 @@ def main():
     parser.add_argument("--lambda-cci", type=float, default=0.0, help="Language-Guided Counterfactual Context Intervention weight")
     parser.add_argument("--cci-eta-max", type=float, default=0.35, help="Max mixing ratio of scene confounder on CLIP hypersphere")
     parser.add_argument("--ccc-views", type=int, default=0, help="Counterfactual Context Compositing views per known image")
+    parser.add_argument("--max-ood-far", type=float, default=0.06, help="Target upper bound for source-fitted service OOD FAR")
+    parser.add_argument("--rcps-delta", type=float, default=0.05, help="Binomial RCPS confidence level delta for service threshold")
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
 
@@ -77,8 +88,9 @@ def main():
 
     args.out_dir.mkdir(parents=True, exist_ok=True)
     cache_path = args.feature_cache or (args.out_dir / "train_features.pt")
+    cache_hit = cache_path.exists()
 
-    if cache_path.exists():
+    if cache_hit:
         payload = torch.load(cache_path, map_location="cpu", weights_only=False)
     else:
         if is_main:
@@ -209,6 +221,45 @@ def main():
 
     if is_main:
         raw_model = accel.unwrap_model(adapter) if accel is not None else adapter
+        raw_model.eval()
+        with torch.no_grad():
+            e_full_all = payload["e_full"].to(device)
+            z_ft_all, _ = raw_model.category_logits(e_full_all, text_embeds, offsets)
+            zs_sims_all = e_full_all @ text_embeds.T
+            zs_groups = torch.stack(
+                [zs_sims_all[:, s:e].max(dim=-1).values for s, e in zip(offsets[:-1], offsets[1:])], dim=-1
+            )
+            z_zs_all = 100.0 * zs_groups
+            z_ft_k = z_ft_all[:, :known_dim].cpu().numpy() - float(args.gamma_src) * np.log(np.clip(prior_src, 1e-6, None))[None, :]
+            z_zs_k = z_zs_all[:, :known_dim].cpu().numpy() - float(args.gamma_zs) * np.log(np.clip(prior_zs, 1e-6, None))[None, :]
+            other_idx = list(PROMPTS).index("other")
+            lam = float(args.lambda_zs)
+            z_known_ens = (z_ft_k + lam * z_zs_k) / (1.0 + lam)
+            z_other_ens = (z_ft_all[:, other_idx].cpu().numpy() + lam * z_zs_all[:, other_idx].cpu().numpy()) / (1.0 + lam)
+            z_other_zs = z_zs_all[:, other_idx].cpu().numpy()
+
+        targets_np = payload["targets"].numpy()
+        is_known_np = payload["is_known"].numpy().astype(bool)
+        labels_np = np.array([KNOWN_CLASSES[t] if k else "other" for t, k in zip(targets_np, is_known_np)])
+        cal_cfg, cal_diag = fit_source_gla_calibrator(
+            z_known_ens,
+            z_other_ens,
+            labels_np,
+            KNOWN_CLASSES,
+            domains=payload.get("domains"),
+            z_known_zs=z_zs_k,
+            z_other_zs=z_other_zs,
+            max_ood_far=args.max_ood_far,
+            rcps_delta=args.rcps_delta,
+        )
+        cal_dict = {
+            "temperature": round(float(cal_cfg.temperature), 6),
+            "w_msp": round(float(cal_cfg.w_msp), 6),
+            "energy_temp": round(float(cal_cfg.energy_temp), 6),
+            "tau_ood": round(float(cal_cfg.tau_ood), 6),
+            "min_margin": round(float(cal_cfg.min_margin), 6),
+        }
+
         npz_path = raw_model.export_npz(
             args.out_dir / "causal_gla_adapter.npz",
             prior_src=prior_src,
@@ -216,10 +267,53 @@ def main():
             gamma_src=args.gamma_src,
             gamma_zs=args.gamma_zs,
             lambda_zs=args.lambda_zs,
+            calibration=cal_dict,
         )
-        torch.save(raw_model.state_dict(), args.out_dir / "causal_gla_adapter.pt")
-        (args.out_dir / "train_history.json").write_text(json.dumps(history, indent=2), encoding="utf-8")
-        print(f"Exported lightweight adapter to {npz_path} ({npz_path.stat().st_size / 1024:.1f} KB)", flush=True)
+        pt_path = args.out_dir / "causal_gla_adapter.pt"
+        hist_path = args.out_dir / "train_history.json"
+        torch.save(raw_model.state_dict(), pt_path)
+        hist_path.write_text(json.dumps(history, indent=2), encoding="utf-8")
+
+        sample_ids = payload.get("sample_ids")
+        if sample_ids is None and args.train_manifest.exists():
+            with args.train_manifest.open(encoding="utf-8", newline="") as f:
+                manifest_ids = [r["id"] for r in csv.DictReader(f)]
+            if len(manifest_ids) == len(targets_np):
+                sample_ids = manifest_ids
+        sample_ids_sha = (
+            hashlib.sha256("\n".join(sample_ids).encode("utf-8")).hexdigest() if sample_ids else None
+        )
+        run_meta = {
+            "created": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "git_commit": git_commit(),
+            "command": sys.argv,
+            "args": {k: (str(v) if isinstance(v, Path) else v) for k, v in vars(args).items()},
+            "train_manifest": str(args.train_manifest),
+            "train_manifest_sha256": sha256(args.train_manifest) if args.train_manifest.exists() else payload.get("manifest_sha256"),
+            "test_manifest": str(args.test_manifest),
+            "test_manifest_sha256": sha256(args.test_manifest) if args.test_manifest.exists() else None,
+            "feature_cache": str(cache_path),
+            "feature_cache_hit": bool(cache_hit),
+            "feature_cache_sha256": sha256(cache_path) if cache_path.exists() else None,
+            "n_samples": int(len(targets_np)),
+            "n_known": int(np.sum(is_known_np)),
+            "n_unknown": int(np.sum(~is_known_np)),
+            "sample_ids": sample_ids,
+            "sample_ids_sha256": sample_ids_sha,
+            "fitted_service_calibration": cal_dict,
+            "calibration_diagnostics": cal_diag,
+            "output_sha256": {
+                "causal_gla_adapter.npz": sha256(npz_path),
+                "causal_gla_adapter.pt": sha256(pt_path),
+                "train_history.json": sha256(hist_path),
+            },
+            "python": platform.python_version(),
+            "numpy": np.__version__,
+            "torch": torch.__version__,
+            "device": str(device),
+        }
+        (args.out_dir / "run.json").write_text(json.dumps(run_meta, indent=2, ensure_ascii=False), encoding="utf-8")
+        print(f"Exported calibrated adapter to {npz_path} ({npz_path.stat().st_size / 1024:.1f} KB)", flush=True)
 
 
 if __name__ == "__main__":

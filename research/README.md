@@ -45,30 +45,35 @@
 | `rtx6000d-causal-gla-b32 (w/o GLA)` | 481 (331/150) | 0.5904 | 0.7644 → 0.2944 (`-0.4700`) | 0.0600 | 0.6267 | **0.0309** | 跨源训练消融：去掉 $\gamma_{\text{src}}$ 先验消偏 |
 | `rtx6000d-causal-gla-b32 (Pixel CCC)` | 481 (331/150) | 0.5301 | 0.7015 → 0.2482 (`-0.4533`) | 0.0667 | 0.6133 | 0.0794 | 负结果消融：像素 Copy-Paste 存在 Near-OOD 供体冲突与伪影 |
 | `rtx6000d-causal-gla-b32 (LG-CCI)` | 481 (331/150) | 0.5685 | 0.7367 → 0.2798 (`-0.4569`) | 0.0667 | 0.6667 | 0.0699 | 负结果消融：跨模态文本混合受 CLIP Modality Gap 影响 |
-| **`rtx6000d-causal-gla-b32 (Full, λ_zs=1.0)`** | 481 (331/150) | **0.6061** (`p=0.0139`) | 0.7788 → **0.3240** (`p=0.0095`) | 0.0667 | **0.4000** (`-25.3%`) | 0.0471 (`<0.05`) | **最优 1-View 因果蒸馏 + GLA-Ens（FP32，470 KB，额外耗时 `0.006 ms`）** |
+| **`rtx6000d-causal-gla-b32 (Full, λ_zs=1.0)`** | 481 (331/150) | **0.6061** `[-0.007, +0.084]` | 0.7788 → **0.3240** (`Acc p=0.0095`) | 0.0667 | **0.4000** (`-25.3%`) | 0.0471 (`<0.05`) | **云端 PyTorch 5-Fold OOF（Acc McNemar `p=0.0139`，batch 摊销 `0.0058 ms`，F1 CI 跨零）** |
 | `rely-diag-v1-trained-causal-gla-onnx-int8` | 481 (331/150) | 0.4587 | 0.6451 → 0.1456 (`-0.4995`) | 0.0600 | 0.6000 | 0.0522 | INT8 ONNX 直接迁移（暴露 FP32→INT8 量化漂移） |
-| `eval-int8-qaat` | 481 (331/150) | 0.5078 | 0.7162 → 0.1376 (`-0.5786`) | 0.0600 | 0.6933 | 0.0505 | INT8 原位重训 QAAT（拉回 `+4.9%`，证实 INT8 视觉塔本身信息损毁） |
-| **`eval-fp32-onnx (端侧精简 FP32 ONNX)`** | 481 (331/150) | **0.5946** (`p=0.0248`) | 0.7679 → **0.3085** (`p=0.0095`) | 0.0667 | 0.6133 | **0.0441** (`<0.05`) | **零 PyTorch 端侧对齐方案（数值误差 `4.77e-7`，Context `11 vs 28` 与云端一致）** |
+| `rely-diag-v1-int8-qaat-oof5` | 481 (331/150) | 0.4856 `[0.423, 0.539]` | 0.6937 → 0.1194 (`-0.5743`) | 0.0667 | 0.7333 | 0.0726 | INT8 原位重训 QAAT（5-Fold OOF，证实 INT8 视觉塔在 Context 下信息损毁） |
+| `rely-diag-v1-fp32-onnx-zeroshot` | 481 (331/150) | **0.6311** `[0.575, 0.681]` | **0.8129** → 0.3133 (`-0.4996`) | 0.0667 | **0.3733** | 0.0855 | **纯 FP32 精简 ONNX + `center-crop` 零样本对照（无 Adapter，CPU 中位 `47.86 ms`）** |
+| `rely-diag-v1-fp32-onnx-oof5` | 481 (331/150) | 0.6053 `[0.548, 0.655]` | 0.7795 → **0.3146** (`-0.4650`) | 0.0600 | 0.4133 | 0.0714 | 本地 FP32 ONNX + Adapter（`λ_zs=1.0`，5-Fold OOF，单图 Adapter `0.17 ms` / 摊销 `0.004 ms`） |
+| **`rely-diag-v1-fp32-onnx-service`** | 481 (331/150) | 0.5699 `[0.515, 0.619]` | 0.7364 → 0.2939 (`-0.4425`) | **0.0533** (`8/150`) | 0.3867 | **0.0650** | **线上服务固定校准工作点（1,633 源特征 RCPS 拟合，与 `server.py` 481/481 一致）** |
 
 > **关键发现**：
 > 1. **免训练阶段**：单用 GLA 会拉大 Clean→Context 鸿沟（Context F1 降至 `0.1631`），单用 TDE 缺少校准与尺度适配；两者联合后实现正协同。
-> 2. **跨源训练阶段（`fashion-product-images-small` 1,633 张 → `rely-diag-v1` 481 张）**：纯视觉三视图蒸馏的 `Full Causal-GLA (λ_zs=1.0)` 全面显著超越基线——整体 McNemar `23 vs 44`（`p=0.0139`）、Context 域 `11 vs 28`（`p=0.0095`）、Near-OOD FPR@95 暴降 `25.33%`（95% CI `[-0.375, -0.135]`）、Known ECE 降至 `0.0471`（达标 `<0.05`），且推理仅增加 `0.006 ms`。
-> 3. **GLA-Ens 理论最优对称点验证**：`λ_zs ∈ {0.0, 0.25, 0.5, 1.0, 1.5}` 呈现清晰倒 U 曲线，峰值精准落在 CVPR 2024 GLA 理论对称点 `λ_zs = 1.0`。
-> 4. **端侧 INT8 ONNX 量化/预处理漂移发现**：将 FP32 PyTorch（center-crop）训练的残差 Adapter 直接挂载到本地 INT8 ONNX（square-pad）时，余弦均值由 `0.260` 漂移至 `0.167`（Macro-F1 掉至 `0.4587`）。因此线上默认保持零样本基线零漂移，下一阶段（端侧量化对齐）需直接基于 INT8 ONNX 同口径特征训练 Adapter 或导出 FP16/INT8 一体化 ONNX 模型。
+> 2. **跨源训练阶段（`ashraq/fashion-product-images-small` 1,633 张 → `rely-diag-v1` 481 张）**：相对 INT8 零样本基线，云端 `Full Causal-GLA (λ_zs=1.0)` 在成对逐图准确率上达到显著改善（整体 McNemar `23 vs 44`，`p=0.0139`；Context 域 `11 vs 28`，`p=0.0095`），Near-OOD FPR@95 降低 `25.33` 个百分点（95% CI `[-0.375, -0.135]`），Known ECE 降至 `0.0471`；但整体 Macro-F1 差值 `+0.0390` 的配对 Bootstrap 95% CI 为 `[-0.0072, +0.0836]`（跨零），不可将成对准确率 McNemar `p` 值表述为 Macro-F1 显著。Adapter 运算本身批量摊销为 `0.0058 ms/图`，单图 `batch=1` 实测约 `0.09~0.17 ms/图`。
+> 3. **纯 FP32 零样本公平对照与线上工作点**：补齐 `rely-diag-v1-fp32-onnx-zeroshot` 后可见，仅将骨干从 INT8 + `square-pad` 恢复为 FP32 + `center-crop` 即可将零样本 Macro-F1 提至 `0.6311`（相对 INT8 零样本 `+0.0641`，95% CI `[+0.0204, +0.1055]`，McNemar `p=0.0011`）。在此同口径 FP32 对照上，当前 Adapter 在 OOF5 下主要改善 Known ECE（`0.0855 → 0.0714`）并略收窄 Clean→Context 落差，而固定服务参数模式（`rely-diag-v1-fp32-onnx-service`）通过源域精确二项 RCPS 上界拟合将未知误收率压至 `0.0533`（`8/150 ≤ 6%`，修复了此前未固化校准参数导致的 `23.33%` 误收）。
+> 4. **端侧 INT8 ONNX 量化/预处理漂移发现**：将 FP32 PyTorch（`center-crop`）训练的残差 Adapter 直接挂载到本地 INT8 ONNX（`square-pad`）时，Macro-F1 掉至 `0.4587`；即便在 INT8 特征空间原位重训 QAAT（`rely-diag-v1-int8-qaat-oof5`），Macro-F1 仅恢复至 `0.4856`（Context F1 `0.1194`），证实 `vision_model_quantized.onnx` 的动态 INT8 量化在复杂穿戴场景下存在不可逆语义损毁。
 
 ## 4. 阶段 2.2：AutoDL RTX 6000D / 24GB GPU 训练手册
 
 1. **同步最新代码与 4.36 MB `u2netp.onnx`**：
    - 将本地最新 `rely-ar-vlm.bundle` 拖至 `/root/autodl-tmp/` 后执行 `git pull /root/autodl-tmp/rely-ar-vlm.bundle research/causal-gla-calibration`；
    - 将本地 `.rely-models/u2netp.onnx`（4.36 MB）放到 `/root/autodl-tmp/rely-ar-vlm/.rely-models/`。
-2. **采集与 `rely-diag-v1` 严格零重叠的跨源训练集（自动 SHA-256 + dHash 去重）**：
+2. **准备与 `rely-diag-v1` 严格零重叠的跨源训练集（自动 SHA-256 + dHash 去重）**：
+   - Wikimedia 采集：`research/data/collect_train.py`
+   - HuggingFace `ashraq/fashion-product-images-small` Parquet 训练集构建（1,633 张）：`research/data/prepare_hf_train.py`
    ```bash
    export RELY_DATA_ROOT=/root/autodl-tmp/datasets
    export HF_HOME=/root/autodl-tmp/hf_cache
    export HF_ENDPOINT=https://hf-mirror.com
-   python research/data/collect_train.py \
+   python research/data/prepare_hf_train.py \
+     --parquet /root/autodl-tmp/datasets/fashion_part0.parquet \
      --data-root /root/autodl-tmp/datasets \
-     --test-data-root /root/autodl-tmp/datasets
+     --manifest research/data/manifests/rely-train-hf-v1.csv
    ```
 3. **运行单视图因果蒸馏 Causal-GLA 训练与 `.npz` 导出（支持单卡 24GB 与 `accelerate` 多卡 DDP）**：
    ```bash

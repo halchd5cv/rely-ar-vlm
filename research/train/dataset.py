@@ -1,5 +1,6 @@
 """Cross-source three-view dataset and feature cache for Causal-GLA training."""
 import csv
+import hashlib
 from pathlib import Path
 import sys
 from types import SimpleNamespace
@@ -30,6 +31,7 @@ class CachedThreeViewDataset(Dataset):
         self.targets = torch.as_tensor(payload["targets"], dtype=torch.long)
         self.is_known = torch.as_tensor(payload["is_known"], dtype=torch.bool)
         self.domains = payload["domains"]
+        self.sample_ids = payload.get("sample_ids")
 
     def __len__(self):
         return len(self.targets)
@@ -88,7 +90,7 @@ def extract_backbone_features(
                 if len(donor_images) >= 120:
                     break
 
-    e_full_list, e_fg_list, e_ctx_list, targets, is_known, domains = [], [], [], [], [], []
+    e_full_list, e_fg_list, e_ctx_list, targets, is_known, domains, sample_ids = [], [], [], [], [], [], []
     for idx, row in enumerate(rows, 1):
         p = ROOT / row["path"]
         if not p.exists():
@@ -119,6 +121,7 @@ def extract_backbone_features(
         targets.append(target_idx)
         is_known.append(known_flag)
         domains.append(dom)
+        sample_ids.append(row["id"])
 
         # Counterfactual Context Composited (CCC) augmented samples sharing clean foreground teacher v_emb[1]
         if known_flag and ccc_views > 0:
@@ -129,6 +132,7 @@ def extract_backbone_features(
                 targets.append(target_idx)
                 is_known.append(True)
                 domains.append("ccc-context")
+                sample_ids.append(f"{row['id']}#ccc{k + 1}")
 
         if idx % 100 == 0 or idx == len(rows):
             print(f"[features {idx}/{len(rows)}] {row['id']} (total_samples={len(targets)})", flush=True)
@@ -140,6 +144,8 @@ def extract_backbone_features(
         "targets": torch.tensor(targets, dtype=torch.long),
         "is_known": torch.tensor(is_known, dtype=torch.bool),
         "domains": domains,
+        "sample_ids": sample_ids,
+        "manifest_sha256": hashlib.sha256(Path(manifest_path).read_bytes()).hexdigest(),
         "text_embeds": t_emb,
         "prompt_offsets": offsets,
     }
@@ -164,7 +170,7 @@ def extract_onnx_features(manifest_path, data_root, test_manifest=None):
     offsets = np.cumsum([0] + [len(items) for items in PROMPTS.values()]).tolist()
     t_emb = torch.as_tensor(ext.classifier.text, dtype=torch.float32)
 
-    e_full_list, e_fg_list, e_ctx_list, targets, is_known, domains = [], [], [], [], [], []
+    e_full_list, e_fg_list, e_ctx_list, targets, is_known, domains, sample_ids = [], [], [], [], [], [], []
     for idx, row in enumerate(rows, 1):
         p = ROOT / row["path"]
         if not p.exists():
@@ -190,6 +196,7 @@ def extract_onnx_features(manifest_path, data_root, test_manifest=None):
         targets.append(KNOWN_CLASSES.index(lbl) if known_flag else -1)
         is_known.append(known_flag)
         domains.append(row.get("domain", "default"))
+        sample_ids.append(row["id"])
         if idx % 100 == 0 or idx == len(rows):
             print(f"[onnx-features {idx}/{len(rows)}] {row['id']}", flush=True)
 
@@ -200,6 +207,8 @@ def extract_onnx_features(manifest_path, data_root, test_manifest=None):
         "targets": torch.tensor(targets, dtype=torch.long),
         "is_known": torch.tensor(is_known, dtype=torch.bool),
         "domains": domains,
+        "sample_ids": sample_ids,
+        "manifest_sha256": hashlib.sha256(Path(manifest_path).read_bytes()).hexdigest(),
         "text_embeds": t_emb,
         "prompt_offsets": offsets,
     }

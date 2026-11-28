@@ -20,11 +20,13 @@ from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
+import platform
 import sys
 import time
 from types import SimpleNamespace
 
 import numpy as np
+import onnxruntime
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
@@ -34,7 +36,7 @@ sys.path.insert(0, str(ROOT / "research" / "methods"))
 from product_vision import MODEL_DIR, PROMPTS, ProductClassifier, opaque_image, read_image, unit
 from gla_calibrator import GLAConfig, cross_validate_gla, predict_open_set
 from report import evaluate, render_markdown
-from run_baseline import git_commit, sha256
+from run_baseline import FP32_MODEL_FILES, MODEL_FILES, git_commit, sha256
 
 CATEGORIES = list(PROMPTS)
 KNOWN = [c for c in CATEGORIES if c != "other"]
@@ -136,6 +138,12 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--lambda-zs", type=float, default=None, help="Override GLA-Ens zero-shot blend weight")
     parser.add_argument("--max-ood-far", type=float, default=0.06)
+    parser.add_argument(
+        "--calibration-mode",
+        choices=("oof5", "fixed"),
+        default="oof5",
+        help="'oof5': 5-fold stratified OOF GLA calibration; 'fixed': exact fixed service params from .npz",
+    )
     args = parser.parse_args()
 
     with np.load(args.adapter) as data:
@@ -144,12 +152,26 @@ def main():
     if args.backbone:
         rows, embs, text_embeds, lat_ms = extract_test_embeddings_torch(args.manifest, args.data_root, args.backbone)
         backend = f"PyTorch FP32 ({args.backbone})"
+        model_sha = {}
     elif args.fp32_onnx_dir:
         rows, embs, text_embeds, lat_ms = extract_test_embeddings_onnx(args.manifest, args.data_root, fp32_onnx_dir=args.fp32_onnx_dir)
         backend = f"Local FP32 Slim ONNX ({args.fp32_onnx_dir})"
+        model_sha = {name: sha256(Path(args.fp32_onnx_dir) / name) for name in FP32_MODEL_FILES}
     else:
         rows, embs, text_embeds, lat_ms = extract_test_embeddings_onnx(args.manifest, args.data_root)
         backend = "Local INT8 ONNX (vision_model_quantized.onnx)"
+        model_sha = {name: sha256(MODEL_DIR / name) for name in MODEL_FILES}
+
+    # Benchmark both batch-amortized (N images) and single-image (batch=1) Adapter MLP overhead
+    for _ in range(10):
+        apply_adapter_np(embs[:1], w)
+    single_times = []
+    for _ in range(100):
+        t_s0 = time.perf_counter()
+        apply_adapter_np(embs[:1], w)
+        single_times.append((time.perf_counter() - t_s0) * 1000.0)
+    adapt_single_med = float(np.median(single_times))
+    adapt_single_p95 = float(np.percentile(single_times, 95))
 
     t_adapt0 = time.perf_counter()
     adapted_embs = apply_adapter_np(embs, w)
@@ -160,9 +182,9 @@ def main():
     scale = float(w.get("logit_scale", 100.0))
 
     # GLA-Ens (CVPR 2024): (z_ft - gamma_src * log pi_src) + lambda_zs * (z_zs - gamma_zs * log pi_zs)
-    gamma_src = float(w.get("gamma_src", 0.5))
+    gamma_src = float(w.get("gamma_src", 0.8))
     gamma_zs = float(w.get("gamma_zs", 0.5))
-    lam_zs = float(args.lambda_zs if args.lambda_zs is not None else w.get("lambda_zs", 0.5))
+    lam_zs = float(args.lambda_zs if args.lambda_zs is not None else w.get("lambda_zs", 1.0))
 
     z_ft_k = scale * cos_ft[:, KNOWN_IDX]
     z_zs_k = 100.0 * cos_zs[:, KNOWN_IDX]
@@ -176,7 +198,21 @@ def main():
 
     labels = [r["label"] for r in rows]
     domains = [r["domain"] for r in rows]
-    oof = cross_validate_gla(z_known, z_other, labels, domains, KNOWN, n_splits=5, seed=42, max_ood_far=args.max_ood_far)
+    if args.calibration_mode == "fixed":
+        fixed_cfg = GLAConfig(
+            temperature=float(w.get("temperature", 1.35)),
+            gamma=0.0,
+            w_msp=float(w.get("w_msp", 0.6)),
+            energy_temp=float(w.get("energy_temp", 1.5)),
+            tau_ood=float(w.get("tau_ood", 0.48)),
+            min_margin=float(w.get("min_margin", 0.025)),
+        )
+        decisions, probs, knownness, _ = predict_open_set(z_known, z_other, KNOWN, prior=None, config=fixed_cfg)
+        cal_meta = {"calibration_params": fixed_cfg.__dict__}
+    else:
+        oof = cross_validate_gla(z_known, z_other, labels, domains, KNOWN, n_splits=5, seed=42, max_ood_far=args.max_ood_far)
+        decisions, probs, knownness = oof["decisions"], oof["probs"], oof["knownness"]
+        cal_meta = {"cv_folds": oof["fold_configs"]}
 
     records = []
     for i, r in enumerate(rows):
@@ -186,11 +222,11 @@ def main():
         records.append({
             "id": r["id"], "path": r["path"], "sha256": sha256(p),
             "label": r["label"], "sub_label": r.get("sub_label", r["label"]), "domain": r["domain"],
-            "decision": str(oof["decisions"][i]),
+            "decision": str(decisions[i]),
             "cos": {c: round(float(v), 6) for c, v in zip(CATEGORIES, cos_ft[i])},
-            "probs": {c: round(float(v), 6) for c, v in zip(KNOWN, oof["probs"][i])},
-            "knownness": round(float(oof["knownness"][i]), 6),
-            "latency_ms": round(lat_ms[i] + adapt_ms, 2),
+            "probs": {c: round(float(v), 6) for c, v in zip(KNOWN, probs[i])},
+            "knownness": round(float(knownness[i]), 6),
+            "latency_ms": round(lat_ms[i] + adapt_single_med, 2),
         })
 
     args.out.mkdir(parents=True, exist_ok=True)
@@ -200,10 +236,22 @@ def main():
     run_meta = {
         "created": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "git_commit": git_commit(),
+        "manifest": str(args.manifest.resolve().relative_to(ROOT)).replace("\\", "/"),
+        "manifest_sha256": sha256(args.manifest),
         "backend": backend,
-        "adapter": str(args.adapter),
+        "model_sha256": model_sha,
+        "adapter": str(args.adapter).replace("\\", "/"),
+        "adapter_sha256": sha256(args.adapter),
+        "calibration_mode": args.calibration_mode,
         "lambda_zs": lam_zs,
         "adapter_overhead_ms": round(adapt_ms, 4),
+        "adapter_batch_overhead_ms": round(adapt_ms, 4),
+        "adapter_single_median_ms": round(adapt_single_med, 4),
+        "adapter_single_p95_ms": round(adapt_single_p95, 4),
+        "python": platform.python_version(),
+        "numpy": np.__version__,
+        "onnxruntime": onnxruntime.__version__,
+        **cal_meta,
     }
     (args.out / "run.json").write_text(json.dumps(run_meta, indent=2, ensure_ascii=False), encoding="utf-8")
     metrics, eval_rows = evaluate(records)

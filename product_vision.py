@@ -43,11 +43,12 @@ def unit(values):
 
 
 class ProductClassifier:
-    def __init__(self, directory, mode=None, adapter_path=None, preprocess=None):
+    def __init__(self, directory, mode=None, adapter_path=None, preprocess=None, use_fp32=None):
         self.directory = Path(directory)
         self.mode = mode or os.getenv("RELY_CLASSIFIER_MODE", "zeroshot")
         self.adapter_path = adapter_path or os.getenv("RELY_ADAPTER_PATH")
         self.preprocess = preprocess
+        self.use_fp32 = use_fp32
         self.adapter = None
         self.loading = Lock()
         self.vision = None
@@ -66,7 +67,8 @@ class ProductClassifier:
 
                 fp32_vision = self.directory / "vision_model_fp32.onnx"
                 fp32_text = self.directory / "text_embeds_fp32.npy"
-                use_fp32 = self.mode == "causal_adapter" and fp32_vision.exists() and fp32_text.exists()
+                want_fp32 = (self.mode == "causal_adapter") if self.use_fp32 is None else bool(self.use_fp32)
+                use_fp32 = want_fp32 and fp32_vision.exists() and fp32_text.exists()
 
                 if use_fp32:
                     self.text = unit(np.load(fp32_text).astype(np.float32))
