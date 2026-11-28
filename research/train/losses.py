@@ -150,7 +150,7 @@ def anchor_preservation_loss(emb_adapted, emb_zs):
 
         L_anchor = mean( 1 - cos(f_theta(e_full), e_full) )
     """
-    cos_sim = torch.sum(emb_adapted * emb_zs.detach(), dim=-1)
+    cos_sim = torch.clamp(torch.sum(emb_adapted * emb_zs.detach(), dim=-1), -1.0, 1.0)
     return torch.mean(1.0 - cos_sim)
 
 
