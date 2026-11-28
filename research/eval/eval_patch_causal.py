@@ -34,6 +34,7 @@ sys.path.insert(0, str(ROOT / "research" / "eval"))
 sys.path.insert(0, str(ROOT / "research" / "methods"))
 
 from compare import compare_runs
+from eval_adapter import apply_adapter_np
 from gla_calibrator import cross_validate_gla, softmax
 from patch_causal import (
     PATCH_CONFOUNDER_PROMPTS,
@@ -159,6 +160,10 @@ def main():
     parser.add_argument("--beta-conf", type=float, default=0.15)
     parser.add_argument("--beta-bg", type=float, default=0.10)
     parser.add_argument("--top-k", type=int, default=8)
+    parser.add_argument("--adapter", type=Path, default=None,
+                        help="Optional trained Causal-GLA Adapter (.npz) to fuse with ClearCLIP local patches")
+    parser.add_argument("--lambda-zs", type=float, default=1.0,
+                        help="GLA-Ens zero-shot blend weight when --adapter is provided")
     parser.add_argument("--max-ood-far", type=float, default=0.06)
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
@@ -244,7 +249,74 @@ def main():
               {**base_meta, "method": "fp32_patch_causal_oof5", "config": cfg_full.__dict__})
 
     # Paired statistical tests vs native FP32 zero-shot
-    for tag, cand_dir in (("patch-local", loc_dir), ("patch-causal", full_dir)):
+    compare_targets = [("patch-local", loc_dir), ("patch-causal", full_dir)]
+
+    # 5. Optional: Joint Trained Causal-GLA Adapter + ClearCLIP Top-K Local Patches
+    if args.adapter is not None and args.adapter.exists():
+        with np.load(args.adapter) as data:
+            w = {k: data[k] for k in data.files}
+        scale_ft = float(w.get("logit_scale", 100.0))
+        gamma_src_infer = float(w.get("gamma_src_infer", w.get("gamma_src", 0.8)))
+        gamma_zs = float(w.get("gamma_zs", 0.5))
+        lam_zs = float(args.lambda_zs)
+
+        def _gla_ens_global(emb_raw, emb_ft):
+            cos_zs_g = np.maximum.reduceat(emb_raw @ text_embeds.T, OFFSETS[:-1], axis=-1)
+            cos_ft_g = np.maximum.reduceat(emb_ft @ text_embeds.T, OFFSETS[:-1], axis=-1)
+            z_ft_k = scale_ft * cos_ft_g[:, KNOWN_IDX]
+            z_zs_k = 100.0 * cos_zs_g[:, KNOWN_IDX]
+            if "prior_src" in w and gamma_src_infer != 0.0:
+                z_ft_k = z_ft_k - gamma_src_infer * np.log(np.clip(w["prior_src"], 1e-6, None))[None, :]
+            if "prior_zs" in w and gamma_zs != 0.0:
+                z_zs_k = z_zs_k - gamma_zs * np.log(np.clip(w["prior_zs"], 1e-6, None))[None, :]
+            z_k = (z_ft_k + lam_zs * z_zs_k) / (1.0 + lam_zs)
+            z_o = (scale_ft * cos_ft_g[:, OTHER_IDX] + lam_zs * 100.0 * cos_zs_g[:, OTHER_IDX]) / (1.0 + lam_zs)
+            return z_k, z_o
+
+        cls_ft = apply_adapter_np(cls_embs, w)
+        z_g_ens_k, z_g_ens_o = _gla_ens_global(cls_embs, cls_ft)
+
+        # 5a. Adapter on global branch + ClearCLIP zero-shot Top-K local patches
+        a_loc = float(args.alpha_loc)
+        z_joint_k = (1.0 - a_loc) * z_g_ens_k + a_loc * (100.0 * res_loc["cos_local"][:, KNOWN_IDX])
+        z_joint_o = (1.0 - other_alpha) * z_g_ens_o + other_alpha * (100.0 * res_loc["cos_local"][:, OTHER_IDX])
+        oof_jg = cross_validate_gla(
+            z_joint_k, z_joint_o, labels, domains, KNOWN,
+            n_splits=5, seed=args.seed, max_ood_far=args.max_ood_far,
+        )
+        jg_dir = args.out_root / "fp32-patch-adapter-global-oof5"
+        _save_run(jg_dir, rows, args.data_root,
+                  oof_jg["decisions"], cos_global, oof_jg["probs"], oof_jg["knownness"], lat_ms,
+                  {**base_meta, "method": "fp32_patch_adapter_global_oof5", "adapter": str(args.adapter),
+                   "alpha_loc": a_loc, "other_alpha_loc": other_alpha, "lambda_zs": lam_zs})
+        compare_targets.append(("patch-adapter-global", jg_dir))
+
+        # 5b. Adapter applied to BOTH global CLS and every spatial ClearCLIP patch
+        n_img, n_pat, d_emb = patch_embs.shape
+        patch_ft = apply_adapter_np(patch_embs.reshape(n_img * n_pat, d_emb), w).reshape(n_img, n_pat, d_emb)
+        res_loc_ft = compute_patch_causal_logits(
+            cls_ft, patch_ft, text_embeds, conf_embeds, OFFSETS, KNOWN_IDX, OTHER_IDX,
+            config=PatchCausalConfig(
+                alpha_loc=1.0, beta_conf=0.0, beta_bg=0.0, top_k=args.top_k,
+                logit_scale=scale_ft, other_alpha_loc=1.0,
+            ),
+        )
+        z_loc_ens_k = (res_loc_ft["z_known"] + lam_zs * (100.0 * res_loc["cos_local"][:, KNOWN_IDX])) / (1.0 + lam_zs)
+        z_loc_ens_o = (res_loc_ft["z_other"] + lam_zs * (100.0 * res_loc["cos_local"][:, OTHER_IDX])) / (1.0 + lam_zs)
+        z_both_k = (1.0 - a_loc) * z_g_ens_k + a_loc * z_loc_ens_k
+        z_both_o = (1.0 - other_alpha) * z_g_ens_o + other_alpha * z_loc_ens_o
+        oof_jb = cross_validate_gla(
+            z_both_k, z_both_o, labels, domains, KNOWN,
+            n_splits=5, seed=args.seed, max_ood_far=args.max_ood_far,
+        )
+        jb_dir = args.out_root / "fp32-patch-adapter-both-oof5"
+        _save_run(jb_dir, rows, args.data_root,
+                  oof_jb["decisions"], cos_global, oof_jb["probs"], oof_jb["knownness"], lat_ms,
+                  {**base_meta, "method": "fp32_patch_adapter_both_oof5", "adapter": str(args.adapter),
+                   "alpha_loc": a_loc, "other_alpha_loc": other_alpha, "lambda_zs": lam_zs})
+        compare_targets.append(("patch-adapter-both", jb_dir))
+
+    for tag, cand_dir in compare_targets:
         paired = compare_runs(base_dir, cand_dir)
         (args.out_root / f"paired_{tag}_vs_native.json").write_text(
             json.dumps(paired, indent=2, ensure_ascii=False), encoding="utf-8"
