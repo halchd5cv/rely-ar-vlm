@@ -228,6 +228,28 @@ class GLACalibratorTests(unittest.TestCase):
         self.assertIsNotNone(crop)
         self.assertEqual(crop.size, (200, 200))
 
+    def test_patch_causal_recovers_small_object_from_cluttered_patches(self):
+        from patch_causal import PatchCausalConfig, compute_patch_causal_logits
+
+        # 4-dim orthogonal toy space: 0=earrings, 1=necklace, 2=other, 3=human_face_confounder
+        text = np.eye(3, 4, dtype=np.float32)  # 3 prompts: earrings, necklace, other
+        conf = np.array([[0.0, 0.0, 0.0, 1.0]], dtype=np.float32)
+        offsets = [0, 1, 2, 3]
+        # Global CLS is diluted by face + spurious necklace activation
+        cls_emb = np.array([[0.15, 0.35, 0.20, 0.90]], dtype=np.float32)
+        # 16 local patches: 14 are face/background with slight necklace bias, 2 are crisp earrings
+        patches = np.tile(np.array([0.05, 0.25, 0.15, 0.95], dtype=np.float32), (1, 16, 1))
+        patches[0, 0] = np.array([0.95, 0.05, 0.05, 0.05], dtype=np.float32)
+        patches[0, 1] = np.array([0.92, 0.05, 0.05, 0.05], dtype=np.float32)
+
+        res = compute_patch_causal_logits(
+            cls_emb, patches, text, conf, offsets, known_idx=[0, 1], other_idx=2,
+            config=PatchCausalConfig(alpha_loc=0.55, beta_conf=0.5, beta_bg=0.3, top_k=2),
+        )
+        # Global CLS alone preferred class 1 (necklace), but PatchCausal recovers class 0 (earrings)
+        self.assertGreater(res["cos_global"][0, 1], res["cos_global"][0, 0])
+        self.assertGreater(res["z_known"][0, 0], res["z_known"][0, 1])
+
     def test_product_classifier_respects_gamma_src_infer_zero(self):
         from product_vision import PROMPTS, ProductClassifier, unit
 
