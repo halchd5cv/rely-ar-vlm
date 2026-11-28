@@ -213,6 +213,21 @@ class GLACalibratorTests(unittest.TestCase):
         self.assertEqual(mapped_labels, set(DEFAULT_LIMITS.keys()))
         self.assertEqual(DEFAULT_LIMITS["other"], 400)
 
+    def test_fashionpedia_context_crop_and_mapping(self):
+        from prepare_fashionpedia_context import DEFAULT_CONTEXT_LIMITS, FASHIONPEDIA_CAT_MAP, crop_with_context
+
+        self.assertEqual(FASHIONPEDIA_CAT_MAP[13][0], "glasses")
+        self.assertEqual(FASHIONPEDIA_CAT_MAP[23][0], "shoe")
+        self.assertEqual(FASHIONPEDIA_CAT_MAP[0][0], "top")
+        self.assertEqual(FASHIONPEDIA_CAT_MAP[6][0], "pants")
+        self.assertEqual(FASHIONPEDIA_CAT_MAP[10][0], "other")
+        self.assertEqual(set(DEFAULT_CONTEXT_LIMITS.keys()), {"top", "pants", "shoe", "glasses", "other"})
+
+        im = Image.new("RGB", (400, 600), (120, 130, 140))
+        crop = crop_with_context(im, [150, 200, 250, 300], pad_ratio=0.5)
+        self.assertIsNotNone(crop)
+        self.assertEqual(crop.size, (200, 200))
+
     def test_product_classifier_respects_gamma_src_infer_zero(self):
         from product_vision import PROMPTS, ProductClassifier, unit
 
