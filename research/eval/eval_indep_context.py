@@ -1,4 +1,4 @@
-"""Zero-leakage one-shot evaluation of pre-frozen models on an independent Context test set.
+"""Verified-disjoint one-shot evaluation of pre-frozen models on an independent Context test set.
 
 No thresholds, temperatures, or priors are fitted on the independent test set.
 Evaluates 5 completely frozen ViT-B/16 configurations under the exact same manifest:
@@ -8,7 +8,7 @@ Evaluates 5 completely frozen ViT-B/16 configurations under the exact same manif
   4. patch-adapter-global-source-fixed: Global Adapter + raw ClearCLIP Patch + source-fitted fixed rule
   5. joint-source-fixed               : Global + 196-Patch Joint Adapter + source-fitted fixed rule
 
-Saves per-image predictions, metrics, direct paired tests (plain & by-artist cluster bootstrap),
+Saves per-image predictions, metrics, direct paired tests (plain & by-source cluster bootstrap),
 and packages everything into `rely-ctx-indep-results.tar.gz`.
 
 Usage (AutoDL GPU):
@@ -38,7 +38,7 @@ sys.path[:0] = [
     str(ROOT / "research" / "data"),
 ]
 
-from collect_train import verify_disjoint
+from context_identity import build_source_groups, verify_required_disjoint
 from compare import compare_runs
 from eval_adapter import apply_adapter_np
 from eval_patch_causal import CATEGORIES, KNOWN, KNOWN_IDX, OTHER_IDX, OFFSETS, _save_run, extract_cls_and_patches
@@ -46,6 +46,14 @@ from gla_calibrator import GLAConfig, predict_open_set
 from patch_causal import PatchCausalConfig, compute_patch_causal_logits
 from run_baseline import git_commit, sha256
 from run_v2_cloud import original_input
+
+
+DEFAULT_DISJOINT_MANIFESTS = [
+    ROOT / "research/data/manifests/rely-diag-v1.csv",
+    ROOT / "research/data/manifests/rely-diag-v2.csv",
+    ROOT / "research/data/manifests/rely-train-hf-v1.csv",
+    ROOT / "research/data/manifests/rely-train-dual-v2.csv",
+]
 
 
 def main():
@@ -56,6 +64,7 @@ def main():
     parser.add_argument("--adapter", type=Path, default=None)
     parser.add_argument("--train-cache", type=Path, default=None)
     parser.add_argument("--backbone", type=Path, default=None)
+    parser.add_argument("--training-manifest", type=Path, action="append", default=None)
     parser.add_argument("--alpha-loc", type=float, default=0.45)
     parser.add_argument("--top-k", type=int, default=8)
     parser.add_argument("--lambda-zs", type=float, default=1.0)
@@ -70,11 +79,12 @@ def main():
     backbone = args.backbone or (args.storage / "hf_cache/clip-vit-base-patch16")
     data_root = args.data_root or Path(os.getenv("RELY_DATA_ROOT", args.storage / "datasets"))
 
-    # Verify manifest is strictly disjoint from all prior diagnostic sets
+    # Verify exact and normalized-source disjointness against diagnostics and training data.
     with args.manifest.open(encoding="utf-8", newline="") as f:
         rows_check = list(csv.DictReader(f))
-    for dev_m in (ROOT / "research/data/manifests/rely-diag-v1.csv", ROOT / "research/data/manifests/rely-diag-v2.csv"):
-        verify_disjoint(rows_check, dev_m)
+    disjoint_manifests = list(DEFAULT_DISJOINT_MANIFESTS[:2])
+    disjoint_manifests.extend(args.training_manifest or DEFAULT_DISJOINT_MANIFESTS[2:])
+    verify_required_disjoint(rows_check, disjoint_manifests)
     for r in rows_check:
         img = data_root / r["path"]
         if not img.is_file() or hashlib.sha256(img.read_bytes()).hexdigest() != r["sha256"]:
@@ -108,6 +118,9 @@ def main():
         "adapter_sha256": sha256(adapter),
         "command": sys.argv,
         "protocol": "independent_frozen_one_shot",
+        "disjoint_manifests": [
+            {"path": str(path), "sha256": sha256(path)} for path in disjoint_manifests
+        ],
         "python": platform.python_version(),
         "torch": torch.__version__,
     }
@@ -184,10 +197,7 @@ def main():
                   {**base_meta, "method": name, "source_fixed": cfg.__dict__}, logits=(zk, zo))
         dirs[name] = d
 
-    source_groups = {}
-    for row in rows:
-        artist = " ".join(row.get("artist", "").casefold().split())
-        source_groups[row["id"]] = artist if artist and "unknown" not in artist else row["id"]
+    source_groups = build_source_groups(rows)
 
     for ref_name, ref_dir in (
         ("native", native_dir),
@@ -201,11 +211,11 @@ def main():
             p_plain = compare_runs(ref_dir, dirs[cand_name])
             p_grp = compare_runs(ref_dir, dirs[cand_name], source_groups=source_groups)
             (out_root / f"paired_{cand_name}_vs_{ref_name}.json").write_text(json.dumps(p_plain, indent=2))
-            (out_root / f"paired_{cand_name}_vs_{ref_name}_by_artist.json").write_text(json.dumps(p_grp, indent=2))
+            (out_root / f"paired_{cand_name}_vs_{ref_name}_by_source.json").write_text(json.dumps(p_grp, indent=2))
             print(
                 f"[Indep Paired {cand_name} vs {ref_name}] "
                 f"ΔF1={p_plain['delta_macro_f1']['delta']:+.4f} CI95={p_plain['delta_macro_f1']['ci95']} "
-                f"(by_artist={p_grp['delta_macro_f1']['ci95']}) | "
+                f"(by_source={p_grp['delta_macro_f1']['ci95']}) | "
                 f"McNemar {p_plain['mcnemar_overall']['base_only_right']}v{p_plain['mcnemar_overall']['cand_only_right']} "
                 f"p={p_plain['mcnemar_overall']['p_value']:.4f}",
                 flush=True,

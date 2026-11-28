@@ -8,6 +8,13 @@ import numpy as np
 
 from product_vision import MODEL_DIR, ModelUnavailable, ProductClassifier
 from research.data.collect_train import verify_disjoint
+from research.data.context_identity import (
+    build_source_groups,
+    commons_source_key,
+    context_cap_group,
+    verify_required_disjoint,
+)
+from research.data.collect_context_test import load_combined_blacklists
 from research.eval.compare import _extract_arrays, compare_runs
 from research.eval.certify_far import assess
 from research.eval.metrics import bootstrap_ci
@@ -42,6 +49,50 @@ class AuditTests(unittest.TestCase):
             p.write_text("id,source,sha256\n")
             with self.assertRaises(ValueError):
                 verify_disjoint([], p)
+
+    def test_context_blacklist_requires_manifest_and_complete_dhash_root(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = root / "blacklist.csv"
+            with self.assertRaises(FileNotFoundError):
+                load_combined_blacklists([manifest], [root])
+            manifest.write_text(
+                "id,path,source,sha256\n"
+                "a,images/a.jpg,https://commons.wikimedia.org/wiki/File:A.jpg,aaa\n",
+                encoding="utf-8",
+            )
+            with self.assertRaises(ValueError):
+                load_combined_blacklists([manifest], require_dhash=True)
+            with self.assertRaises(FileNotFoundError):
+                load_combined_blacklists([manifest], [root], require_dhash=True)
+
+    def test_context_cap_and_source_groups_cover_unknown_crop_variants(self):
+        rows = [
+            dict(id="a", artist="", source="https://commons.wikimedia.org/wiki/File:Elizabeth_Freeman_150020v.jpg"),
+            dict(id="b", artist="", source="https://commons.wikimedia.org/wiki/File:Elizabeth_Freeman_150020v_(cropped3to4ratio).jpg"),
+            dict(id="c", artist="", source="https://commons.wikimedia.org/wiki/File:Elizabeth_Freeman_with_pearls_-_150020v_(cropped).jpg"),
+        ]
+        self.assertEqual(len({context_cap_group(row) for row in rows}), 1)
+        self.assertEqual(commons_source_key(rows[0]["source"]), "accession:150020v")
+        groups = build_source_groups(rows)
+        self.assertEqual(len(set(groups.values())), 1)
+
+    def test_evaluator_requires_training_manifest_and_normalized_source_disjointness(self):
+        rows = [dict(id="test", source="https://commons.wikimedia.org/wiki/File:Example_150020v_(cropped).jpg", sha256="new")]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            missing = root / "missing.csv"
+            with self.assertRaises(FileNotFoundError):
+                verify_required_disjoint(rows, [missing])
+            training = root / "training.csv"
+            training.write_text(
+                "id,path,label,domain,source,sha256\n"
+                "train,images/train.jpg,necklace,context,"
+                "https://commons.wikimedia.org/wiki/File:Example_150020v.jpg,old\n",
+                encoding="utf-8",
+            )
+            with self.assertRaises(ValueError):
+                verify_required_disjoint(rows, [training])
 
     def test_risk_without_unknowns(self):
         with self.assertRaises(ValueError):

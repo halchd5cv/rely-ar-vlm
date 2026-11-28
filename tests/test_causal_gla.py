@@ -251,7 +251,8 @@ class GLACalibratorTests(unittest.TestCase):
         self.assertGreater(res["z_known"][0, 0], res["z_known"][0, 1])
 
     def test_collect_context_test_blacklist_and_disjoint_queries(self):
-        from collect_context_test import CONTEXT_TEST_SPECS, load_combined_blacklists, normalize_artist
+        from collect_context_test import CONTEXT_TEST_SPECS, load_combined_blacklists
+        from context_identity import normalize_artist
         from collect_wikimedia import SPECS
 
         v1_queries = {q for _, _, _, _, qs in SPECS for q in qs}
@@ -264,7 +265,7 @@ class GLACalibratorTests(unittest.TestCase):
         shas, sources, _ = load_combined_blacklists([
             ROOT / "research" / "data" / "manifests" / "rely-diag-v1.csv",
             ROOT / "research" / "data" / "manifests" / "rely-diag-v2.csv",
-        ])
+        ], require_dhash=False)
         self.assertGreaterEqual(len(shas), 481)
         self.assertGreaterEqual(len(sources), 481)
 

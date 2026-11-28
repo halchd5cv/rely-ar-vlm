@@ -26,6 +26,7 @@ sys.path.insert(0, str(ROOT / "research" / "data"))
 
 from collect_train import load_test_blacklist
 from collect_wikimedia import api_search, dhash64, fetch_candidate, near_duplicate
+from context_identity import commons_source_key, context_cap_group
 
 DEFAULT_BLACKLIST_MANIFESTS = [
     ROOT / "research" / "data" / "manifests" / "rely-diag-v1.csv",
@@ -102,30 +103,37 @@ CONTEXT_TEST_SPECS = [
 ]
 
 
-def load_combined_blacklists(manifest_paths, data_roots=None):
-    """Merge SHA-256, source URLs, and optional dHashes from all prior manifests."""
+def load_combined_blacklists(manifest_paths, data_roots=None, require_dhash=True):
+    """Merge leakage metadata and require full dHash coverage when requested."""
     shas, sources, dhashes = set(), set(), []
-    roots = [r for r in (data_roots or []) if r is not None]
+    roots = [Path(r) for r in (data_roots or []) if r is not None]
+    if require_dhash and not roots:
+        raise ValueError("At least one blacklist data root is required for dHash checks")
     for m in manifest_paths:
         m_path = Path(m)
         if not m_path.exists():
-            continue
+            raise FileNotFoundError(f"Required blacklist manifest is missing: {m_path}")
         matched_root = None
-        for dr in roots:
-            matched_root = dr
-            break
-        s, src, dh = load_test_blacklist(m_path, matched_root)
+        if require_dhash:
+            failures = []
+            for dr in roots:
+                try:
+                    s, src, dh = load_test_blacklist(m_path, dr)
+                except FileNotFoundError as exc:
+                    failures.append(str(exc))
+                    continue
+                matched_root = dr
+                break
+            if matched_root is None:
+                raise FileNotFoundError(
+                    f"No blacklist data root contains every image in {m_path}: {failures}"
+                )
+        else:
+            s, src, dh = load_test_blacklist(m_path)
         shas.update(s)
         sources.update(src)
         dhashes.extend(dh)
     return shas, sources, dhashes
-
-
-def normalize_artist(artist):
-    val = " ".join(str(artist or "").casefold().split())
-    if not val or "unknown" in val:
-        return None
-    return val
 
 
 def collect_context_test(
@@ -160,9 +168,7 @@ def collect_context_test(
             kept_rows = list(csv.DictReader(f))
         for r in kept_rows:
             existing_counts[r["label"]] += 1
-            ak = normalize_artist(r.get("artist"))
-            if ak is not None:
-                artist_counts[ak] += 1
+            artist_counts[context_cap_group(r)] += 1
 
     seen_sha, seen_sources, seen_dhash = load_combined_blacklists(bl_paths, blacklist_data_roots)
     seen_titles = set()
@@ -218,8 +224,8 @@ def collect_context_test(
                             or near_duplicate(cand["dhash"], seen_dhash)
                         ):
                             continue
-                        art_key = normalize_artist(cand.get("artist"))
-                        if art_key is not None and artist_counts[art_key] >= max_per_artist:
+                        art_key = context_cap_group(cand)
+                        if artist_counts[art_key] >= max_per_artist:
                             continue
 
                         collected += 1
@@ -233,8 +239,7 @@ def collect_context_test(
                         seen_sha.add(cand["raw_sha"])
                         seen_sha.add(cand["jpg_sha"])
                         seen_dhash.append(cand["dhash"])
-                        if art_key is not None:
-                            artist_counts[art_key] += 1
+                        artist_counts[art_key] += 1
 
                         new_rows.append({
                             "id": item_id,
