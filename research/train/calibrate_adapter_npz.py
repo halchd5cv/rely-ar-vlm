@@ -1,9 +1,9 @@
 """Fit and embed fixed service calibration parameters into an exported Causal-GLA Adapter (.npz).
 
 Fits (temperature, w_msp, energy_temp, tau_ood, min_margin) strictly on cross-source training
-features (`train_features.pt`) via Bates et al. (JACM 2021) exact Binomial RCPS with zero-shot
-OOD upper-envelope risk control, then writes them alongside `lambda_zs` into the `.npz` file so
-`server.py` / `ProductClassifier` runs with a calibrated, bounded-FAR operating point.
+features (`train_features.pt`) using a binomial upper-bound selection heuristic and the union of zero-shot and ensemble
+false accepts. Exported parameters define a fixed service operating point; formal FAR assessment
+requires fresh independent OOD samples (research/eval/certify_far.py).
 
 Works both with PyTorch installed (`torch.load`) and on pure-CPU environments without PyTorch
 via a restricted Torch-ZIP tensor deserializer (no arbitrary pickle execution).

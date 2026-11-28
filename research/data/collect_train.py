@@ -126,28 +126,26 @@ TRAIN_SPECS = [
 def load_test_blacklist(test_manifest_path, test_data_root=None):
     """Return (sha_set, source_set, dhash_list) from frozen test manifest."""
     shas, sources, dhashes = set(), set(), []
-    if not Path(test_manifest_path).exists():
-        return shas, sources, dhashes
     with Path(test_manifest_path).open(encoding="utf-8", newline="") as f:
         for row in csv.DictReader(f):
-            if row.get("sha256"):
-                shas.add(row["sha256"].strip())
-            if row.get("source"):
-                sources.add(row["source"].strip())
+            if not all((row.get(k) or "").strip() for k in ("id", "source", "sha256")):
+                raise ValueError(f"Incomplete leakage metadata in {test_manifest_path}")
+            shas.add(row["sha256"].strip())
+            sources.add(row["source"].strip())
             if test_data_root is not None:
                 p = Path(test_data_root) / row["path"]
-                if p.exists():
-                    try:
-                        with Image.open(p) as im:
-                            dhashes.append(dhash64(ImageOps.exif_transpose(im).convert("RGB")))
-                    except Exception:
-                        pass
+                with Image.open(p) as im:
+                    dhashes.append(dhash64(ImageOps.exif_transpose(im).convert("RGB")))
+    if not shas:
+        raise ValueError(f"Empty test manifest: {test_manifest_path}")
     return shas, sources, dhashes
 
 
 def verify_disjoint(train_rows, test_manifest_path):
     """Raise ValueError if any training row overlaps frozen test manifest by SHA-256 or source."""
     test_shas, test_sources, _ = load_test_blacklist(test_manifest_path)
+    if any(not r.get("sha256") or not r.get("source") for r in train_rows):
+        raise ValueError("Training samples must have both source and sha256")
     overlap_sha = [r["id"] for r in train_rows if r.get("sha256") in test_shas]
     overlap_src = [r["id"] for r in train_rows if r.get("source") in test_sources]
     if overlap_sha or overlap_src:

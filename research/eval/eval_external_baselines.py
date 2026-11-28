@@ -48,8 +48,11 @@ def _save_run(out_dir, rows, data_root, decisions, cos_all, probs, knownness, la
         p = ROOT / r["path"]
         if not p.exists():
             p = Path(data_root) / r["path"]
+        digest = sha256(p)
+        if digest != r["sha256"]:
+            raise ValueError(f"Image differs from manifest: {r['id']}")
         records.append({
-            "id": r["id"], "path": r["path"], "sha256": sha256(p),
+            "id": r["id"], "path": r["path"], "sha256": digest,
             "label": r["label"], "sub_label": r.get("sub_label", r["label"]), "domain": r["domain"],
             "decision": str(decisions[i]),
             "cos": {c: round(float(v), 6) for c, v in zip(CATEGORIES, cos_all[i])},
@@ -96,7 +99,7 @@ def _oof_threshold_eval(z_known, score_fn, labels, domains, max_ood_far=0.06, te
         tr_lbl = labels_arr[tr_idx]
         tr_sc = scores[tr_idx]
         is_unk = tr_lbl == UNKNOWN
-        best_tau, best_f1 = float(np.median(tr_sc)), -1e9
+        best_tau, best_f1 = float(np.nextafter(tr_sc.max(), np.inf)), -1e9
         for tau in np.quantile(tr_sc, np.linspace(0.10, 0.90, 81)):
             dec = np.where(tr_sc < tau, UNKNOWN, classes_arr[top_idx[tr_idx]])
             far = float(np.mean(dec[is_unk] != UNKNOWN)) if is_unk.any() else 0.0
@@ -112,7 +115,7 @@ def _oof_threshold_eval(z_known, score_fn, labels, domains, max_ood_far=0.06, te
     return decisions, probs, kn_norm
 
 
-def run_linear_probe_gla(tr_emb, tr_y, tr_known, te_emb, z_other_te, device, seed=42, epochs=60):
+def run_linear_probe_gla(tr_emb, tr_y, tr_known, te_emb, device, seed=42, epochs=60):
     """Frozen visual features + GLA-adjusted Linear Probe (PyTorch)."""
     torch.manual_seed(seed)
     x_tr = torch.as_tensor(tr_emb[tr_known], dtype=torch.float32, device=device)
@@ -133,10 +136,10 @@ def run_linear_probe_gla(tr_emb, tr_y, tr_known, te_emb, z_other_te, device, see
 
     with torch.no_grad():
         z_te = head(torch.as_tensor(te_emb, dtype=torch.float32, device=device)).cpu().numpy()
-    return z_te, z_other_te
+    return z_te
 
 
-def run_tip_adapter(tr_emb, tr_y, tr_known, te_emb, cos_zs_te, device, finetune=False, alpha=1.0, beta=5.5, seed=42):
+def run_tip_adapter(tr_emb, tr_y, tr_known, te_emb, cos_zs_te, device, finetune=False, alpha=1.0, beta=5.5, seed=42, train_zs=None):
     """Tip-Adapter / Tip-Adapter-F (Zhang et al., ECCV 2022)."""
     torch.manual_seed(seed)
     keys = torch.as_tensor(tr_emb[tr_known], dtype=torch.float32, device=device)  # [M, D]
@@ -154,11 +157,12 @@ def run_tip_adapter(tr_emb, tr_y, tr_known, te_emb, cos_zs_te, device, finetune=
         adapter.weight.copy_(keys)
     opt = torch.optim.AdamW(adapter.parameters(), lr=1e-3, weight_decay=1e-2)
     x_tr = keys
+    clip_train_logits = torch.as_tensor(train_zs[tr_known], dtype=torch.float32, device=device)
     y_tr = torch.as_tensor(tr_y[tr_known], dtype=torch.long, device=device)
     for _ in range(25):
         opt.zero_grad()
         aff = torch.exp(-beta * (1.0 - adapter(x_tr)))
-        logits = alpha * (aff @ vals)
+        logits = clip_train_logits + alpha * (aff @ vals)
         loss = F.cross_entropy(logits, y_tr)
         loss.backward()
         opt.step()
@@ -188,6 +192,8 @@ def main():
     tr_known = payload["is_known"].numpy().astype(bool)
 
     rows, te_emb, text_embeds, lat_ms = extract_test_embeddings_torch(args.manifest, args.data_root, args.backbone)
+    if not np.allclose(payload["text_embeds"].numpy(), text_embeds, atol=1e-4, rtol=1e-4):
+        raise ValueError("Training cache text encoder/prompts disagree with evaluation backbone")
     cos_zs = group_max_cos(te_emb, text_embeds)
     z_zs_k = 100.0 * cos_zs[:, KNOWN_IDX]
     z_zs_o = 100.0 * cos_zs[:, OTHER_IDX]
@@ -199,6 +205,9 @@ def main():
         "git_commit": git_commit(),
         "backbone": args.backbone,
         "train_cache": str(args.train_cache),
+        "train_cache_sha256": sha256(args.train_cache),
+        "manifest_sha256": sha256(args.manifest),
+        "command": sys.argv,
         "manifest": str(args.manifest),
         "seed": args.seed,
         "python": platform.python_version(),
@@ -222,11 +231,13 @@ def main():
               {**base_meta, "method": "zeroshot_energy"})
 
     # 3. Linear Probe + GLA
-    z_lp, z_lp_o = run_linear_probe_gla(tr_emb, tr_y, tr_known, te_emb, z_zs_o, device, seed=args.seed)
-    oof_lp = cross_validate_gla(z_lp, z_lp_o, labels, domains, KNOWN, n_splits=5, seed=args.seed, max_ood_far=args.max_ood_far)
-    _save_run(args.out_root / "linear-probe-gla-oof5", rows, args.data_root,
-              oof_lp["decisions"], cos_zs, oof_lp["probs"], oof_lp["knownness"], lat_ms,
-              {**base_meta, "method": "linear_probe_gla"})
+    z_lp = run_linear_probe_gla(tr_emb, tr_y, tr_known, te_emb, device, seed=args.seed)
+    # The probe and frozen CLIP do not share a logit scale. Reject on the probe's own MSP.
+    dec, probs, kn = _oof_threshold_eval(
+        z_lp, lambda z, p: p.max(axis=1), labels, domains, args.max_ood_far, seed=args.seed
+    )
+    _save_run(args.out_root / "linear-probe-msp-oof5", rows, args.data_root,
+              dec, cos_zs, probs, kn, lat_ms, {**base_meta, "method": "linear_probe_msp"})
 
     # 4. Tip-Adapter (training-free)
     z_tip = run_tip_adapter(tr_emb, tr_y, tr_known, te_emb, cos_zs, device, finetune=False, seed=args.seed)
@@ -236,7 +247,8 @@ def main():
               {**base_meta, "method": "tip_adapter"})
 
     # 5. Tip-Adapter-F (fine-tuned)
-    z_tipf = run_tip_adapter(tr_emb, tr_y, tr_known, te_emb, cos_zs, device, finetune=True, seed=args.seed)
+    z_tipf = run_tip_adapter(tr_emb, tr_y, tr_known, te_emb, cos_zs, device, finetune=True, seed=args.seed,
+                              train_zs=100.0 * group_max_cos(tr_emb, text_embeds)[:, KNOWN_IDX])
     oof_tipf = cross_validate_gla(z_tipf, z_zs_o, labels, domains, KNOWN, n_splits=5, seed=args.seed, max_ood_far=args.max_ood_far)
     _save_run(args.out_root / "tip-adapter-f-oof5", rows, args.data_root,
               oof_tipf["decisions"], cos_zs, oof_tipf["probs"], oof_tipf["knownness"], lat_ms,

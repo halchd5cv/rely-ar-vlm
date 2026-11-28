@@ -35,6 +35,9 @@ def sha256(path):
 
 
 def git_commit():
+    if not (ROOT / ".git" / "HEAD").is_file():
+        revision = ROOT / "REVISION"
+        return revision.read_text().strip() if revision.is_file() else "unknown"
     head = (ROOT / ".git" / "HEAD").read_text().strip()
     if not head.startswith("ref: "):
         return head

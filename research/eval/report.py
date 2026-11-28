@@ -66,7 +66,9 @@ def evaluate(records):
     maxcos = cos[:, known_idx].max(axis=1)
     has_knownness = all("knownness" in r for r in records)
     score_ood = np.array([float(r["knownness"]) for r in records], dtype=float) if has_knownness else msp
-    top1 = np.array(known)[probs.argmax(axis=1)]
+    conditional = probs if has_probs else softmax(LOGIT_SCALE * cos[:, known_idx])
+    known_confidence = conditional.max(axis=1)
+    top1 = np.array(known)[conditional.argmax(axis=1)]
     is_known = labels != UNKNOWN
     correct = top1 == labels
 
@@ -96,7 +98,7 @@ def evaluate(records):
                 "closed_set_top1_accuracy": rate(correct, sub_known),
                 "known_false_reject_rate": rate(decisions == UNKNOWN, sub_known),
                 "known_confusion_rate": rate((decisions != labels) & (decisions != UNKNOWN), sub_known),
-                "ece_known_msp_15bins": ece(msp[sub_known], correct[sub_known]),
+                "ece_known_msp_15bins": ece(known_confidence[sub_known], correct[sub_known]),
             })
         if sub_unk.any():
             entry.update({
@@ -170,12 +172,12 @@ def evaluate(records):
             "auroc_maxcos": auroc(maxcos[is_known], maxcos[~is_known]),
             "fpr_at_95tpr_msp": fpr_at_tpr(msp[is_known], msp[~is_known]),
             "aurc_msp": aurc(msp, correct),
-            "ece_known_msp_15bins": ece(msp[is_known], correct[is_known]),
+            "ece_known_msp_15bins": ece(known_confidence[is_known], correct[is_known]),
         },
         "bias_diagnosis": bias_diagnosis,
         "by_domain": by_domain,
         "by_class": by_class,
-        "calibration_bins_known": calibration_table(msp[is_known], correct[is_known], bins=10),
+        "calibration_bins_known": calibration_table(known_confidence[is_known], correct[is_known], bins=10),
         "latency_ms": {
             "median": float(np.median([r["latency_ms"] for r in records])),
             "p95": float(np.percentile([r["latency_ms"] for r in records], 95)),

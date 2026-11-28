@@ -87,7 +87,7 @@ def extract_test_embeddings_torch(manifest_path, data_root, backbone_name):
 
 def extract_test_embeddings_onnx(manifest_path, data_root, fp32_onnx_dir=None):
     if fp32_onnx_dir is not None:
-        clf = ProductClassifier(fp32_onnx_dir, mode="causal_adapter", preprocess="crop")
+        clf = ProductClassifier(fp32_onnx_dir, mode="zeroshot", preprocess="crop", use_fp32=True)
         clf.load()
         with Path(manifest_path).open(encoding="utf-8", newline="") as f:
             rows = list(csv.DictReader(f))

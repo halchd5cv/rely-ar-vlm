@@ -35,7 +35,7 @@ sys.path.insert(0, str(ROOT / "research" / "methods"))
 
 from compare import compare_runs
 from eval_adapter import apply_adapter_np
-from gla_calibrator import cross_validate_gla, softmax
+from gla_calibrator import GLAConfig, cross_validate_gla, predict_open_set, softmax
 from patch_causal import (
     PATCH_CONFOUNDER_PROMPTS,
     PatchCausalConfig,
@@ -105,7 +105,7 @@ def extract_cls_and_patches(manifest_path, data_root, backbone_name):
     )
 
 
-def _save_run(out_dir, rows, data_root, decisions, cos_all, probs, knownness, lat_ms, meta):
+def _save_run(out_dir, rows, data_root, decisions, cos_all, probs, knownness, lat_ms, meta, *, logits=None, folds=None):
     records = []
     for i, r in enumerate(rows):
         p = ROOT / r["path"]
@@ -118,16 +118,23 @@ def _save_run(out_dir, rows, data_root, decisions, cos_all, probs, knownness, la
             "cos": {c: round(float(v), 6) for c, v in zip(CATEGORIES, cos_all[i])},
             "latency_ms": round(float(lat_ms[i]), 2),
         }
+        if logits is not None:
+            rec["z_known"] = dict(zip(KNOWN, logits[0][i].tolist()))
+            rec["z_other"] = float(logits[1][i])
         if probs is not None:
             rec["probs"] = {c: round(float(v), 6) for c, v in zip(KNOWN, probs[i])}
         if knownness is not None:
             rec["knownness"] = round(float(knownness[i]), 6)
+        if rec["sha256"] != r["sha256"]:
+            raise ValueError(f"Image differs from manifest: {r['id']}")
         records.append(rec)
 
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "predictions.jsonl").write_text(
         "\n".join(json.dumps(r, ensure_ascii=False) for r in records) + "\n", encoding="utf-8"
     )
+    if folds is not None:
+        meta["cv_folds"] = folds
     (out_dir / "run.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")
     metrics, eval_rows = evaluate(records)
     (out_dir / "metrics.json").write_text(json.dumps(metrics, indent=2, ensure_ascii=False), encoding="utf-8")
@@ -168,6 +175,8 @@ def main():
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
 
+    if args.adapter is not None and not args.adapter.is_file():
+        parser.error(f"Adapter does not exist: {args.adapter}")
     rows, cls_embs, patch_embs, text_embeds, conf_embeds, lat_ms = extract_cls_and_patches(
         args.manifest, args.data_root, args.backbone
     )
@@ -181,6 +190,10 @@ def main():
         "backbone": args.backbone,
         "n_patches": n_patches,
         "manifest": str(args.manifest),
+        "manifest_sha256": sha256(args.manifest),
+        "adapter_sha256": sha256(args.adapter) if args.adapter else None,
+        "command": sys.argv,
+        "latency_scope": "image processing and feature extraction only",
         "seed": args.seed,
         "python": platform.python_version(),
         "torch": torch.__version__,
@@ -212,7 +225,7 @@ def main():
     )
     _save_run(args.out_root / "fp32-global-gla-oof5", rows, args.data_root,
               oof_g["decisions"], cos_global, oof_g["probs"], oof_g["knownness"], lat_ms,
-              {**base_meta, "method": "fp32_global_gla_oof5"})
+              {**base_meta, "method": "fp32_global_gla_oof5"}, logits=(res_global["z_known"], res_global["z_other"]), folds=oof_g["fold_configs"])
 
     other_alpha = float(args.alpha_loc if args.other_alpha_loc is None else args.other_alpha_loc)
 
@@ -230,7 +243,7 @@ def main():
     loc_dir = args.out_root / "fp32-patch-local-oof5"
     _save_run(loc_dir, rows, args.data_root,
               oof_loc["decisions"], cos_global, oof_loc["probs"], oof_loc["knownness"], lat_ms,
-              {**base_meta, "method": "fp32_patch_local_oof5", "config": cfg_loc.__dict__})
+              {**base_meta, "method": "fp32_patch_local_oof5", "config": cfg_loc.__dict__}, logits=(res_loc["z_known"], res_loc["z_other"]), folds=oof_loc["fold_configs"])
 
     # 4. Full PatchCausal-GLA (de-confounded Top-K + counterfactual bg TDE + Open-Set GLA)
     cfg_full = PatchCausalConfig(
@@ -246,13 +259,13 @@ def main():
     full_dir = args.out_root / "fp32-patch-causal-oof5"
     _save_run(full_dir, rows, args.data_root,
               oof_full["decisions"], cos_global, oof_full["probs"], oof_full["knownness"], lat_ms,
-              {**base_meta, "method": "fp32_patch_causal_oof5", "config": cfg_full.__dict__})
+              {**base_meta, "method": "fp32_patch_causal_oof5", "config": cfg_full.__dict__}, logits=(res_full["z_known"], res_full["z_other"]), folds=oof_full["fold_configs"])
 
     # Paired statistical tests vs native FP32 zero-shot
     compare_targets = [("patch-local", loc_dir), ("patch-causal", full_dir)]
 
     # 5. Optional: Joint Trained Causal-GLA Adapter + ClearCLIP Top-K Local Patches
-    if args.adapter is not None and args.adapter.exists():
+    if args.adapter is not None:
         with np.load(args.adapter) as data:
             w = {k: data[k] for k in data.files}
         scale_ft = float(w.get("logit_scale", 100.0))
@@ -276,6 +289,19 @@ def main():
         cls_ft = apply_adapter_np(cls_embs, w)
         z_g_ens_k, z_g_ens_o = _gla_ens_global(cls_embs, cls_ft)
 
+        # 5.0 Pure global-only Adapter (no local patches, alpha_loc=0.0) under OOF5
+        oof_go = cross_validate_gla(
+            z_g_ens_k, z_g_ens_o, labels, domains, KNOWN,
+            n_splits=5, seed=args.seed, max_ood_far=args.max_ood_far,
+        )
+        go_dir = args.out_root / "fp32-global-adapter-only-oof5"
+        _save_run(go_dir, rows, args.data_root,
+                  oof_go["decisions"], cos_global, oof_go["probs"], oof_go["knownness"], lat_ms,
+                  {**base_meta, "method": "fp32_global_adapter_only_oof5", "adapter": str(args.adapter),
+                   "alpha_loc": 0.0, "other_alpha_loc": 0.0, "lambda_zs": lam_zs},
+                  logits=(z_g_ens_k, z_g_ens_o), folds=oof_go["fold_configs"])
+        compare_targets.append(("global-adapter-only", go_dir))
+
         # 5a. Adapter on global branch + ClearCLIP zero-shot Top-K local patches
         a_loc = float(args.alpha_loc)
         z_joint_k = (1.0 - a_loc) * z_g_ens_k + a_loc * (100.0 * res_loc["cos_local"][:, KNOWN_IDX])
@@ -288,7 +314,7 @@ def main():
         _save_run(jg_dir, rows, args.data_root,
                   oof_jg["decisions"], cos_global, oof_jg["probs"], oof_jg["knownness"], lat_ms,
                   {**base_meta, "method": "fp32_patch_adapter_global_oof5", "adapter": str(args.adapter),
-                   "alpha_loc": a_loc, "other_alpha_loc": other_alpha, "lambda_zs": lam_zs})
+                   "alpha_loc": a_loc, "other_alpha_loc": other_alpha, "lambda_zs": lam_zs}, logits=(z_joint_k, z_joint_o), folds=oof_jg["fold_configs"])
         compare_targets.append(("patch-adapter-global", jg_dir))
 
         # 5b. Adapter applied to BOTH global CLS and every spatial ClearCLIP patch
@@ -313,8 +339,27 @@ def main():
         _save_run(jb_dir, rows, args.data_root,
                   oof_jb["decisions"], cos_global, oof_jb["probs"], oof_jb["knownness"], lat_ms,
                   {**base_meta, "method": "fp32_patch_adapter_both_oof5", "adapter": str(args.adapter),
-                   "alpha_loc": a_loc, "other_alpha_loc": other_alpha, "lambda_zs": lam_zs})
+                   "alpha_loc": a_loc, "other_alpha_loc": other_alpha, "lambda_zs": lam_zs}, logits=(z_both_k, z_both_o), folds=oof_jb["fold_configs"])
         compare_targets.append(("patch-adapter-both", jb_dir))
+        # Creator metadata is a proxy for shared sources, not an item identity.
+        source_groups = {}
+        for row in rows:
+            artist = " ".join(row.get("artist", "").casefold().split())
+            source_groups[row["id"]] = artist if artist and "unknown" not in artist else row["id"]
+        for name, reference in (("local", loc_dir), ("global-adapter", jg_dir), ("global-only", go_dir)):
+            paired = compare_runs(reference, jb_dir)
+            (args.out_root / f"paired_joint_vs_{name}.json").write_text(json.dumps(paired, indent=2))
+            grouped = compare_runs(reference, jb_dir, source_groups=source_groups)
+            (args.out_root / f"paired_joint_vs_{name}_by_artist.json").write_text(json.dumps(grouped, indent=2))
+
+        # Keep the global adapter's source-fitted rule frozen for both branches.
+        # Its calibration is transferred to patch logits, not refitted on target labels.
+        cfg = GLAConfig(gamma=0.0, **{k: float(w[k]) for k in
+                        ("temperature", "w_msp", "tau_ood", "min_margin", "energy_temp")})
+        for name, zk, zo in (("global", z_g_ens_k, z_g_ens_o), ("joint", z_both_k, z_both_o)):
+            dec, prob, kn, _ = predict_open_set(zk, zo, KNOWN, config=cfg)
+            _save_run(args.out_root / f"{name}-source-fixed", rows, args.data_root, dec,
+                      cos_global, prob, kn, lat_ms, {**base_meta, "method": name, "source_fixed": cfg.__dict__})
 
     for tag, cand_dir in compare_targets:
         paired = compare_runs(base_dir, cand_dir)

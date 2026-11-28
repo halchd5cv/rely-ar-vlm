@@ -109,9 +109,11 @@ def prepare_fashionpedia_context(
 
     base_rows = []
     seen_shas, _, test_dhashes = load_test_blacklist(test_manifest, test_data_root)
-    if base_manifest is not None and Path(base_manifest).exists():
+    if base_manifest is not None:
         with Path(base_manifest).open(encoding="utf-8", newline="") as f:
             base_rows = list(csv.DictReader(f))
+        if not base_rows:
+            raise ValueError(f"Empty base manifest: {base_manifest}")
         for r in base_rows:
             if r.get("sha256"):
                 seen_shas.add(r["sha256"].strip())

@@ -24,6 +24,13 @@ SESSION_SECONDS = 30 * 24 * 60 * 60
 UNRECOGNIZED = "❌未识别成功，换个商品试试吧"
 
 
+def service_classifier():
+    adapter = ROOT / "research" / "results" / "trained-causal-gla" / "causal_gla_adapter.npz"
+    default_ready = all((MODEL_DIR / f).is_file() for f in ("vision_model_fp32.onnx", "text_embeds_fp32.npy")) and adapter.is_file()
+    return ProductClassifier(MODEL_DIR, mode=os.getenv("RELY_CLASSIFIER_MODE", "causal_adapter" if default_ready else "zeroshot"),
+                             adapter_path=os.getenv("RELY_ADAPTER_PATH", str(adapter)))
+
+
 def create_app(data_dir=None, classifier=None):
     app = Flask(__name__, static_folder=str(ROOT / "web"), static_url_path="")
     app.config["MAX_CONTENT_LENGTH"] = 18 * 1024 * 1024
@@ -47,7 +54,7 @@ def create_app(data_dir=None, classifier=None):
             CREATE TABLE IF NOT EXISTS login_failures (client TEXT NOT NULL, ts INTEGER NOT NULL);
             CREATE INDEX IF NOT EXISTS login_attempts ON login_failures(client, ts);
         """)
-    classify = classifier if classifier is not None else ProductClassifier(MODEL_DIR)
+    classify = classifier if classifier is not None else service_classifier()
 
     def db():
         if "connection" not in g:
@@ -212,12 +219,4 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if bool(args.cert) != bool(args.key):
         parser.error("--cert and --key must be supplied together")
-    default_adapter = ROOT / "research" / "results" / "trained-causal-gla" / "causal_gla_adapter.npz"
-    if (
-        (MODEL_DIR / "vision_model_fp32.onnx").exists()
-        and (MODEL_DIR / "text_embeds_fp32.npy").exists()
-        and default_adapter.exists()
-    ):
-        os.environ.setdefault("RELY_CLASSIFIER_MODE", "causal_adapter")
-        os.environ.setdefault("RELY_ADAPTER_PATH", str(default_adapter))
     create_app().run(host=args.host, port=args.port, ssl_context=(args.cert, args.key) if args.cert else None)

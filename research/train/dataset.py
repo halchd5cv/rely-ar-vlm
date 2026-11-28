@@ -56,7 +56,7 @@ def _as_tensor(out):
 
 @torch.no_grad()
 def extract_backbone_features(
-    manifest_path, data_root, model, processor, device="cuda", test_manifest=None, ccc_views=0, seed=42
+    manifest_path, data_root, model, processor, device="cuda", test_manifest=None, ccc_views=0, seed=42, held_out_ids=()
 ):
     """Extract L2-normalized 3-view visual features + frozen PROMPTS text features.
 
@@ -80,7 +80,7 @@ def extract_backbone_features(
     donor_images = []
     if ccc_views > 0:
         for row in rows:
-            if row["label"] not in KNOWN_CLASSES:
+            if row["label"] not in KNOWN_CLASSES and row["id"] not in held_out_ids:
                 p = ROOT / row["path"]
                 if not p.exists():
                     p = Path(data_root) / row["path"]
@@ -105,7 +105,7 @@ def extract_backbone_features(
         dom = row.get("domain", "default")
 
         images_batch = [rgb, fg_img, ctx_img]
-        if known_flag and ccc_views > 0:
+        if known_flag and ccc_views > 0 and row["id"] not in held_out_ids:
             for _ in range(ccc_views):
                 ccc_img, bg_img = compose_counterfactual_context(img, rng=rng, donor_images=donor_images)
                 images_batch.extend([ccc_img, bg_img])
@@ -124,7 +124,7 @@ def extract_backbone_features(
         sample_ids.append(row["id"])
 
         # Counterfactual Context Composited (CCC) augmented samples sharing clean foreground teacher v_emb[1]
-        if known_flag and ccc_views > 0:
+        if known_flag and ccc_views > 0 and row["id"] not in held_out_ids:
             for k in range(ccc_views):
                 e_full_list.append(v_emb[3 + 2 * k])
                 e_fg_list.append(v_emb[1])

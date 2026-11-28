@@ -116,7 +116,7 @@ def mcnemar(correct_a, correct_b):
     return b, c, float(min(1.0, p))
 
 
-def bootstrap_ci(metric, *arrays, n_boot=2000, alpha=0.05, seed=0):
+def bootstrap_ci(metric, *arrays, n_boot=2000, alpha=0.05, seed=0, groups=None):
     """Percentile bootstrap (1 − alpha) interval of metric(*arrays).
 
     Resamples whole samples with replacement, keeping arrays aligned.
@@ -126,8 +126,16 @@ def bootstrap_ci(metric, *arrays, n_boot=2000, alpha=0.05, seed=0):
     rng = np.random.default_rng(seed)
     n = len(arrays[0])
     stats = []
+    if groups is not None:
+        if len(groups) != n:
+            raise ValueError("One source group per sample is required")
+        _, index = np.unique(groups, return_inverse=True)
+        blocks = [np.flatnonzero(index == j) for j in range(index.max()+1)]
     for _ in range(n_boot):
-        i = rng.integers(0, n, n)
+        if groups is None:
+            i = rng.integers(0, n, n)
+        else:
+            i = np.concatenate([blocks[j] for j in rng.integers(len(blocks), size=len(blocks))])
         stats.append(metric(*(a[i] for a in arrays)))
     stats = np.asarray(stats, float)
     if np.all(np.isnan(stats)):

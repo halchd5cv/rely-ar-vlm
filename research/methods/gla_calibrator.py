@@ -200,8 +200,8 @@ def rcps_binomial_ucb(false_accepts, n_unknown, delta=0.05):
     """
     n = int(n_unknown)
     k = int(false_accepts)
-    if n <= 0:
-        return 0.0
+    if n <= 0 or not 0 <= k <= n or not 0 < delta < 1:
+        raise ValueError("Expected n > 0, 0 <= k <= n and 0 < delta < 1")
     if k >= n:
         return 1.0
     return float(beta_dist.ppf(1.0 - float(delta), k + 1, n - k))
@@ -232,14 +232,17 @@ def fit_source_gla_calibrator(
        min_margin)` maximizing source known Macro-F1 subject to
            rcps_binomial_ucb(k_ood, N_ood, delta=rcps_delta) <= max_ood_far.
        When unadapted zero-shot logits `(z_known_zs, z_other_zs)` are provided, `k_ood` counts
-       the union of false accepts across `z_ens` and `z_zs` on source OOD samples, eliminating
-       in-sample `L_ood` memorization optimism on unseen open-world categories.
+       the union of false accepts across `z_ens` and `z_zs` on source OOD samples, as a
+       selection heuristic. Certify a frozen rule only on independent OOD samples.
     """
     zk = np.asarray(z_known_ens, dtype=np.float64)
     zo = np.asarray(z_other_ens, dtype=np.float64)
     labels_arr = np.asarray(labels)
     is_known = labels_arr != UNKNOWN
     n_unk = int(np.sum(~is_known))
+
+    if not n_unk or not is_known.any():
+        raise ValueError("Source calibration requires both known and unknown examples")
 
     has_context_known = (
         domains is not None
@@ -298,6 +301,7 @@ def fit_source_gla_calibrator(
                     best_f1 = f1
                     best_cfg = cfg
                     best_diag = {
+                        "certified": False,  # the same data selected the parameters
                         "source_macro_f1": round(float(f1), 6),
                         "source_far_ens": round(float(np.mean(fa_ens)), 6) if n_unk else 0.0,
                         "source_far_zs": round(float(np.mean(fa_zs)), 6) if n_unk else 0.0,
@@ -315,6 +319,6 @@ def fit_source_gla_calibrator(
         _, _, kn_ens, _ = predict_open_set(zk, zo, classes, prior=None, config=probe)
         tau_fb = float(np.quantile(kn_ens[~is_known], 1.0 - max_ood_far)) if n_unk else 0.65
         best_cfg = GLAConfig(temperature=temp, gamma=0.0, w_msp=0.6, tau_ood=tau_fb, min_margin=0.025)
-        best_diag = {"fallback": True, "n_source_unknown": n_unk, "max_ood_far": float(max_ood_far)}
+        best_diag = {"certified": False, "fallback": True, "n_source_unknown": n_unk, "max_ood_far": float(max_ood_far)}
 
     return best_cfg, best_diag

@@ -99,7 +99,27 @@ def main():
     args.out_dir.mkdir(parents=True, exist_ok=True)
     cache_path = args.feature_cache or (args.out_dir / "train_features.pt")
     cache_hit = cache_path.exists()
+    if accel is not None:
+        accel.wait_for_everyone()
 
+    with args.train_manifest.open(encoding="utf-8", newline="") as stream:
+        source_rows = list(csv.DictReader(stream))
+    from collect_train import verify_disjoint
+    verify_disjoint(source_rows, args.test_manifest)
+    source_ids = [row["id"] for row in source_rows]
+    if len(source_ids) != len(set(source_ids)):
+        raise ValueError("Duplicate source IDs in training manifest")
+    held_out = set()
+    if args.val_ratio:
+        from sklearn.model_selection import StratifiedShuffleSplit
+        strata = [(r["label"] + "|" + r["domain"]) for r in source_rows]
+        split = StratifiedShuffleSplit(n_splits=1, test_size=args.val_ratio, random_state=args.seed)
+        _, validation = next(split.split(source_ids, strata))
+        held_out = {source_ids[i] for i in validation}
+    cache_spec = dict(manifest=sha256(args.train_manifest), backbone=args.backbone,
+                      backend=args.feature_backend, prompts=list(PROMPTS.items()), ccc=args.ccc_views,
+                      augmentation_seed=args.seed if args.ccc_views else None,
+                      excluded_from_augmentation=sorted(held_out) if args.ccc_views else [])
     if cache_hit:
         payload = torch.load(cache_path, map_location="cpu", weights_only=False)
     else:
@@ -118,27 +138,33 @@ def main():
                     device=device,
                     test_manifest=args.test_manifest,
                     ccc_views=args.ccc_views,
-                    seed=args.seed,
+                    seed=args.seed, held_out_ids=held_out,
                 )
                 del backbone
                 if torch.cuda.is_available():
                     torch.cuda.empty_cache()
-            torch.save(payload, cache_path)
+            payload["cache_spec"] = cache_spec
+            cache_path.parent.mkdir(parents=True, exist_ok=True)
+            temporary = cache_path.with_name(f"{cache_path.name}.{os.getpid()}.tmp")
+            try:
+                torch.save(payload, temporary)
+                temporary.replace(cache_path)
+            finally:
+                temporary.unlink(missing_ok=True)
         if accel is not None:
             accel.wait_for_everyone()
         payload = torch.load(cache_path, map_location="cpu", weights_only=False)
 
+    if payload.get("cache_spec") != cache_spec:
+        raise ValueError(f"Unverified or mismatched feature cache; use a fresh path instead of: {cache_path}")
     dataset = CachedThreeViewDataset(payload)
     targets_all_np = payload["targets"].numpy()
     is_known_all_np = payload["is_known"].numpy().astype(bool)
     domains_all = payload.get("domains") or ["default"] * len(targets_all_np)
-    if args.val_ratio > 0.0:
-        from sklearn.model_selection import StratifiedShuffleSplit
+    if held_out:
         from torch.utils.data import Subset
-
-        strata = [f"{t}|{d}" for t, d in zip(targets_all_np, domains_all)]
-        sss = StratifiedShuffleSplit(n_splits=1, test_size=args.val_ratio, random_state=args.seed)
-        tr_idx, cal_idx = next(sss.split(np.zeros(len(targets_all_np)), strata))
+        cal_idx = np.array([i for i, key in enumerate(payload["sample_ids"]) if key in held_out])
+        tr_idx = np.array([i for i, key in enumerate(payload["sample_ids"]) if key.split("#ccc")[0] not in held_out])
         train_dataset = Subset(dataset, tr_idx.tolist())
     else:
         tr_idx = np.arange(len(targets_all_np))
@@ -184,19 +210,13 @@ def main():
     optimizer = torch.optim.AdamW(adapter.parameters(), lr=args.lr, weight_decay=1e-2)
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=args.epochs)
 
-    if accel is not None:
-        adapter, optimizer, loader, scheduler = accel.prepare(adapter, optimizer, loader, scheduler)
+    class TrainingObjective(torch.nn.Module):
+        def __init__(self, model):
+            super().__init__()
+            self.adapter = model
 
-    history = []
-    for epoch in range(1, args.epochs + 1):
-        adapter.train()
-        totals = {"total": 0.0, "gla": 0.0, "inv": 0.0, "cf": 0.0, "ood": 0.0, "anchor": 0.0, "cci": 0.0}
-        steps = 0
-        for e_full, e_fg, e_ctx, y, known_flag in loader:
-            e_full, e_fg, e_ctx = e_full.to(device), e_fg.to(device), e_ctx.to(device)
-            y, known_flag = y.to(device), known_flag.to(device)
-
-            raw_model = accel.unwrap_model(adapter) if accel is not None else adapter
+        def forward(self, e_full, e_fg, e_ctx, y, known_flag):
+            raw_model = self.adapter
             z_fg_all, h_fg = raw_model.category_logits(e_fg, text_embeds, offsets)
             z_full_all, h_full = raw_model.category_logits(e_full, text_embeds, offsets)
             z_ctx_all, _ = raw_model.category_logits(e_ctx, text_embeds, offsets)
@@ -237,6 +257,23 @@ def main():
                 l_cci_val = float(l_cci.detach().item())
             parts["cci"] = l_cci_val
             parts["total"] = float(loss.detach().item())
+            # An OOD-only shard can have no active loss during an ablation.
+            return loss + 0.0 * z_full_all.sum(), parts
+
+    objective = TrainingObjective(adapter)
+    if accel is not None:
+        objective, optimizer, loader, scheduler = accel.prepare(objective, optimizer, loader, scheduler)
+
+    history = []
+    for epoch in range(1, args.epochs + 1):
+        adapter.train()
+        totals = {"total": 0.0, "gla": 0.0, "inv": 0.0, "cf": 0.0, "ood": 0.0, "anchor": 0.0, "cci": 0.0}
+        steps = 0
+        for e_full, e_fg, e_ctx, y, known_flag in loader:
+            e_full, e_fg, e_ctx = e_full.to(device), e_fg.to(device), e_ctx.to(device)
+            y, known_flag = y.to(device), known_flag.to(device)
+
+            loss, parts = objective(e_full, e_fg, e_ctx, y, known_flag)
             optimizer.zero_grad()
             if accel is not None:
                 accel.backward(loss)
@@ -248,13 +285,16 @@ def main():
                 totals[k] += parts[k]
             steps += 1
         scheduler.step()
+        if accel is not None:
+            sums = accel.reduce(torch.tensor([*totals.values(), steps], device=device), reduction="sum").tolist()
+            totals, steps = dict(zip(totals, sums[:-1])), sums[-1]
         avg = {k: round(v / max(steps, 1), 5) for k, v in totals.items()}
         history.append({"epoch": epoch, **avg})
         if is_main and (epoch == 1 or epoch % 10 == 0 or epoch == args.epochs):
             print(f"[epoch {epoch:02d}/{args.epochs}] " + " ".join(f"{k}={v:.4f}" for k, v in avg.items()), flush=True)
 
     if is_main:
-        raw_model = accel.unwrap_model(adapter) if accel is not None else adapter
+        raw_model = adapter
         raw_model.eval()
         with torch.no_grad():
             e_cal = payload["e_full"][cal_idx].to(device)
@@ -341,6 +381,7 @@ def main():
             "n_unknown": int(np.sum(~is_known_np)),
             "sample_ids": sample_ids,
             "sample_ids_sha256": sample_ids_sha,
+            "held_out_ids": sorted(held_out),
             "fitted_service_calibration": cal_dict,
             "calibration_diagnostics": cal_diag,
             "output_sha256": {

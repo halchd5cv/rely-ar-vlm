@@ -2,6 +2,8 @@
 
 面向论文发表的开放集商品识别、因果去偏与置信度校准实验模块。与线上服务共用 `product_vision.py`，默认不改变线上推理行为。
 
+当前诊断清单为 [rely-diag-v2.csv](data/manifests/rely-diag-v2.csv)，341 张。B/32 的 [v2 分组结果](results/rely-diag-v2-audit/RESULTS.md) 已复算。下文 481 张表格保留为 v1 历史记录；其 B/16 区间、旧版基线和 ECE 口径仅供追溯。目标域五折结果使用了其他四折的标签。当前证据和云端复验入口见[查询记录](../查询记录.md)。
+
 ## 1. 数据与云端存储约定（零污染 OneDrive / Git）
 
 - **Git 仓库只存轻量元数据**：冻结清单 `data/manifests/*.csv`（含每张图的相对路径、标签、细粒度子标签、域、CC/PD 许可、作者、原始链接与 `SHA-256`）及评测结果 `results/<run>/`。

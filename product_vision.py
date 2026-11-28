@@ -70,11 +70,12 @@ class ProductClassifier:
                 want_fp32 = (self.mode == "causal_adapter") if self.use_fp32 is None else bool(self.use_fp32)
                 use_fp32 = want_fp32 and fp32_vision.exists() and fp32_text.exists()
 
+                if want_fp32 and not use_fp32:
+                    raise FileNotFoundError("Requested FP32 model is incomplete")
                 if use_fp32:
-                    self.text = unit(np.load(fp32_text).astype(np.float32))
-                    self.vision = session("vision_model_fp32.onnx")
-                    if self.preprocess is None:
-                        self.preprocess = "crop"
+                    text = unit(np.load(fp32_text).astype(np.float32))
+                    vision = session("vision_model_fp32.onnx")
+                    preprocess = self.preprocess or "crop"
                 else:
                     encoder = session("text_model_quantized.onnx")
                     tokenizer = Tokenizer.from_file(str(self.directory / "tokenizer.json"))
@@ -88,14 +89,25 @@ class ProductClassifier:
                         mask = (np.arange(size) < np.array([len(row) for row in rows])[:, None]).astype(np.int64)
                         feed = {"input_ids": ids, "attention_mask": mask}
                         vectors.extend(encoder.run(["text_embeds"], {spec.name: feed[spec.name] for spec in inputs})[0])
-                    self.text = unit(np.asarray(vectors))
-                    self.vision = session("vision_model_quantized.onnx")
-                    if self.preprocess is None:
-                        self.preprocess = "pad"
+                    text = unit(np.asarray(vectors))
+                    vision = session("vision_model_quantized.onnx")
+                    preprocess = self.preprocess or "pad"
 
-                if self.mode == "causal_adapter" and self.adapter_path and Path(self.adapter_path).exists():
-                    with np.load(self.adapter_path) as data:
-                        self.adapter = {k: data[k] for k in data.files}
+                adapter = None
+                if self.mode == "causal_adapter":
+                    if not self.adapter_path:
+                        raise ValueError("Missing adapter path")
+                    with np.load(self.adapter_path, allow_pickle=False) as data:
+                        adapter = {k: data[k] for k in data.files}
+                    hidden, dim = adapter["w1"].shape
+                    if (dim != text.shape[1] or adapter["w2"].shape != (dim, hidden)
+                            or adapter["b1"].shape != (hidden,) or adapter["b2"].shape != (dim,)):
+                        raise ValueError("Adapter dimensions disagree with encoder")
+                    for key in ("prior_src", "prior_zs"):
+                        if key in adapter and adapter[key].shape != (len(PROMPTS) - 1,):
+                            raise ValueError(f"Invalid class prior shape: {key}")
+                self.text, self.adapter, self.preprocess = text, adapter, preprocess
+                self.vision = vision
             except Exception as exc:
                 raise ModelUnavailable("商品识别模型未就绪，请检查服务器模型安装。") from exc
 
