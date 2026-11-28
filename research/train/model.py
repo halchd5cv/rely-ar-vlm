@@ -51,6 +51,7 @@ class CausalGLAAdapter(nn.Module):
         prior_src=None,
         prior_zs=None,
         gamma_src=0.5,
+        gamma_src_infer=None,
         gamma_zs=0.5,
         lambda_zs=1.0,
         calibration=None,
@@ -58,6 +59,7 @@ class CausalGLAAdapter(nn.Module):
         """Export lightweight NumPy weights (~470 KB) for CPU ONNX ProductClassifier."""
         out_path = Path(out_path)
         out_path.parent.mkdir(parents=True, exist_ok=True)
+        g_infer = float(gamma_src if gamma_src_infer is None else gamma_src_infer)
         payload = {
             "w1": self.fc1.weight.detach().cpu().numpy().astype(np.float32),
             "b1": self.fc1.bias.detach().cpu().numpy().astype(np.float32),
@@ -66,6 +68,7 @@ class CausalGLAAdapter(nn.Module):
             "res_scale": np.array(float(self.res_scale.detach().cpu().item()), dtype=np.float32),
             "logit_scale": np.array(float(self.logit_scale.detach().cpu().item()), dtype=np.float32),
             "gamma_src": np.array(float(gamma_src), dtype=np.float32),
+            "gamma_src_infer": np.array(g_infer, dtype=np.float32),
             "gamma_zs": np.array(float(gamma_zs), dtype=np.float32),
             "lambda_zs": np.array(float(lambda_zs), dtype=np.float32),
         }

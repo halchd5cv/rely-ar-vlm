@@ -144,15 +144,15 @@ class ProductClassifier:
         cos_ft = self._group_scores(self._adapt_embedding(emb_zs))
         w = self.adapter
         scale = float(w.get("logit_scale", 100.0))
-        gamma_src = float(w.get("gamma_src", 0.8))
+        gamma_src_infer = float(w.get("gamma_src_infer", w.get("gamma_src", 0.8)))
         gamma_zs = float(w.get("gamma_zs", 0.5))
         lam_zs = float(w.get("lambda_zs", 1.0))
 
         z_ft_k = scale * cos_ft[known_idx]
         z_zs_k = 100.0 * cos_zs[known_idx]
-        if "prior_src" in w:
-            z_ft_k = z_ft_k - gamma_src * np.log(np.clip(w["prior_src"], 1e-6, None))
-        if "prior_zs" in w:
+        if "prior_src" in w and gamma_src_infer != 0.0:
+            z_ft_k = z_ft_k - gamma_src_infer * np.log(np.clip(w["prior_src"], 1e-6, None))
+        if "prior_zs" in w and gamma_zs != 0.0:
             z_zs_k = z_zs_k - gamma_zs * np.log(np.clip(w["prior_zs"], 1e-6, None))
 
         z_known = (z_ft_k + lam_zs * z_zs_k) / (1.0 + lam_zs)

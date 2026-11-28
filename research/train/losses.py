@@ -116,6 +116,44 @@ def ood_energy_margin_loss(logits_id, logits_ood, m_in=-6.0, m_out=-2.0):
     return loss
 
 
+def relative_ood_energy_loss(
+    logits_id,
+    logits_id_other,
+    logits_ood,
+    logits_ood_other,
+    m_id=0.04,
+    m_ood=-0.01,
+    ref_scale=100.0,
+):
+    """Scale-invariant relative energy margin loss against the 'other' reference prompt.
+
+        Delta_E(x) = (logsumexp_k(z_k(x)) - z_other(x)) / ref_scale
+        L_ood_rel  = E_id[max(0, m_id - Delta_E)^2] + E_ood[max(0, Delta_E - m_ood)^2]
+
+    Unlike absolute energy thresholds (which collapse visual-text cosine norms when
+    logit_scale ~ 100), this loss only widens the known-vs-other gap in cosine-equivalent
+    units while preserving zero-shot embedding geometry.
+    """
+    scale = max(float(ref_scale), 1e-6)
+    loss = logits_id.new_tensor(0.0)
+    if logits_id.numel() > 0:
+        delta_id = (torch.logsumexp(logits_id, dim=-1) - logits_id_other) / scale
+        loss = loss + torch.mean(F.relu(float(m_id) - delta_id) ** 2)
+    if logits_ood.numel() > 0:
+        delta_ood = (torch.logsumexp(logits_ood, dim=-1) - logits_ood_other) / scale
+        loss = loss + torch.mean(F.relu(delta_ood - float(m_ood)) ** 2)
+    return loss
+
+
+def anchor_preservation_loss(emb_adapted, emb_zs):
+    """Zero-shot semantic anchor regularizer preventing studio-domain drift.
+
+        L_anchor = mean( 1 - cos(f_theta(e_full), e_full) )
+    """
+    cos_sim = torch.sum(emb_adapted * emb_zs.detach(), dim=-1)
+    return torch.mean(1.0 - cos_sim)
+
+
 def causal_gla_total_loss(
     logits_fg,
     logits_full,
@@ -131,6 +169,13 @@ def causal_gla_total_loss(
     lambda_ood=0.1,
     m_in=-6.0,
     m_out=-2.0,
+    ood_mode="abs",
+    logits_other_full=None,
+    m_rel_id=0.04,
+    m_rel_ood=-0.01,
+    ref_scale=100.0,
+    emb_zs_full=None,
+    lambda_anchor=0.0,
 ):
     """Compute composite Causal-GLA loss and return (total_loss, components_dict)."""
     known_mask = is_known.bool()
@@ -140,6 +185,7 @@ def causal_gla_total_loss(
     l_inv = logits_fg.new_tensor(0.0)
     l_cf = logits_fg.new_tensor(0.0)
     l_ood = logits_fg.new_tensor(0.0)
+    l_anchor = logits_fg.new_tensor(0.0)
 
     if known_mask.any():
         l_gla = gla_cross_entropy(logits_fg[known_mask], targets[known_mask], log_prior_src, gamma_src=gamma_src)
@@ -151,21 +197,41 @@ def causal_gla_total_loss(
             l_inv = causal_invariance_loss(emb_fg[known_mask], emb_full[known_mask])
         if lambda_cf > 0.0:
             l_cf = counterfactual_entropy_loss(logits_ctx[known_mask])
+        if lambda_anchor > 0.0 and emb_zs_full is not None:
+            l_anchor = anchor_preservation_loss(emb_full[known_mask], emb_zs_full[known_mask])
 
     if lambda_ood > 0.0 and (known_mask.any() or ood_mask.any()):
-        l_ood = ood_energy_margin_loss(
-            logits_full[known_mask] if known_mask.any() else logits_full[:0],
-            logits_full[ood_mask] if ood_mask.any() else logits_full[:0],
-            m_in=m_in,
-            m_out=m_out,
-        )
+        if ood_mode == "relative" and logits_other_full is not None:
+            l_ood = relative_ood_energy_loss(
+                logits_full[known_mask] if known_mask.any() else logits_full[:0],
+                logits_other_full[known_mask] if known_mask.any() else logits_other_full[:0],
+                logits_full[ood_mask] if ood_mask.any() else logits_full[:0],
+                logits_other_full[ood_mask] if ood_mask.any() else logits_other_full[:0],
+                m_id=m_rel_id,
+                m_ood=m_rel_ood,
+                ref_scale=ref_scale,
+            )
+        else:
+            l_ood = ood_energy_margin_loss(
+                logits_full[known_mask] if known_mask.any() else logits_full[:0],
+                logits_full[ood_mask] if ood_mask.any() else logits_full[:0],
+                m_in=m_in,
+                m_out=m_out,
+            )
 
-    total = l_gla + float(lambda_inv) * l_inv + float(lambda_cf) * l_cf + float(lambda_ood) * l_ood
+    total = (
+        l_gla
+        + float(lambda_inv) * l_inv
+        + float(lambda_cf) * l_cf
+        + float(lambda_ood) * l_ood
+        + float(lambda_anchor) * l_anchor
+    )
     parts = {
         "total": float(total.detach().item()),
         "gla": float(l_gla.detach().item()),
         "inv": float(l_inv.detach().item()),
         "cf": float(l_cf.detach().item()),
         "ood": float(l_ood.detach().item()),
+        "anchor": float(l_anchor.detach().item()),
     }
     return total, parts

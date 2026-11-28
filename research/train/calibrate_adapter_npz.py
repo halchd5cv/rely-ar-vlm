@@ -106,15 +106,15 @@ def calibrate_adapter_dict(w, payload, lambda_zs=1.0, max_ood_far=0.06, rcps_del
     cos_ft = np.maximum.reduceat(e_ft @ text_embeds.T, offsets[:-1], axis=1)
 
     scale = float(w.get("logit_scale", 100.0))
-    gamma_src = float(w.get("gamma_src", 0.8))
+    gamma_src_infer = float(w.get("gamma_src_infer", w.get("gamma_src", 0.8)))
     gamma_zs = float(w.get("gamma_zs", 0.5))
     lam = float(lambda_zs)
 
     z_ft_k = scale * cos_ft[:, KNOWN_IDX]
     z_zs_k = 100.0 * cos_zs[:, KNOWN_IDX]
-    if "prior_src" in w:
-        z_ft_k = z_ft_k - gamma_src * np.log(np.clip(w["prior_src"], 1e-6, None))[None, :]
-    if "prior_zs" in w:
+    if "prior_src" in w and gamma_src_infer != 0.0:
+        z_ft_k = z_ft_k - gamma_src_infer * np.log(np.clip(w["prior_src"], 1e-6, None))[None, :]
+    if "prior_zs" in w and gamma_zs != 0.0:
         z_zs_k = z_zs_k - gamma_zs * np.log(np.clip(w["prior_zs"], 1e-6, None))[None, :]
 
     z_known_ens = (z_ft_k + lam * z_zs_k) / (1.0 + lam)

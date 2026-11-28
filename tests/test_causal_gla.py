@@ -213,6 +213,38 @@ class GLACalibratorTests(unittest.TestCase):
         self.assertEqual(mapped_labels, set(DEFAULT_LIMITS.keys()))
         self.assertEqual(DEFAULT_LIMITS["other"], 400)
 
+    def test_product_classifier_respects_gamma_src_infer_zero(self):
+        from product_vision import PROMPTS, ProductClassifier, unit
+
+        clf = ProductClassifier(Path("."))
+        rng = np.random.default_rng(19)
+        n_prompts = sum(len(v) for v in PROMPTS.values())
+        clf.text = unit(rng.normal(size=(n_prompts, 16))).astype(np.float32)
+        emb = unit(rng.normal(size=(1, 16))).astype(np.float32)
+        skewed_prior = np.array([0.2, 0.2, 0.2, 0.2, 0.14, 0.01, 0.05], dtype=np.float32)
+        base_adapter = {
+            "w1": np.zeros((4, 16), dtype=np.float32),
+            "b1": np.zeros((4,), dtype=np.float32),
+            "w2": np.zeros((16, 4), dtype=np.float32),
+            "b2": np.zeros((16,), dtype=np.float32),
+            "res_scale": np.array(0.1, dtype=np.float32),
+            "logit_scale": np.array(100.0, dtype=np.float32),
+            "prior_src": skewed_prior,
+            "gamma_src": np.array(0.8, dtype=np.float32),
+            "gamma_zs": np.array(0.0, dtype=np.float32),
+            "lambda_zs": np.array(0.0, dtype=np.float32),
+            "temperature": np.array(1.35, dtype=np.float32),
+            "tau_ood": np.array(0.0, dtype=np.float32),
+            "min_margin": np.array(0.0, dtype=np.float32),
+        }
+        # Legacy .npz without gamma_src_infer falls back to gamma_src=0.8 (boosts rare class 'ring')
+        clf.adapter = dict(base_adapter)
+        _, probs_legacy, _ = clf._gla_ens_predict(emb)
+        # v2 .npz with gamma_src_infer=0.0 avoids double debiasing
+        clf.adapter = {**base_adapter, "gamma_src_infer": np.array(0.0, dtype=np.float32)}
+        _, probs_v2, _ = clf._gla_ens_predict(emb)
+        self.assertGreater(probs_legacy["ring"], probs_v2["ring"])
+
 
 class DisjointGuardTests(unittest.TestCase):
     def test_verify_disjoint_rejects_test_overlap(self):
@@ -250,11 +282,44 @@ class PyTorchTrainTests(unittest.TestCase):
         self.assertGreater(parts["total"], 0.0)
 
         with tempfile.TemporaryDirectory() as td:
-            out = adapter.export_npz(Path(td) / "adapter.npz", calibration={"temperature": 1.35, "tau_ood": 0.75})
+            out = adapter.export_npz(
+                Path(td) / "adapter.npz",
+                gamma_src=0.8,
+                gamma_src_infer=0.0,
+                calibration={"temperature": 1.35, "tau_ood": 0.75},
+            )
             self.assertTrue(out.exists())
             with np.load(out) as data:
                 self.assertEqual(data["w1"].shape, (8, 16))
+                self.assertAlmostEqual(float(data["gamma_src_infer"]), 0.0, places=5)
                 self.assertAlmostEqual(float(data["tau_ood"]), 0.75, places=5)
+
+    def test_v2_relative_ood_and_anchor_loss(self):
+        import torch
+        sys.path.insert(0, str(ROOT / "research" / "train"))
+        from losses import causal_gla_total_loss
+        from model import CausalGLAAdapter
+
+        adapter = CausalGLAAdapter(embed_dim=16, hidden_dim=8)
+        e_full = torch.nn.functional.normalize(torch.randn(6, 16), dim=-1)
+        e_fg = torch.nn.functional.normalize(torch.randn(6, 16), dim=-1)
+        e_ctx = torch.nn.functional.normalize(torch.randn(6, 16), dim=-1)
+        text = torch.nn.functional.normalize(torch.randn(8, 16), dim=-1)
+        offsets = [0, 2, 4, 6, 8]
+
+        z_fg, h_fg = adapter.category_logits(e_fg, text, offsets)
+        z_full, h_full = adapter.category_logits(e_full, text, offsets)
+        z_ctx, _ = adapter.category_logits(e_ctx, text, offsets)
+        targets = torch.tensor([0, 1, 2, 0, -1, -1])
+        is_known = torch.tensor([True, True, True, True, False, False])
+        loss, parts = causal_gla_total_loss(
+            z_fg[:, :3], z_full[:, :3], z_ctx[:, :3], h_fg, h_full, targets, is_known,
+            ood_mode="relative", logits_other_full=z_full[:, 3], emb_zs_full=e_full, lambda_anchor=0.5,
+        )
+        loss.backward()
+        self.assertIn("anchor", parts)
+        self.assertGreaterEqual(parts["ood"], 0.0)
+        self.assertGreaterEqual(parts["anchor"], 0.0)
 
 
 if __name__ == "__main__":

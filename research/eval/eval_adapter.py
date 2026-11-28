@@ -137,6 +137,7 @@ def main():
     parser.add_argument("--fp32-onnx-dir", type=Path, default=None, help="Directory with vision_model_fp32.onnx + text_embeds_fp32.npy")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--lambda-zs", type=float, default=None, help="Override GLA-Ens zero-shot blend weight")
+    parser.add_argument("--gamma-src-infer", type=float, default=None, help="Override inference-time gamma_src (0.0 avoids double debiasing)")
     parser.add_argument("--max-ood-far", type=float, default=0.06)
     parser.add_argument(
         "--calibration-mode",
@@ -181,16 +182,20 @@ def main():
     cos_ft = group_max_cos(adapted_embs, text_embeds)
     scale = float(w.get("logit_scale", 100.0))
 
-    # GLA-Ens (CVPR 2024): (z_ft - gamma_src * log pi_src) + lambda_zs * (z_zs - gamma_zs * log pi_zs)
-    gamma_src = float(w.get("gamma_src", 0.8))
+    # GLA-Ens (CVPR 2024): (z_ft - gamma_src_infer * log pi_src) + lambda_zs * (z_zs - gamma_zs * log pi_zs)
+    gamma_src_infer = float(
+        args.gamma_src_infer
+        if args.gamma_src_infer is not None
+        else w.get("gamma_src_infer", w.get("gamma_src", 0.8))
+    )
     gamma_zs = float(w.get("gamma_zs", 0.5))
     lam_zs = float(args.lambda_zs if args.lambda_zs is not None else w.get("lambda_zs", 1.0))
 
     z_ft_k = scale * cos_ft[:, KNOWN_IDX]
     z_zs_k = 100.0 * cos_zs[:, KNOWN_IDX]
-    if "prior_src" in w:
-        z_ft_k = z_ft_k - gamma_src * np.log(np.clip(w["prior_src"], 1e-6, None))[None, :]
-    if "prior_zs" in w:
+    if "prior_src" in w and gamma_src_infer != 0.0:
+        z_ft_k = z_ft_k - gamma_src_infer * np.log(np.clip(w["prior_src"], 1e-6, None))[None, :]
+    if "prior_zs" in w and gamma_zs != 0.0:
         z_zs_k = z_zs_k - gamma_zs * np.log(np.clip(w["prior_zs"], 1e-6, None))[None, :]
 
     z_known = (z_ft_k + lam_zs * z_zs_k) / (1.0 + lam_zs)
@@ -261,10 +266,12 @@ def main():
 
     op, tf, bd = metrics["operating_point"], metrics["threshold_free"], metrics["bias_diagnosis"]
     near_fpr = metrics["by_domain"].get("near-ood", {}).get("fpr_at_95tpr_vs_all_known", float("nan"))
+    clean_f1 = metrics["by_domain"].get("clean", {}).get("known_macro_f1", float("nan"))
+    ctx_f1 = metrics["by_domain"].get("context", {}).get("known_macro_f1", float("nan"))
     print(
         f"[{args.out.name}] Macro-F1={op['known_macro_f1']:.4f} | "
-        f"Clean->Ctx={metrics['by_domain']['clean']['known_macro_f1']:.4f}->"
-        f"{metrics['by_domain']['context']['known_macro_f1']:.4f} (drop={bd.get('macro_f1_drop_clean_to_context', 0):.4f}) | "
+        f"Clean->Ctx={clean_f1:.4f}->"
+        f"{ctx_f1:.4f} (drop={bd.get('macro_f1_drop_clean_to_context', 0):.4f}) | "
         f"OOD_FAR={op['unknown_false_accept_rate']:.4f} | NearFPR95={near_fpr:.4f} | "
         f"ECE={tf['ece_known_msp_15bins']:.4f} | adapt_overhead={adapt_ms:.3f}ms"
     )

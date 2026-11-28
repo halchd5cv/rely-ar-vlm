@@ -66,11 +66,21 @@ def main():
     parser.add_argument("--lr", type=float, default=1e-3)
     parser.add_argument("--hidden-dim", type=int, default=128)
     parser.add_argument("--gamma-src", type=float, default=0.8)
+    parser.add_argument("--gamma-src-infer", type=float, default=None,
+                        help="Inference-time gamma_src (default: same as --gamma-src; set 0.0 in v2 to avoid double debiasing)")
     parser.add_argument("--gamma-zs", type=float, default=0.5)
     parser.add_argument("--lambda-zs", type=float, default=1.0)
     parser.add_argument("--lambda-inv", type=float, default=1.0)
     parser.add_argument("--lambda-cf", type=float, default=0.25)
     parser.add_argument("--lambda-ood", type=float, default=0.10)
+    parser.add_argument("--ood-mode", choices=("abs", "relative"), default="abs",
+                        help="OOD energy loss: 'abs' (v1) or 'relative' (v2 scale-invariant vs other)")
+    parser.add_argument("--m-rel-id", type=float, default=0.04, help="Relative energy margin for known samples")
+    parser.add_argument("--m-rel-ood", type=float, default=-0.01, help="Relative energy margin for OOD samples")
+    parser.add_argument("--lambda-anchor", type=float, default=0.0,
+                        help="Zero-shot semantic anchor regularizer weight (v2 recommended: 0.5)")
+    parser.add_argument("--val-ratio", type=float, default=0.0,
+                        help="Optional stratified holdout ratio (e.g. 0.2) for leakage-free val calibration")
     parser.add_argument("--lambda-cci", type=float, default=0.0, help="Language-Guided Counterfactual Context Intervention weight")
     parser.add_argument("--cci-eta-max", type=float, default=0.35, help="Max mixing ratio of scene confounder on CLIP hypersphere")
     parser.add_argument("--ccc-views", type=int, default=0, help="Counterfactual Context Compositing views per known image")
@@ -119,11 +129,28 @@ def main():
         payload = torch.load(cache_path, map_location="cpu", weights_only=False)
 
     dataset = CachedThreeViewDataset(payload)
-    loader = DataLoader(dataset, batch_size=args.batch_size, shuffle=True)
+    targets_all_np = payload["targets"].numpy()
+    is_known_all_np = payload["is_known"].numpy().astype(bool)
+    domains_all = payload.get("domains") or ["default"] * len(targets_all_np)
+    if args.val_ratio > 0.0:
+        from sklearn.model_selection import StratifiedShuffleSplit
+        from torch.utils.data import Subset
+
+        strata = [f"{t}|{d}" for t, d in zip(targets_all_np, domains_all)]
+        sss = StratifiedShuffleSplit(n_splits=1, test_size=args.val_ratio, random_state=args.seed)
+        tr_idx, cal_idx = next(sss.split(np.zeros(len(targets_all_np)), strata))
+        train_dataset = Subset(dataset, tr_idx.tolist())
+    else:
+        tr_idx = np.arange(len(targets_all_np))
+        cal_idx = np.arange(len(targets_all_np))
+        train_dataset = dataset
+    loader = DataLoader(train_dataset, batch_size=args.batch_size, shuffle=True)
 
     text_embeds = payload["text_embeds"].to(device)
     offsets = payload["prompt_offsets"]
     known_dim = len(KNOWN_CLASSES)
+    other_idx = list(PROMPTS).index("other")
+    gamma_src_infer = float(args.gamma_src if args.gamma_src_infer is None else args.gamma_src_infer)
 
     scene_embeds = None
     if args.lambda_cci > 0.0:
@@ -137,15 +164,16 @@ def main():
         if torch.cuda.is_available():
             torch.cuda.empty_cache()
 
-    # Estimate source class prior pi_src and zero-shot marginal prior pi_zs
-    known_targets = payload["targets"][payload["is_known"]].numpy()
+    # Estimate source class prior pi_src (on train split only) and zero-shot marginal prior pi_zs
+    tr_known_mask = is_known_all_np[tr_idx]
+    known_targets = targets_all_np[tr_idx][tr_known_mask]
     counts = np.bincount(known_targets, minlength=known_dim).astype(np.float64)
     prior_src = np.clip(counts / max(counts.sum(), 1.0), 1e-4, None)
     prior_src = prior_src / prior_src.sum()
     log_prior_src = torch.tensor(np.log(prior_src), dtype=torch.float32, device=device)
 
     with torch.no_grad():
-        zs_sims = payload["e_full"].to(device) @ text_embeds.T
+        zs_sims = payload["e_full"][tr_idx].to(device) @ text_embeds.T
         zs_known = torch.stack([zs_sims[:, s:e].max(dim=-1).values for s, e in zip(offsets[:-1], offsets[1:])], dim=-1)[:, :known_dim]
         prior_zs = torch.softmax(100.0 * zs_known, dim=-1).mean(dim=0).cpu().numpy()
         prior_zs = np.clip(prior_zs, 1e-4, None)
@@ -162,7 +190,7 @@ def main():
     history = []
     for epoch in range(1, args.epochs + 1):
         adapter.train()
-        totals = {"total": 0.0, "gla": 0.0, "inv": 0.0, "cf": 0.0, "ood": 0.0, "cci": 0.0}
+        totals = {"total": 0.0, "gla": 0.0, "inv": 0.0, "cf": 0.0, "ood": 0.0, "anchor": 0.0, "cci": 0.0}
         steps = 0
         for e_full, e_fg, e_ctx, y, known_flag in loader:
             e_full, e_fg, e_ctx = e_full.to(device), e_fg.to(device), e_ctx.to(device)
@@ -186,6 +214,12 @@ def main():
                 lambda_inv=args.lambda_inv,
                 lambda_cf=args.lambda_cf,
                 lambda_ood=args.lambda_ood,
+                ood_mode=args.ood_mode,
+                logits_other_full=z_full_all[:, other_idx],
+                m_rel_id=args.m_rel_id,
+                m_rel_ood=args.m_rel_ood,
+                emb_zs_full=e_full,
+                lambda_anchor=args.lambda_anchor,
             )
             l_cci_val = 0.0
             if args.lambda_cci > 0.0 and scene_embeds is not None and known_flag.any():
@@ -223,30 +257,36 @@ def main():
         raw_model = accel.unwrap_model(adapter) if accel is not None else adapter
         raw_model.eval()
         with torch.no_grad():
-            e_full_all = payload["e_full"].to(device)
-            z_ft_all, _ = raw_model.category_logits(e_full_all, text_embeds, offsets)
-            zs_sims_all = e_full_all @ text_embeds.T
+            e_cal = payload["e_full"][cal_idx].to(device)
+            z_ft_all, _ = raw_model.category_logits(e_cal, text_embeds, offsets)
+            zs_sims_all = e_cal @ text_embeds.T
             zs_groups = torch.stack(
                 [zs_sims_all[:, s:e].max(dim=-1).values for s, e in zip(offsets[:-1], offsets[1:])], dim=-1
             )
             z_zs_all = 100.0 * zs_groups
-            z_ft_k = z_ft_all[:, :known_dim].cpu().numpy() - float(args.gamma_src) * np.log(np.clip(prior_src, 1e-6, None))[None, :]
-            z_zs_k = z_zs_all[:, :known_dim].cpu().numpy() - float(args.gamma_zs) * np.log(np.clip(prior_zs, 1e-6, None))[None, :]
-            other_idx = list(PROMPTS).index("other")
+            z_ft_k = z_ft_all[:, :known_dim].cpu().numpy()
+            if gamma_src_infer != 0.0:
+                z_ft_k = z_ft_k - gamma_src_infer * np.log(np.clip(prior_src, 1e-6, None))[None, :]
+            z_zs_k = z_zs_all[:, :known_dim].cpu().numpy()
+            if float(args.gamma_zs) != 0.0:
+                z_zs_k = z_zs_k - float(args.gamma_zs) * np.log(np.clip(prior_zs, 1e-6, None))[None, :]
             lam = float(args.lambda_zs)
             z_known_ens = (z_ft_k + lam * z_zs_k) / (1.0 + lam)
             z_other_ens = (z_ft_all[:, other_idx].cpu().numpy() + lam * z_zs_all[:, other_idx].cpu().numpy()) / (1.0 + lam)
             z_other_zs = z_zs_all[:, other_idx].cpu().numpy()
 
-        targets_np = payload["targets"].numpy()
-        is_known_np = payload["is_known"].numpy().astype(bool)
-        labels_np = np.array([KNOWN_CLASSES[t] if k else "other" for t, k in zip(targets_np, is_known_np)])
+        targets_np = targets_all_np
+        is_known_np = is_known_all_np
+        cal_targets = targets_np[cal_idx]
+        cal_known = is_known_np[cal_idx]
+        cal_domains = [domains_all[i] for i in cal_idx]
+        labels_np = np.array([KNOWN_CLASSES[t] if k else "other" for t, k in zip(cal_targets, cal_known)])
         cal_cfg, cal_diag = fit_source_gla_calibrator(
             z_known_ens,
             z_other_ens,
             labels_np,
             KNOWN_CLASSES,
-            domains=payload.get("domains"),
+            domains=cal_domains,
             z_known_zs=z_zs_k,
             z_other_zs=z_other_zs,
             max_ood_far=args.max_ood_far,
@@ -265,6 +305,7 @@ def main():
             prior_src=prior_src,
             prior_zs=prior_zs,
             gamma_src=args.gamma_src,
+            gamma_src_infer=gamma_src_infer,
             gamma_zs=args.gamma_zs,
             lambda_zs=args.lambda_zs,
             calibration=cal_dict,
