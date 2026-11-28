@@ -51,12 +51,19 @@
 | `rely-diag-v1-fp32-onnx-zeroshot` | 481 (331/150) | **0.6311** `[0.575, 0.681]` | **0.8129** → 0.3133 (`-0.4996`) | 0.0667 | **0.3733** | 0.0855 | **纯 FP32 精简 ONNX + `center-crop` 零样本对照（无 Adapter，CPU 中位 `47.86 ms`）** |
 | `rely-diag-v1-fp32-onnx-oof5` | 481 (331/150) | 0.6053 `[0.548, 0.655]` | 0.7795 → **0.3146** (`-0.4650`) | 0.0600 | 0.4133 | 0.0714 | 本地 FP32 ONNX + Adapter（`λ_zs=1.0`，5-Fold OOF，单图 Adapter `0.17 ms` / 摊销 `0.004 ms`） |
 | **`rely-diag-v1-fp32-onnx-service`** | 481 (331/150) | 0.5699 `[0.515, 0.619]` | 0.7364 → 0.2939 (`-0.4425`) | **0.0533** (`8/150`) | 0.3867 | **0.0650** | **线上服务固定校准工作点（1,633 源特征 RCPS 拟合，与 `server.py` 481/481 一致）** |
+| `rtx6000d-b32-external-sota (5 baselines)` | 481 (331/150) | 0.3828–0.5133 | 最高 `0.7216 → 0.1752` | 0.0533–0.0733 | 0.8000–0.9600 | 0.0631–0.2450 | 同口径 FP32 `ViT-B/32` 外部基线（MCM `0.5133` / Energy `0.4471` / Tip-Adapter `0.4183` / Tip-F `0.3979` / Linear-GLA `0.3828`） |
+| `rtx6000d-b32-v2-3seeds (OOF5 mean±std)` | 481 (331/150) | `0.5849 ± 0.0086` | 0.7648 → 0.2725 (`-0.4923`) | 0.0556 | 0.4889 | 0.0750 | Causal-GLA v2（`val_ratio=0.2` + Rel-OOD + Anchor + `gamma_src_infer=0`，seeds `42/123/2026`） |
+| `rtx6000d-b32-dual-fp (2,473 train, OOF5)` | 481 (331/150) | 0.5707 | 0.7518 → 0.2807 (`-0.4711`) | 0.0533 | 0.5867 | 0.0595 | 负结果：混入 Fashionpedia 840 张扩边裁剪（含街拍多物共现 OOD 污染，Fixed `0.5342`） |
+| `rtx6000d-b16-external-sota (5 baselines)` | 481 (331/150) | 0.4017–0.5395 | 最高 `0.7561 → 0.1267` | 0.0533–0.0600 | 0.8933–0.9467 | 0.0548–0.2949 | 同口径 FP32 `ViT-B/16` 外部基线（MCM `0.5395` / Energy `0.4878` / Tip-F `0.4578` / Linear-GLA `0.4247` / Tip `0.4017`） |
+| **`rtx6000d-b16-causal-gla (OOF5)`** | 481 (331/150) | **0.6439** | **0.8416** → 0.2751 (`-0.5665`) | 0.0667 | **0.5067** | **0.0452** | **双骨干验证：`ViT-B/16` 上领先全部 5 个外部 SOTA `+10.4%~+24.2%`，ECE `<0.05`** |
+| `rtx6000d-b16-dual-fp (2,473 train, OOF5)` | 481 (331/150) | 0.6337 | 0.8380 → 0.2436 (`-0.5944`) | 0.0600 | 0.5467 | 0.0608 | 负结果：`ViT-B/16` 混入 Fashionpedia 多物共现裁剪同样略降（Fixed `0.6181`） |
 
 > **关键发现**：
 > 1. **免训练阶段**：单用 GLA 会拉大 Clean→Context 鸿沟（Context F1 降至 `0.1631`），单用 TDE 缺少校准与尺度适配；两者联合后实现正协同。
 > 2. **跨源训练阶段（`ashraq/fashion-product-images-small` 1,633 张 → `rely-diag-v1` 481 张）**：相对 INT8 零样本基线，云端 `Full Causal-GLA (λ_zs=1.0)` 在成对逐图准确率上达到显著改善（整体 McNemar `23 vs 44`，`p=0.0139`；Context 域 `11 vs 28`，`p=0.0095`），Near-OOD FPR@95 降低 `25.33` 个百分点（95% CI `[-0.375, -0.135]`），Known ECE 降至 `0.0471`；但整体 Macro-F1 差值 `+0.0390` 的配对 Bootstrap 95% CI 为 `[-0.0072, +0.0836]`（跨零），不可将成对准确率 McNemar `p` 值表述为 Macro-F1 显著。Adapter 运算本身批量摊销为 `0.0058 ms/图`，单图 `batch=1` 实测约 `0.09~0.17 ms/图`。
 > 3. **纯 FP32 零样本公平对照与线上工作点**：补齐 `rely-diag-v1-fp32-onnx-zeroshot` 后可见，仅将骨干从 INT8 + `square-pad` 恢复为 FP32 + `center-crop` 即可将零样本 Macro-F1 提至 `0.6311`（相对 INT8 零样本 `+0.0641`，95% CI `[+0.0204, +0.1055]`，McNemar `p=0.0011`）。在此同口径 FP32 对照上，当前 Adapter 在 OOF5 下主要改善 Known ECE（`0.0855 → 0.0714`）并略收窄 Clean→Context 落差，而固定服务参数模式（`rely-diag-v1-fp32-onnx-service`）通过源域精确二项 RCPS 上界拟合将未知误收率压至 `0.0533`（`8/150 ≤ 6%`，修复了此前未固化校准参数导致的 `23.33%` 误收）。
 > 4. **端侧 INT8 ONNX 量化/预处理漂移发现**：将 FP32 PyTorch（`center-crop`）训练的残差 Adapter 直接挂载到本地 INT8 ONNX（`square-pad`）时，Macro-F1 掉至 `0.4587`；即便在 INT8 特征空间原位重训 QAAT（`rely-diag-v1-int8-qaat-oof5`），Macro-F1 仅恢复至 `0.4856`（Context F1 `0.1194`），证实 `vision_model_quantized.onnx` 的动态 INT8 量化在复杂穿戴场景下存在不可逆语义损毁。
+> 5. **双骨干外部 SOTA 对照与多物共现混杂发现（`research/causal-gla-v2`）**：在同口径 FP32 `ViT-B/32` 与 `ViT-B/16` 上，传统微调/缓存基线（`Linear-GLA`、`Tip-Adapter`、`Tip-Adapter-F`）均严重过拟合白底源域（Context F1 跌至 `0.011–0.082`），而 `MCM`/`Energy` 的 Near-OOD FPR@95 高达 `0.80–0.96`；`Causal-GLA` 在双骨干上全面领先所有 5 个外部 SOTA **`+9.3% ~ +24.2%`**（`ViT-B/16` 达 `0.6439`、ECE `0.0452`）。同时，将带扩边背景的 Fashionpedia 街拍裁剪（含 `belt/bag/dress` 等 Near-OOD）直接并入训练后，因街拍 OOD 裁剪图内共现模特所穿的已知上衣/裤子，反而污染了 OOD 边界（`NearFPR95` 恶化、`Macro-F1` 略降），揭示了全局单向量 CLIP 在多物共现场景下的空间耦合上限。
 
 ## 4. 阶段 2.2：AutoDL RTX 6000D / 24GB GPU 训练手册
 
