@@ -250,6 +250,24 @@ class GLACalibratorTests(unittest.TestCase):
         self.assertGreater(res["cos_global"][0, 1], res["cos_global"][0, 0])
         self.assertGreater(res["z_known"][0, 0], res["z_known"][0, 1])
 
+    def test_collect_context_test_blacklist_and_disjoint_queries(self):
+        from collect_context_test import CONTEXT_TEST_SPECS, load_combined_blacklists, normalize_artist
+        from collect_wikimedia import SPECS
+
+        v1_queries = {q for _, _, _, _, qs in SPECS for q in qs}
+        ctx_queries = {q for _, _, _, qs in CONTEXT_TEST_SPECS for q in qs}
+        self.assertEqual(len(CONTEXT_TEST_SPECS), 7)
+        self.assertEqual(v1_queries & ctx_queries, set())
+        self.assertIsNone(normalize_artist("Unknown"))
+        self.assertEqual(normalize_artist("  Jane  Doe "), "jane doe")
+
+        shas, sources, _ = load_combined_blacklists([
+            ROOT / "research" / "data" / "manifests" / "rely-diag-v1.csv",
+            ROOT / "research" / "data" / "manifests" / "rely-diag-v2.csv",
+        ])
+        self.assertGreaterEqual(len(shas), 481)
+        self.assertGreaterEqual(len(sources), 481)
+
     def test_product_classifier_respects_gamma_src_infer_zero(self):
         from product_vision import PROMPTS, ProductClassifier, unit
 
