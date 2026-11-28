@@ -11,31 +11,31 @@ from dataclasses import dataclass
 import numpy as np
 
 
-# Pure human/environment confounder prototypes strictly disjoint from product categories
+# Pure non-body environmental background confounder prototypes.
+# Intentionally excludes face/skin/hair/hand so worn accessories (earrings/glasses/ring)
+# adjacent to body parts are never suppressed as confounders.
 PATCH_CONFOUNDER_PROMPTS = [
-    "a human face and skin",
-    "human hair and head",
-    "a human hand and fingers",
-    "a human arm, neck, or shoulder",
-    "a person standing in a room",
-    "an indoor wall, floor, or furniture",
-    "an outdoor street, sidewalk, or building",
-    "outdoor trees, grass, or sky",
-    "a wooden table or studio backdrop",
-    "a plain white or gray background",
+    "an indoor wall, floor, or ceiling",
+    "indoor furniture, sofa, or room background",
+    "an outdoor street, sidewalk, or asphalt road",
+    "outdoor trees, grass, sky, or buildings",
+    "a wooden table, shelf, or studio backdrop",
+    "a plain white or gray studio background",
+    "a museum display case or glass shelf",
+    "blurred background scenery",
 ]
 
 
 @dataclass(frozen=True)
 class PatchCausalConfig:
     alpha_loc: float = 0.45       # weight of de-confounded Top-K local patch score
-    beta_conf: float = 0.50       # confounder suppression strength inside patch ranking
-    beta_bg: float = 0.25         # counterfactual background patch bias subtraction (TDE)
-    top_k: int = 6                # number of top de-confounded local patches per class
+    beta_conf: float = 0.15       # mild environmental confounder suppression inside patch ranking
+    beta_bg: float = 0.10         # counterfactual background patch bias subtraction (TDE)
+    top_k: int = 8                # number of top de-confounded local patches per class
     patch_temp: float = 0.05      # temperature for soft Top-K patch aggregation
     bg_ratio: float = 0.25        # top fraction of high-confounder patches for counterfactual bg
     logit_scale: float = 100.0
-    other_alpha_loc: float = 0.15 # mild local blending for 'other' reference prompt
+    other_alpha_loc: float = 0.45 # symmetric local blending for 'other' reference prompt
 
 
 def _unit_np(x):

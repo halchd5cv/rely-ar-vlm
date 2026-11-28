@@ -154,9 +154,11 @@ def main():
     parser.add_argument("--data-root", type=Path, default=Path(os.getenv("RELY_DATA_ROOT", "/root/autodl-tmp/datasets")))
     parser.add_argument("--out-root", type=Path, required=True)
     parser.add_argument("--alpha-loc", type=float, default=0.45)
-    parser.add_argument("--beta-conf", type=float, default=0.50)
-    parser.add_argument("--beta-bg", type=float, default=0.25)
-    parser.add_argument("--top-k", type=int, default=6)
+    parser.add_argument("--other-alpha-loc", type=float, default=None,
+                        help="Local blend weight for 'other' prompt (default: symmetric = --alpha-loc)")
+    parser.add_argument("--beta-conf", type=float, default=0.15)
+    parser.add_argument("--beta-bg", type=float, default=0.10)
+    parser.add_argument("--top-k", type=int, default=8)
     parser.add_argument("--max-ood-far", type=float, default=0.06)
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
@@ -207,9 +209,11 @@ def main():
               oof_g["decisions"], cos_global, oof_g["probs"], oof_g["knownness"], lat_ms,
               {**base_meta, "method": "fp32_global_gla_oof5"})
 
+    other_alpha = float(args.alpha_loc if args.other_alpha_loc is None else args.other_alpha_loc)
+
     # 3. Ablation: Global + Top-K Local Patches (NO confounder suppression, NO bg subtraction)
     cfg_loc = PatchCausalConfig(
-        alpha_loc=args.alpha_loc, beta_conf=0.0, beta_bg=0.0, top_k=args.top_k, other_alpha_loc=0.15
+        alpha_loc=args.alpha_loc, beta_conf=0.0, beta_bg=0.0, top_k=args.top_k, other_alpha_loc=other_alpha
     )
     res_loc = compute_patch_causal_logits(
         cls_embs, patch_embs, text_embeds, conf_embeds, OFFSETS, KNOWN_IDX, OTHER_IDX, config=cfg_loc
@@ -218,13 +222,14 @@ def main():
         res_loc["z_known"], res_loc["z_other"], labels, domains, KNOWN,
         n_splits=5, seed=args.seed, max_ood_far=args.max_ood_far,
     )
-    _save_run(args.out_root / "fp32-patch-local-oof5", rows, args.data_root,
+    loc_dir = args.out_root / "fp32-patch-local-oof5"
+    _save_run(loc_dir, rows, args.data_root,
               oof_loc["decisions"], cos_global, oof_loc["probs"], oof_loc["knownness"], lat_ms,
               {**base_meta, "method": "fp32_patch_local_oof5", "config": cfg_loc.__dict__})
 
     # 4. Full PatchCausal-GLA (de-confounded Top-K + counterfactual bg TDE + Open-Set GLA)
     cfg_full = PatchCausalConfig(
-        alpha_loc=args.alpha_loc, beta_conf=args.beta_conf, beta_bg=args.beta_bg, top_k=args.top_k, other_alpha_loc=0.15
+        alpha_loc=args.alpha_loc, beta_conf=args.beta_conf, beta_bg=args.beta_bg, top_k=args.top_k, other_alpha_loc=other_alpha
     )
     res_full = compute_patch_causal_logits(
         cls_embs, patch_embs, text_embeds, conf_embeds, OFFSETS, KNOWN_IDX, OTHER_IDX, config=cfg_full
@@ -238,18 +243,22 @@ def main():
               oof_full["decisions"], cos_global, oof_full["probs"], oof_full["knownness"], lat_ms,
               {**base_meta, "method": "fp32_patch_causal_oof5", "config": cfg_full.__dict__})
 
-    # Paired statistical test vs native FP32 zero-shot
-    paired = compare_runs(base_dir, full_dir)
-    (args.out_root / "paired_vs_native.json").write_text(json.dumps(paired, indent=2, ensure_ascii=False), encoding="utf-8")
-    print(
-        f"[Paired vs Native FP32] ΔMacro-F1={paired['delta_macro_f1']['diff']:+.4f} "
-        f"CI95={paired['delta_macro_f1']['ci95']} | "
-        f"ΔContext-F1={paired['delta_context_macro_f1']['diff']:+.4f} "
-        f"CI95={paired['delta_context_macro_f1']['ci95']} | "
-        f"McNemar p={paired['mcnemar_overall']['p_value']:.4f} "
-        f"(Context p={paired['mcnemar_context']['p_value']:.4f})",
-        flush=True,
-    )
+    # Paired statistical tests vs native FP32 zero-shot
+    for tag, cand_dir in (("patch-local", loc_dir), ("patch-causal", full_dir)):
+        paired = compare_runs(base_dir, cand_dir)
+        (args.out_root / f"paired_{tag}_vs_native.json").write_text(
+            json.dumps(paired, indent=2, ensure_ascii=False), encoding="utf-8"
+        )
+        print(
+            f"[Paired {tag} vs Native FP32] ΔMacro-F1={paired['delta_macro_f1']['delta']:+.4f} "
+            f"CI95={paired['delta_macro_f1']['ci95']} | "
+            f"ΔContext-F1={paired['delta_context_macro_f1']['delta']:+.4f} "
+            f"CI95={paired['delta_context_macro_f1']['ci95']} | "
+            f"ΔECE={paired['delta_known_ece']['delta']:+.4f} | "
+            f"McNemar p={paired['mcnemar_overall']['p_value']:.4f} "
+            f"(Context p={paired['mcnemar_context']['p_value']:.4f})",
+            flush=True,
+        )
 
 
 if __name__ == "__main__":
