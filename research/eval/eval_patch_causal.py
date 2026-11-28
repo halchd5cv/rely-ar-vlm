@@ -142,11 +142,13 @@ def _save_run(out_dir, rows, data_root, decisions, cos_all, probs, knownness, la
 
     op, tf, bd = metrics["operating_point"], metrics["threshold_free"], metrics["bias_diagnosis"]
     near_fpr = metrics["by_domain"].get("near-ood", {}).get("fpr_at_95tpr_vs_all_known", float("nan"))
+    clean_f1 = metrics["by_domain"].get("clean", {}).get("known_macro_f1", float("nan"))
+    ctx_f1 = metrics["by_domain"].get("context", {}).get("known_macro_f1", float("nan"))
     ear_f1 = metrics["by_class"].get("earrings", {}).get("f1", float("nan"))
     print(
         f"[{out_dir.name}] Macro-F1={op['known_macro_f1']:.4f} | "
-        f"Clean->Ctx={metrics['by_domain']['clean']['known_macro_f1']:.4f}->"
-        f"{metrics['by_domain']['context']['known_macro_f1']:.4f} "
+        f"Clean->Ctx={clean_f1:.4f}->"
+        f"{ctx_f1:.4f} "
         f"(drop={bd.get('macro_f1_drop_clean_to_context', 0):.4f}) | "
         f"Earrings={ear_f1:.4f} | FAR={op['unknown_false_accept_rate']:.4f} | "
         f"NearFPR95={near_fpr:.4f} | ECE={tf['ece_known_msp_15bins']:.4f}",

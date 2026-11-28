@@ -17,6 +17,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 import csv
 from pathlib import Path
+import re
 import sys
 import time
 
@@ -31,58 +32,72 @@ DEFAULT_BLACKLIST_MANIFESTS = [
     ROOT / "research" / "data" / "manifests" / "rely-diag-v2.csv",
     ROOT / "research" / "data" / "manifests" / "rely-train-hf-v1.csv",
     ROOT / "research" / "data" / "manifests" / "rely-train-dual-v2.csv",
+    ROOT / "research" / "data" / "manifests" / "rely-ctx-indep-v1.csv",
+    ROOT / "research" / "data" / "manifests" / "rely-ctx-indep-v2.csv",
 ]
 
-# Disjoint Wikimedia queries targeting real-world wearing / in-situ Context scenes
+# Reject classical paintings, drawings, museum artifacts, horse hooves, and non-photo scans
+EXCLUDE_ART_RE = re.compile(
+    r"(painting|oil[\s_]on|canvas|engraving|etching|lithograph|drawing|sketch|watercolor|"
+    r"fresco|mosaic|sculpture|statue|bust|woodcut|miniature|manuscript|met[\s_]dt|walters|"
+    r"rijksmuseum|louvre|horseshoe|farrier|hoof|horse[\s_]shoe|newspaper|gazette|page[\s_]\d+|"
+    r"illustration|cartoon|caricature|poster|vintage[\s_]ad|catalog|1[5-8]\d\d|19[0-4]\d)",
+    re.IGNORECASE,
+)
+
+# Real-world modern photography queries (explicitly excluding paintings/museums/horses)
 CONTEXT_TEST_SPECS = [
     ("top", "top", "context", [
-        'filetype:bitmap pedestrian wearing jacket coat street',
-        'filetype:bitmap cyclist wearing jersey shirt',
-        'filetype:bitmap student wearing sweater campus',
-        'filetype:bitmap worker wearing t-shirt outdoor',
-        'filetype:bitmap speaker wearing blazer shirt stage',
+        'filetype:bitmap "t-shirt" photo -painting -drawing -museum',
+        'filetype:bitmap hoodie street photo -painting -museum',
+        'filetype:bitmap sweater person photo -painting -oil -museum',
+        'filetype:bitmap jacket street fashion photo -painting -museum',
+        'filetype:bitmap shirt festival crowd photo -painting -museum',
+        'filetype:bitmap blouse woman smiling photo -painting -oil -museum',
     ]),
     ("pants", "pants", "context", [
-        'filetype:bitmap pedestrian wearing jeans street',
-        'filetype:bitmap jogger wearing shorts park',
-        'filetype:bitmap traveler wearing trousers station',
-        'filetype:bitmap climber wearing pants outdoor',
-        'filetype:bitmap dancer wearing trousers rehearsal',
+        'filetype:bitmap jeans street walking photo -painting -museum',
+        'filetype:bitmap shorts running park photo -painting -museum',
+        'filetype:bitmap trousers commuter street photo -painting -museum',
+        'filetype:bitmap denim jeans casual photo -painting -museum',
     ]),
     ("shoe", "shoe", "context", [
-        'filetype:bitmap pedestrian feet shoes sidewalk',
-        'filetype:bitmap hiker boots trail mud',
-        'filetype:bitmap dancer shoes floor stage',
-        'filetype:bitmap commuter wearing sneakers train',
-        'filetype:bitmap runner shoes track pavement',
+        'filetype:bitmap sneakers feet photo -painting -horse -horseshoe -museum',
+        'filetype:bitmap "running shoes" feet photo -painting -horse -museum',
+        'filetype:bitmap boots hiking trail feet photo -painting -horse -museum',
+        'filetype:bitmap "converse" OR "nike" shoes feet photo -painting -museum',
+        'filetype:bitmap sandals feet beach street photo -painting -museum',
+        'filetype:bitmap leather shoes pavement feet photo -painting -horse -museum',
     ]),
     ("earrings", "earrings", "context", [
-        'filetype:bitmap woman portrait gold earrings',
-        'filetype:bitmap model face silver earrings',
-        'filetype:bitmap street portrait wearing earrings',
-        'filetype:bitmap festival woman wearing earrings',
-        'filetype:bitmap close up ear jewelry earring',
+        'filetype:bitmap "wearing earrings" photo -painting -oil -portrait -museum -drawing',
+        'filetype:bitmap "hoop earrings" woman photo -painting -oil -museum -drawing',
+        'filetype:bitmap "earring" ear piercing closeup photo -painting -museum',
+        'filetype:bitmap "drop earrings" woman smiling photo -painting -oil -museum',
+        'filetype:bitmap actress earrings "red carpet" OR "premiere" OR "festival" photo -painting',
+        'filetype:bitmap singer earrings microphone OR concert photo -painting',
     ]),
     ("necklace", "necklace", "context", [
-        'filetype:bitmap portrait woman wearing gold necklace',
-        'filetype:bitmap woman collar pendant necklace',
-        'filetype:bitmap portrait silver chain necklace',
-        'filetype:bitmap street fashion wearing necklace',
-        'filetype:bitmap performer wearing necklace stage',
+        'filetype:bitmap "wearing a necklace" photo -painting -oil -museum -drawing',
+        'filetype:bitmap actress necklace "red carpet" OR "premiere" OR "festival" photo -painting',
+        'filetype:bitmap singer necklace concert OR stage photo -painting',
+        'filetype:bitmap "pendant" neck woman photo -painting -oil -museum -drawing',
+        'filetype:bitmap "pearl necklace" modern woman photo -painting -oil -museum',
     ]),
     ("ring", "ring", "context", [
-        'filetype:bitmap hand holding cup wearing ring',
-        'filetype:bitmap fingers wearing gold ring closeup',
-        'filetype:bitmap pianist hands wearing ring',
-        'filetype:bitmap person hand wearing silver ring',
-        'filetype:bitmap couple hands wedding rings',
+        'filetype:bitmap bride groom hands "wedding ring" -painting -museum -box -pillow',
+        'filetype:bitmap "engagement ring" finger hand -painting -museum -box -case',
+        'filetype:bitmap "wedding band" finger hand -painting -museum -box',
+        'filetype:bitmap "ring finger" hand closeup -painting -museum -boxing',
+        'filetype:bitmap "wearing a ring" hand finger -painting -museum -boxing',
+        'filetype:bitmap hands holding "wedding rings" -painting -museum -pillow',
+        'filetype:bitmap diamond ring hand finger woman -painting -museum -box',
     ]),
     ("glasses", "glasses", "context", [
-        'filetype:bitmap portrait professor wearing eyeglasses',
-        'filetype:bitmap tourist wearing sunglasses street',
-        'filetype:bitmap cyclist wearing sunglasses helmet',
-        'filetype:bitmap journalist wearing glasses portrait',
-        'filetype:bitmap barista wearing eyeglasses cafe',
+        'filetype:bitmap "wearing glasses" smiling photo -painting -oil -museum',
+        'filetype:bitmap "wearing sunglasses" street photo -painting -museum',
+        'filetype:bitmap eyeglasses speaker conference photo -painting -museum',
+        'filetype:bitmap sunglasses tourist outdoor photo -painting -museum',
     ]),
 ]
 
@@ -118,12 +133,14 @@ def collect_context_test(
     data_root,
     blacklist_manifests=None,
     blacklist_data_roots=None,
-    dataset_name="rely-ctx-indep-v1",
+    append_from=None,
+    only_label=None,
+    dataset_name="rely-ctx-indep-v2",
     target_per_class=30,
     max_per_artist=2,
     overwrite=False,
 ):
-    """Collect independent Context images across 7 known classes with strict dedup & artist cap."""
+    """Collect independent Context images across 7 known classes with strict dedup, art filter & artist cap."""
     manifest_path = Path(manifest_path)
     if manifest_path.exists() and not overwrite:
         raise SystemExit(f"{manifest_path} already exists; pass --overwrite or bump version.")
@@ -133,42 +150,67 @@ def collect_context_test(
     dataset_dir.mkdir(parents=True, exist_ok=True)
     manifest_path.parent.mkdir(parents=True, exist_ok=True)
 
-    bl_paths = blacklist_manifests if blacklist_manifests is not None else DEFAULT_BLACKLIST_MANIFESTS
+    bl_paths = list(blacklist_manifests if blacklist_manifests is not None else DEFAULT_BLACKLIST_MANIFESTS)
+    kept_rows = []
+    existing_counts = Counter()
+    artist_counts = Counter()
+    if append_from is not None and Path(append_from).exists():
+        bl_paths.append(Path(append_from))
+        with Path(append_from).open(encoding="utf-8", newline="") as f:
+            kept_rows = list(csv.DictReader(f))
+        for r in kept_rows:
+            existing_counts[r["label"]] += 1
+            ak = normalize_artist(r.get("artist"))
+            if ak is not None:
+                artist_counts[ak] += 1
+
     seen_sha, seen_sources, seen_dhash = load_combined_blacklists(bl_paths, blacklist_data_roots)
     seen_titles = set()
-    artist_counts = Counter()
-    rows = []
+    new_rows = []
 
     print(
-        f"Loaded combined blacklist: {len(seen_sha)} shas, {len(seen_sources)} sources, {len(seen_dhash)} dHashes",
+        f"Loaded combined blacklist: {len(seen_sha)} shas, {len(seen_sources)} sources, {len(seen_dhash)} dHashes | "
+        f"kept_from_prior={len(kept_rows)} {dict(existing_counts)}",
         flush=True,
     )
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         for label, sub_label, domain, queries in CONTEXT_TEST_SPECS:
+            if only_label and label != only_label:
+                continue
+            already = existing_counts[label]
+            need = max(0, target_per_class - already)
+            if need == 0:
+                print(f"\n[indep-ctx | {label:8}] already={already} >= {target_per_class}, skip", flush=True)
+                continue
             collected = 0
             bucket_dir = dataset_dir / f"{domain}_{sub_label}"
             bucket_dir.mkdir(parents=True, exist_ok=True)
-            print(f"\n[indep-ctx | {label:8}] target={target_per_class}", flush=True)
+            print(f"\n[indep-ctx | {label:8}] already={already}, need={need}", flush=True)
 
             for q in queries:
-                if collected >= target_per_class:
+                if collected >= need:
                     break
                 try:
-                    pages = [p for p in api_search(q, limit=48) if p.get("title") not in seen_titles]
+                    pages = [
+                        p for p in api_search(q, limit=48)
+                        if p.get("title") not in seen_titles and not EXCLUDE_ART_RE.search(p.get("title", ""))
+                    ]
                 except Exception as exc:
                     print(f"  search warning ({q[:36]}...): {exc}", flush=True)
                     time.sleep(2.5)
                     continue
 
                 for start in range(0, len(pages), 6):
-                    if collected >= target_per_class:
+                    if collected >= need:
                         break
                     batch = pages[start:start + 6]
                     for cand in pool.map(lambda p: fetch_candidate(p, domain), batch):
-                        if collected >= target_per_class:
+                        if collected >= need:
                             break
                         if cand is None or cand["title"] in seen_titles or cand["source"] in seen_sources:
+                            continue
+                        if EXCLUDE_ART_RE.search(cand["title"]) or EXCLUDE_ART_RE.search(cand.get("artist", "")):
                             continue
                         if (
                             cand["raw_sha"] in seen_sha
@@ -181,7 +223,7 @@ def collect_context_test(
                             continue
 
                         collected += 1
-                        item_id = f"indep-{domain}-{sub_label}-{collected:03d}"
+                        item_id = f"{dataset_name.replace('rely-ctx-', '')}-{domain}-{sub_label}-{collected:03d}"
                         rel_path = f"{dataset_name}/{domain}_{sub_label}/{item_id}.jpg"
                         out_img = data_root / rel_path
                         out_img.write_bytes(cand["jpg_bytes"])
@@ -194,27 +236,35 @@ def collect_context_test(
                         if art_key is not None:
                             artist_counts[art_key] += 1
 
-                        rows.append({
+                        new_rows.append({
                             "id": item_id,
                             "path": rel_path,
                             "label": label,
                             "sub_label": sub_label,
                             "domain": domain,
-                            "license": cand["license"],
+                            "license": cand["lic"],
                             "artist": cand["artist"],
                             "sha256": cand["jpg_sha"],
                             "source": cand["source"],
                         })
-                        if collected % 10 == 0 or collected == target_per_class:
-                            print(f"  {item_id} ({cand['license']}, artist={cand['artist'][:24]})", flush=True)
+                        if collected % 10 == 0 or collected == need:
+                            print(f"  {item_id} ({cand['lic']}, artist={cand['artist'][:24]})", flush=True)
 
     fieldnames = ["id", "path", "label", "sub_label", "domain", "license", "artist", "sha256", "source"]
+    all_rows = kept_rows + new_rows
     with manifest_path.open("w", encoding="utf-8", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=fieldnames)
         writer.writeheader()
-        writer.writerows(rows)
-    print(f"\nDone: {len(rows)} independent Context images written to {manifest_path}", flush=True)
-    return rows
+        writer.writerows(all_rows)
+    if kept_rows:
+        new_only_path = manifest_path.with_name(manifest_path.stem + "-new.csv")
+        with new_only_path.open("w", encoding="utf-8", newline="") as f:
+            writer = csv.DictWriter(f, fieldnames=fieldnames)
+            writer.writeheader()
+            writer.writerows(new_rows)
+        print(f"New-only manifest for visual audit: {new_only_path} (n={len(new_rows)})", flush=True)
+    print(f"\nDone: kept={len(kept_rows)}, new={len(new_rows)}, total={len(all_rows)} -> {manifest_path}", flush=True)
+    return all_rows
 
 
 def main():
@@ -222,10 +272,12 @@ def main():
     parser.add_argument(
         "--manifest",
         type=Path,
-        default=ROOT / "research" / "data" / "manifests" / "rely-ctx-indep-v1.csv",
+        default=ROOT / "research" / "data" / "manifests" / "rely-ctx-indep-v2.csv",
     )
+    parser.add_argument("--append-from", type=Path, default=None, help="Existing audited keep manifest to preserve")
+    parser.add_argument("--only-label", default=None, help="Only collect a single target label (e.g. ring)")
     parser.add_argument("--data-root", type=Path, default=ROOT / "research" / "data" / "raw")
-    parser.add_argument("--dataset-name", default="rely-ctx-indep-v1")
+    parser.add_argument("--dataset-name", default="rely-ctx-indep-v2")
     parser.add_argument("--target-per-class", type=int, default=30)
     parser.add_argument("--max-per-artist", type=int, default=2)
     parser.add_argument("--blacklist-data-root", type=Path, action="append", default=None)
@@ -235,6 +287,8 @@ def main():
         args.manifest,
         args.data_root,
         blacklist_data_roots=args.blacklist_data_root,
+        append_from=args.append_from,
+        only_label=args.only_label,
         dataset_name=args.dataset_name,
         target_per_class=args.target_per_class,
         max_per_artist=args.max_per_artist,
