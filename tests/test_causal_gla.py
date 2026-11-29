@@ -28,12 +28,20 @@ from gla_calibrator import (
 )
 from prepare_hf_train import ARTICLE_TYPE_MAP, DEFAULT_LIMITS
 from report import evaluate
-from research.train.split import grouped_validation_ids
+from research.train.split import grouped_validation_ids, unique_calibration_ids
 
 HAS_TORCH = importlib.util.find_spec("torch") is not None
 
 
 class CausalTDETests(unittest.TestCase):
+    def test_calibration_counts_unique_images_without_changing_holdout(self):
+        rows = [dict(id="train", sha256="a"), dict(id="v1", sha256="b"),
+                dict(id="v2", sha256="b"), dict(id="v3", sha256="c")]
+        held = {"v1", "v2", "v3"}
+        self.assertEqual(unique_calibration_ids(rows, held), {"v1", "v3"})
+        self.assertEqual(held, {"v1", "v2", "v3"})
+        self.assertEqual(unique_calibration_ids(rows, set()), set())
+
     def test_validation_split_keeps_duplicate_images_together(self):
         rows = []
         for label in ("top", "pants"):

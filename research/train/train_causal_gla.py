@@ -41,7 +41,7 @@ from losses import SCENE_CONFOUNDER_PROMPTS, causal_gla_total_loss, lg_cci_loss
 from model import CausalGLAAdapter, load_vlm_backbone
 from product_vision import PROMPTS
 from run_baseline import git_commit, sha256
-from research.train.split import grouped_validation_ids
+from research.train.split import grouped_validation_ids, unique_calibration_ids
 
 
 def build_accelerator(mixed_precision="bf16"):
@@ -160,7 +160,8 @@ def main():
     domains_all = payload.get("domains") or ["default"] * len(targets_all_np)
     if held_out:
         from torch.utils.data import Subset
-        cal_idx = np.array([i for i, key in enumerate(payload["sample_ids"]) if key in held_out])
+        calibration_ids = unique_calibration_ids(source_rows, held_out)
+        cal_idx = np.array([i for i, key in enumerate(payload["sample_ids"]) if key in calibration_ids])
         tr_idx = np.array([i for i, key in enumerate(payload["sample_ids"]) if key.split("#ccc")[0] not in held_out])
         train_dataset = Subset(dataset, tr_idx.tolist())
     else:

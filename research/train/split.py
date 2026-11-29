@@ -1,6 +1,17 @@
 """Leakage-safe train/calibration splitting helpers."""
 
 
+def unique_calibration_ids(rows, held_out):
+    """Count each held-out image once; keep all duplicate IDs excluded from training."""
+    seen = set()
+    selected = set()
+    for row in rows:
+        if row["id"] in held_out and row["sha256"] not in seen:
+            selected.add(row["id"])
+            seen.add(row["sha256"])
+    return selected
+
+
 def grouped_validation_ids(rows, val_ratio, seed):
     """Stratify unique images while keeping duplicate SHA-256 rows together."""
     from sklearn.model_selection import StratifiedShuffleSplit
