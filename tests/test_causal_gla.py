@@ -28,12 +28,26 @@ from gla_calibrator import (
 )
 from prepare_hf_train import ARTICLE_TYPE_MAP, DEFAULT_LIMITS
 from report import evaluate
+from run_b32_v2_cloud import adapter_path, load_and_validate_manifest
 from research.train.split import grouped_validation_ids, unique_calibration_ids
 
 HAS_TORCH = importlib.util.find_spec("torch") is not None
 
 
 class CausalTDETests(unittest.TestCase):
+    def test_v2_cloud_manifest_and_adapter_paths(self):
+        manifest = ROOT / "research" / "data" / "manifests" / "rely-diag-v2.csv"
+        rows = load_and_validate_manifest(manifest)
+        self.assertEqual(len(rows), 341)
+        self.assertEqual(
+            adapter_path("/runs", 42),
+            Path("/runs/s42-unique-calibration-vyq6vsy9/causal_gla_adapter.npz"),
+        )
+        self.assertEqual(
+            adapter_path("/runs", 123),
+            Path("/runs/seeds-123-2026-6G7Ogw/b32-v2-s123/causal_gla_adapter.npz"),
+        )
+
     def test_calibration_counts_unique_images_without_changing_holdout(self):
         rows = [dict(id="train", sha256="a"), dict(id="v1", sha256="b"),
                 dict(id="v2", sha256="b"), dict(id="v3", sha256="c")]
