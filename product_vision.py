@@ -5,6 +5,8 @@ import os
 from pathlib import Path
 from threading import Lock
 
+from inference_contract import check_feature_contract, onnx_feature_contract
+
 import numpy as np
 from PIL import Image, ImageOps
 from scipy import ndimage
@@ -106,6 +108,9 @@ class ProductClassifier:
                     for key in ("prior_src", "prior_zs"):
                         if key in adapter and adapter[key].shape != (len(PROMPTS) - 1,):
                             raise ValueError(f"Invalid class prior shape: {key}")
+                contract = onnx_feature_contract(use_fp32, preprocess)
+                if adapter is not None:
+                    check_feature_contract(adapter, contract)
                 self.text, self.adapter, self.preprocess = text, adapter, preprocess
                 self.vision = vision
             except Exception as exc:

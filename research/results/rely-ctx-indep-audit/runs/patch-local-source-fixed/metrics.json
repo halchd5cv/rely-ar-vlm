@@ -1,0 +1,173 @@
+{
+  "n": 191,
+  "n_known": 191,
+  "n_unknown": 0,
+  "operating_point": {
+    "known_macro_f1": 0.42551348452072063,
+    "known_macro_f1_ci95": [
+      0.3523284132496115,
+      0.48843689759251835
+    ],
+    "known_accept_accuracy": 0.35602094240837695,
+    "known_false_reject_rate": 0.42408376963350786,
+    "known_confusion_rate": 0.2198952879581152,
+    "unknown_false_accept_rate": NaN
+  },
+  "threshold_free": {
+    "closed_set_top1_accuracy": 0.4869109947643979,
+    "auroc_msp": NaN,
+    "auroc_msp_ci95": [
+      NaN,
+      NaN
+    ],
+    "auroc_knownness": NaN,
+    "auroc_knownness_ci95": null,
+    "fpr_at_95tpr_knownness": NaN,
+    "aurc_knownness": 0.3297817107590879,
+    "auroc_maxcos": NaN,
+    "fpr_at_95tpr_msp": NaN,
+    "aurc_msp": 0.3147963268485762,
+    "ece_known_msp_15bins": 0.16139828795811517
+  },
+  "bias_diagnosis": {},
+  "by_domain": {
+    "context": {
+      "n": 191,
+      "n_known": 191,
+      "n_unknown": 0,
+      "known_macro_f1": 0.42551348452072063,
+      "known_accept_accuracy": 0.35602094240837695,
+      "closed_set_top1_accuracy": 0.4869109947643979,
+      "known_false_reject_rate": 0.42408376963350786,
+      "known_confusion_rate": 0.2198952879581152,
+      "ece_known_msp_15bins": 0.16139828795811517
+    }
+  },
+  "by_class": {
+    "top": {
+      "n": 28,
+      "f1": 0.4082,
+      "accept_acc": 0.3571,
+      "closed_top1_acc": 0.4286,
+      "false_reject": 0.3929,
+      "confusion": 0.25,
+      "top_confused_as": "glasses (3)"
+    },
+    "pants": {
+      "n": 30,
+      "f1": 0.2128,
+      "accept_acc": 0.1667,
+      "closed_top1_acc": 0.5333,
+      "false_reject": 0.6,
+      "confusion": 0.2333,
+      "top_confused_as": "top (5)"
+    },
+    "shoe": {
+      "n": 21,
+      "f1": 0.7619,
+      "accept_acc": 0.7619,
+      "closed_top1_acc": 0.7619,
+      "false_reject": 0.0,
+      "confusion": 0.2381,
+      "top_confused_as": "pants (4)"
+    },
+    "earrings": {
+      "n": 25,
+      "f1": 0.0741,
+      "accept_acc": 0.04,
+      "closed_top1_acc": 0.08,
+      "false_reject": 0.72,
+      "confusion": 0.24,
+      "top_confused_as": "glasses (2)"
+    },
+    "necklace": {
+      "n": 27,
+      "f1": 0.3429,
+      "accept_acc": 0.2222,
+      "closed_top1_acc": 0.3333,
+      "false_reject": 0.4815,
+      "confusion": 0.2963,
+      "top_confused_as": "pants (4)"
+    },
+    "ring": {
+      "n": 30,
+      "f1": 0.5581,
+      "accept_acc": 0.4,
+      "closed_top1_acc": 0.5333,
+      "false_reject": 0.4333,
+      "confusion": 0.1667,
+      "top_confused_as": "top (3)"
+    },
+    "glasses": {
+      "n": 30,
+      "f1": 0.6207,
+      "accept_acc": 0.6,
+      "closed_top1_acc": 0.7333,
+      "false_reject": 0.2667,
+      "confusion": 0.1333,
+      "top_confused_as": "pants (3)"
+    }
+  },
+  "calibration_bins_known": [
+    {
+      "bin": "(0.2, 0.3]",
+      "n": 8,
+      "mean_conf": 0.2789,
+      "accuracy": 0.25,
+      "overconfidence": 0.0289
+    },
+    {
+      "bin": "(0.3, 0.4]",
+      "n": 29,
+      "mean_conf": 0.3587,
+      "accuracy": 0.1724,
+      "overconfidence": 0.1863
+    },
+    {
+      "bin": "(0.4, 0.5]",
+      "n": 27,
+      "mean_conf": 0.4418,
+      "accuracy": 0.2963,
+      "overconfidence": 0.1455
+    },
+    {
+      "bin": "(0.5, 0.6]",
+      "n": 24,
+      "mean_conf": 0.5575,
+      "accuracy": 0.375,
+      "overconfidence": 0.1825
+    },
+    {
+      "bin": "(0.6, 0.7]",
+      "n": 27,
+      "mean_conf": 0.6584,
+      "accuracy": 0.5185,
+      "overconfidence": 0.1399
+    },
+    {
+      "bin": "(0.7, 0.8]",
+      "n": 19,
+      "mean_conf": 0.7424,
+      "accuracy": 0.6316,
+      "overconfidence": 0.1108
+    },
+    {
+      "bin": "(0.8, 0.9]",
+      "n": 14,
+      "mean_conf": 0.8603,
+      "accuracy": 0.6429,
+      "overconfidence": 0.2174
+    },
+    {
+      "bin": "(0.9, 1.0]",
+      "n": 43,
+      "mean_conf": 0.9529,
+      "accuracy": 0.7907,
+      "overconfidence": 0.1622
+    }
+  ],
+  "latency_ms": {
+    "median": 4.94,
+    "p95": 5.775
+  }
+}

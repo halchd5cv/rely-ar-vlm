@@ -10,7 +10,11 @@ each had only 1 Context sample) without reusing any image, URL, or query from pr
      visual audit via `research/data/audit_gallery.py`.
 
 Usage (on machine with internet access, or AutoDL):
-    python research/data/collect_context_test.py --data-root /root/autodl-tmp/datasets
+    python research/data/collect_context_test.py --data-root /root/autodl-tmp/datasets --manifest research/data/manifests/rely-ctx-next.csv --dataset-name rely-ctx-next
+
+Prepare external training manifests and all prior images first; see
+research/data/manifests/CONTEXT_PROVENANCE.md. Repeat --blacklist-manifest to
+replace the default manifest set, and --blacklist-data-root for extra image roots.
 """
 import argparse
 from collections import Counter
@@ -109,6 +113,9 @@ def load_combined_blacklists(manifest_paths, data_roots=None, require_dhash=True
     roots = [Path(r) for r in (data_roots or []) if r is not None]
     if require_dhash and not roots:
         raise ValueError("At least one blacklist data root is required for dHash checks")
+    missing = [str(m) for m in manifest_paths if not Path(m).is_file()]
+    if missing:
+        raise FileNotFoundError("Required blacklist manifests are missing: " + ", ".join(missing))
     for m in manifest_paths:
         m_path = Path(m)
         if not m_path.exists():
@@ -133,6 +140,7 @@ def load_combined_blacklists(manifest_paths, data_roots=None, require_dhash=True
         shas.update(s)
         sources.update(src)
         dhashes.extend(dh)
+        print(f"Blacklist {m_path}: {len(s)} hashes, {len(src)} sources, {len(dh)} dHashes", flush=True)
     return shas, sources, dhashes
 
 
@@ -170,7 +178,7 @@ def collect_context_test(
             existing_counts[r["label"]] += 1
             artist_counts[context_cap_group(r)] += 1
 
-    seen_sha, seen_sources, seen_dhash = load_combined_blacklists(bl_paths, blacklist_data_roots)
+    seen_sha, seen_sources, seen_dhash = load_combined_blacklists(bl_paths, [data_root, *(blacklist_data_roots or [])])
     seen_titles = set()
     new_rows = []
 
@@ -285,12 +293,14 @@ def main():
     parser.add_argument("--dataset-name", default="rely-ctx-indep-v2")
     parser.add_argument("--target-per-class", type=int, default=30)
     parser.add_argument("--max-per-artist", type=int, default=2)
+    parser.add_argument("--blacklist-manifest", type=Path, action="append", help="Repeat for each prior manifest; replaces the default list")
     parser.add_argument("--blacklist-data-root", type=Path, action="append", default=None)
     parser.add_argument("--overwrite", action="store_true")
     args = parser.parse_args()
     collect_context_test(
         args.manifest,
         args.data_root,
+        blacklist_manifests=args.blacklist_manifest,
         blacklist_data_roots=args.blacklist_data_root,
         append_from=args.append_from,
         only_label=args.only_label,

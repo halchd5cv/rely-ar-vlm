@@ -96,3 +96,19 @@ def verify_required_disjoint(rows, manifest_paths):
                 f"Normalized source leakage against {manifest_path}: {overlap[:5]}"
             )
     return True
+
+
+def load_source_groups(rows, mapping_path):
+    """Load frozen groups only when every ID and image hash matches the manifest."""
+    with Path(mapping_path).open(encoding="utf-8", newline="") as handle:
+        mapping = list(csv.DictReader(handle))
+    expected = {row["id"]: row["sha256"] for row in rows}
+    if len(expected) != len(rows) or len(mapping) != len(expected):
+        raise ValueError("Source mapping must cover every unique manifest ID exactly once")
+    groups = {}
+    for row in mapping:
+        key = row["id"]
+        if key in groups or key not in expected or row["sha256"] != expected[key] or not row["source_group"]:
+            raise ValueError(f"Invalid source mapping identity: {key}")
+        groups[key] = row["source_group"]
+    return groups

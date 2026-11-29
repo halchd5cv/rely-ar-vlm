@@ -9,6 +9,8 @@ so zero-shot open-vocabulary category expansion and <2ms ONNX CPU overhead are p
 from pathlib import Path
 
 import numpy as np
+import json
+from inference_contract import resolve_inference_gamma
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -55,11 +57,12 @@ class CausalGLAAdapter(nn.Module):
         gamma_zs=0.5,
         lambda_zs=1.0,
         calibration=None,
+        feature_contract=None,
     ):
         """Export lightweight NumPy weights (~470 KB) for CPU ONNX ProductClassifier."""
         out_path = Path(out_path)
         out_path.parent.mkdir(parents=True, exist_ok=True)
-        g_infer = float(gamma_src if gamma_src_infer is None else gamma_src_infer)
+        g_infer = resolve_inference_gamma(gamma_src, gamma_src_infer)
         payload = {
             "w1": self.fc1.weight.detach().cpu().numpy().astype(np.float32),
             "b1": self.fc1.bias.detach().cpu().numpy().astype(np.float32),
@@ -72,6 +75,8 @@ class CausalGLAAdapter(nn.Module):
             "gamma_zs": np.array(float(gamma_zs), dtype=np.float32),
             "lambda_zs": np.array(float(lambda_zs), dtype=np.float32),
         }
+        if feature_contract is not None:
+            payload["feature_contract"] = np.array(json.dumps(feature_contract, sort_keys=True))
         if prior_src is not None:
             payload["prior_src"] = np.asarray(prior_src, dtype=np.float32)
         if prior_zs is not None:

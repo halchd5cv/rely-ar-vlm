@@ -14,6 +14,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "research" / "data"))
 sys.path.insert(0, str(ROOT / "research" / "methods"))
 
+from inference_contract import hf_feature_contract, onnx_feature_contract
 from product_vision import PROMPTS, opaque_image, read_image
 from causal_tde import compose_counterfactual_context, extract_three_views
 from collect_train import verify_disjoint
@@ -138,6 +139,7 @@ def extract_backbone_features(
             print(f"[features {idx}/{len(rows)}] {row['id']} (total_samples={len(targets)})", flush=True)
 
     return {
+        "feature_contract": hf_feature_contract(processor, model.config._name_or_path),
         "e_full": torch.stack(e_full_list),
         "e_fg": torch.stack(e_fg_list),
         "e_ctx": torch.stack(e_ctx_list),
@@ -165,7 +167,7 @@ def extract_onnx_features(manifest_path, data_root, test_manifest=None):
     if test_manifest is not None:
         verify_disjoint(rows, test_manifest)
 
-    ext = CausalTDEExtractor(ProductClassifier(MODEL_DIR))
+    ext = CausalTDEExtractor(ProductClassifier(MODEL_DIR, mode="zeroshot", use_fp32=False, preprocess="pad"))
     ext.classifier.load()
     offsets = np.cumsum([0] + [len(items) for items in PROMPTS.values()]).tolist()
     t_emb = torch.as_tensor(ext.classifier.text, dtype=torch.float32)
@@ -201,6 +203,7 @@ def extract_onnx_features(manifest_path, data_root, test_manifest=None):
             print(f"[onnx-features {idx}/{len(rows)}] {row['id']}", flush=True)
 
     return {
+        "feature_contract": onnx_feature_contract(False, "pad"),
         "e_full": torch.stack(e_full_list),
         "e_fg": torch.stack(e_fg_list),
         "e_ctx": torch.stack(e_ctx_list),

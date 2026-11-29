@@ -1,0 +1,180 @@
+{
+  "n": 191,
+  "n_known": 191,
+  "n_unknown": 0,
+  "operating_point": {
+    "known_macro_f1": 0.38354324247181387,
+    "known_macro_f1_ci95": [
+      0.3137159975104967,
+      0.4393386595352654
+    ],
+    "known_accept_accuracy": 0.29842931937172773,
+    "known_false_reject_rate": 0.5968586387434555,
+    "known_confusion_rate": 0.10471204188481675,
+    "unknown_false_accept_rate": NaN
+  },
+  "threshold_free": {
+    "closed_set_top1_accuracy": 0.5235602094240838,
+    "auroc_msp": NaN,
+    "auroc_msp_ci95": [
+      NaN,
+      NaN
+    ],
+    "auroc_knownness": NaN,
+    "auroc_knownness_ci95": null,
+    "fpr_at_95tpr_knownness": NaN,
+    "aurc_knownness": 0.31308513856077047,
+    "auroc_maxcos": NaN,
+    "fpr_at_95tpr_msp": NaN,
+    "aurc_msp": 0.29953338368148863,
+    "ece_known_msp_15bins": 0.13160721989528795
+  },
+  "bias_diagnosis": {},
+  "by_domain": {
+    "context": {
+      "n": 191,
+      "n_known": 191,
+      "n_unknown": 0,
+      "known_macro_f1": 0.38354324247181387,
+      "known_accept_accuracy": 0.29842931937172773,
+      "closed_set_top1_accuracy": 0.5235602094240838,
+      "known_false_reject_rate": 0.5968586387434555,
+      "known_confusion_rate": 0.10471204188481675,
+      "ece_known_msp_15bins": 0.13160721989528795
+    }
+  },
+  "by_class": {
+    "top": {
+      "n": 28,
+      "f1": 0.3333,
+      "accept_acc": 0.2143,
+      "closed_top1_acc": 0.4643,
+      "false_reject": 0.6786,
+      "confusion": 0.1071,
+      "top_confused_as": "glasses (3)"
+    },
+    "pants": {
+      "n": 30,
+      "f1": 0.1538,
+      "accept_acc": 0.1,
+      "closed_top1_acc": 0.5667,
+      "false_reject": 0.8333,
+      "confusion": 0.0667,
+      "top_confused_as": "shoe (2)"
+    },
+    "shoe": {
+      "n": 21,
+      "f1": 0.8205,
+      "accept_acc": 0.7619,
+      "closed_top1_acc": 0.8095,
+      "false_reject": 0.0952,
+      "confusion": 0.1429,
+      "top_confused_as": "pants (2)"
+    },
+    "earrings": {
+      "n": 25,
+      "f1": 0.0,
+      "accept_acc": 0.0,
+      "closed_top1_acc": 0.2,
+      "false_reject": 0.88,
+      "confusion": 0.12,
+      "top_confused_as": "necklace (2)"
+    },
+    "necklace": {
+      "n": 27,
+      "f1": 0.1875,
+      "accept_acc": 0.1111,
+      "closed_top1_acc": 0.3333,
+      "false_reject": 0.7407,
+      "confusion": 0.1481,
+      "top_confused_as": "glasses (2)"
+    },
+    "ring": {
+      "n": 30,
+      "f1": 0.5714,
+      "accept_acc": 0.4,
+      "closed_top1_acc": 0.5667,
+      "false_reject": 0.5,
+      "confusion": 0.1,
+      "top_confused_as": "top (2)"
+    },
+    "glasses": {
+      "n": 30,
+      "f1": 0.6182,
+      "accept_acc": 0.5667,
+      "closed_top1_acc": 0.7333,
+      "false_reject": 0.3667,
+      "confusion": 0.0667,
+      "top_confused_as": "pants (2)"
+    }
+  },
+  "calibration_bins_known": [
+    {
+      "bin": "(0.1, 0.2]",
+      "n": 1,
+      "mean_conf": 0.1973,
+      "accuracy": 0.0,
+      "overconfidence": 0.1973
+    },
+    {
+      "bin": "(0.2, 0.3]",
+      "n": 7,
+      "mean_conf": 0.2783,
+      "accuracy": 0.2857,
+      "overconfidence": -0.0074
+    },
+    {
+      "bin": "(0.3, 0.4]",
+      "n": 24,
+      "mean_conf": 0.3538,
+      "accuracy": 0.375,
+      "overconfidence": -0.0212
+    },
+    {
+      "bin": "(0.4, 0.5]",
+      "n": 36,
+      "mean_conf": 0.4473,
+      "accuracy": 0.3056,
+      "overconfidence": 0.1417
+    },
+    {
+      "bin": "(0.5, 0.6]",
+      "n": 23,
+      "mean_conf": 0.5489,
+      "accuracy": 0.3478,
+      "overconfidence": 0.2011
+    },
+    {
+      "bin": "(0.6, 0.7]",
+      "n": 27,
+      "mean_conf": 0.6536,
+      "accuracy": 0.5185,
+      "overconfidence": 0.1351
+    },
+    {
+      "bin": "(0.7, 0.8]",
+      "n": 18,
+      "mean_conf": 0.7448,
+      "accuracy": 0.6667,
+      "overconfidence": 0.0782
+    },
+    {
+      "bin": "(0.8, 0.9]",
+      "n": 16,
+      "mean_conf": 0.8707,
+      "accuracy": 0.8125,
+      "overconfidence": 0.0582
+    },
+    {
+      "bin": "(0.9, 1.0]",
+      "n": 39,
+      "mean_conf": 0.9486,
+      "accuracy": 0.7949,
+      "overconfidence": 0.1537
+    }
+  ],
+  "latency_ms": {
+    "median": 4.94,
+    "p95": 5.775
+  }
+}

@@ -1,7 +1,9 @@
 {
-  "manifest": "D:\\OneDrive\\文档\\ChatGPT\\衣来rely\\research\\data\\manifests\\rely-ctx-indep-final.csv",
+  "manifest": "rely-ctx-indep-final.csv",
+  "manifest_sha256": "99e7cc3ef06f96233957fc56a26ccfa8f7a57c056098c5bba79f2fa49bcf63ae",
+  "source_groups_sha256": "c8e03d6013771b94d6f4c23748630a01ef3445667403c89cf041a0d68a242054",
   "n": 191,
-  "n_source_groups": 174,
+  "n_source_groups": 172,
   "bootstrap_resamples": 10000,
   "runs": {
     "fp32-zeroshot-native": {
@@ -135,7 +137,7 @@
       "by_source": {
         "n_paired": 191,
         "bootstrap_unit": "source_group",
-        "n_units": 174,
+        "n_units": 172,
         "baseline": "fp32-zeroshot-native",
         "candidate": "patch-local-source-fixed",
         "mcnemar_overall": {
@@ -151,22 +153,22 @@
         "delta_macro_f1": {
           "delta": 0.1445,
           "ci95": [
-            0.084,
-            0.2046
+            0.0834,
+            0.2061
           ]
         },
         "delta_context_macro_f1": {
           "delta": 0.1445,
           "ci95": [
-            0.084,
-            0.2046
+            0.0834,
+            0.2061
           ]
         },
         "delta_known_ece": {
           "delta": -0.0332,
           "ci95": [
-            -0.0876,
-            0.0309
+            -0.0898,
+            0.0307
           ]
         },
         "delta_near_ood_fpr95": {
@@ -227,7 +229,7 @@
       "by_source": {
         "n_paired": 191,
         "bootstrap_unit": "source_group",
-        "n_units": 174,
+        "n_units": 172,
         "baseline": "fp32-zeroshot-native",
         "candidate": "joint-source-fixed",
         "mcnemar_overall": {
@@ -243,22 +245,22 @@
         "delta_macro_f1": {
           "delta": 0.1025,
           "ci95": [
-            0.0414,
-            0.1653
+            0.0411,
+            0.1661
           ]
         },
         "delta_context_macro_f1": {
           "delta": 0.1025,
           "ci95": [
-            0.0414,
-            0.1653
+            0.0411,
+            0.1661
           ]
         },
         "delta_known_ece": {
           "delta": -0.063,
           "ci95": [
-            -0.1089,
-            0.0152
+            -0.1097,
+            0.0168
           ]
         },
         "delta_near_ood_fpr95": {
@@ -319,7 +321,7 @@
       "by_source": {
         "n_paired": 191,
         "bootstrap_unit": "source_group",
-        "n_units": 174,
+        "n_units": 172,
         "baseline": "global-source-fixed",
         "candidate": "patch-local-source-fixed",
         "mcnemar_overall": {
@@ -335,22 +337,22 @@
         "delta_macro_f1": {
           "delta": 0.1329,
           "ci95": [
-            0.0703,
-            0.1992
+            0.0697,
+            0.1985
           ]
         },
         "delta_context_macro_f1": {
           "delta": 0.1329,
           "ci95": [
-            0.0703,
-            0.1992
+            0.0697,
+            0.1985
           ]
         },
         "delta_known_ece": {
           "delta": 0.0895,
           "ci95": [
-            -0.001,
-            0.1288
+            -0.0036,
+            0.1305
           ]
         },
         "delta_near_ood_fpr95": {
@@ -411,7 +413,7 @@
       "by_source": {
         "n_paired": 191,
         "bootstrap_unit": "source_group",
-        "n_units": 174,
+        "n_units": 172,
         "baseline": "global-source-fixed",
         "candidate": "joint-source-fixed",
         "mcnemar_overall": {
@@ -427,22 +429,22 @@
         "delta_macro_f1": {
           "delta": 0.0909,
           "ci95": [
-            0.0257,
-            0.1632
+            0.0243,
+            0.1621
           ]
         },
         "delta_context_macro_f1": {
           "delta": 0.0909,
           "ci95": [
-            0.0257,
-            0.1632
+            0.0243,
+            0.1621
           ]
         },
         "delta_known_ece": {
           "delta": 0.0597,
           "ci95": [
-            -0.0212,
-            0.1123
+            -0.0226,
+            0.1114
           ]
         },
         "delta_near_ood_fpr95": {
@@ -503,7 +505,7 @@
       "by_source": {
         "n_paired": 191,
         "bootstrap_unit": "source_group",
-        "n_units": 174,
+        "n_units": 172,
         "baseline": "patch-local-source-fixed",
         "candidate": "joint-source-fixed",
         "mcnemar_overall": {
@@ -519,22 +521,22 @@
         "delta_macro_f1": {
           "delta": -0.042,
           "ci95": [
-            -0.0855,
-            0.0022
+            -0.0868,
+            0.0017
           ]
         },
         "delta_context_macro_f1": {
           "delta": -0.042,
           "ci95": [
-            -0.0855,
-            0.0022
+            -0.0868,
+            0.0017
           ]
         },
         "delta_known_ece": {
           "delta": -0.0298,
           "ci95": [
-            -0.0643,
-            0.0297
+            -0.0644,
+            0.0292
           ]
         },
         "delta_near_ood_fpr95": {

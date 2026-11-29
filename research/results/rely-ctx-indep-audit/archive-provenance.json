@@ -1,0 +1,22 @@
+{
+  "archive": "rely-ctx-indep-results.tar.gz",
+  "sha256": "103d76a5e3e78536e655cea31014d030a74c31faa0501dcf9a5c4520fd725c12",
+  "bytes": 223607,
+  "files": {
+    "fp32-zeroshot-native/predictions.jsonl": "60490b84f5a3dcf97789ea9982825831d26d4fb5ce7d72b9d8165d526f2c7c0c",
+    "fp32-zeroshot-native/run.json": "28c65b97c27ee0c895afc108b184c496bc25a92737fbb27a6cd53c492c8140aa",
+    "fp32-zeroshot-native/metrics.json": "b069c1543703a2ed8b0194eb600d01eb703421901ef7a1dc7e977723f94f773e",
+    "global-source-fixed/predictions.jsonl": "fcaa1bd7c2eb95713ea2416ee2455cdcde84d8f72eed5c299b96b2444b37afa3",
+    "global-source-fixed/run.json": "bff82f18159e2f6a847e10f7aa6325a086b1d62cc07ee38dd36f0d94577ce8da",
+    "global-source-fixed/metrics.json": "ecd64f5960d36c47834548691cae60e1ebb481e867e319f5ba4780ce231689e9",
+    "patch-adapter-global-source-fixed/predictions.jsonl": "21edc3afd5d4cbb57899bc6476c52d99fa789fa941ee5d0fcb6e9a7a4d70056c",
+    "patch-adapter-global-source-fixed/run.json": "36c3420b0ba59c6b1d832e40649dcf3e0cb0c3da2cf3f187baa64d71ebbb8838",
+    "patch-adapter-global-source-fixed/metrics.json": "a8b98639444ab87eb3b54c36afecbac6a2f6f3fa56888b486c50fe6ae5da3263",
+    "patch-local-source-fixed/predictions.jsonl": "5fe5d0fa65afae4528b1a5d5ca08caa743df7ff0b413d78347efec937549b6ec",
+    "patch-local-source-fixed/run.json": "51bda2c97837c48500ec575a1a32d67b5ba2b8418dbda8b68a2e1d59ba63b855",
+    "patch-local-source-fixed/metrics.json": "ef071cc59cc5dc98ed6ac49b57002e56d31e30642a90b869da94b1aebff26b68",
+    "joint-source-fixed/predictions.jsonl": "c9952f7ad02f947651cb48d60f1ea74a4c7acde3e552b7547467b1025307d992",
+    "joint-source-fixed/run.json": "37b8d296d34f540aa140c25ca3397b35e996fba2b6e6b88c8cb903a3cdfdd450",
+    "joint-source-fixed/metrics.json": "90e8d6df393d7806a7a3bcebde8a9b22c2987c6e563bbbdf4233c8ec34374d76"
+  }
+}

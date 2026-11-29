@@ -1,0 +1,5 @@
+# Preserve audited artifact bytes and hashes across Windows/Linux checkouts.
+/research/results/rely-ctx-indep-audit/runs/** -text whitespace=cr-at-eol
+/research/results/rely-ctx-indep-audit/source-groups.csv -text whitespace=cr-at-eol
+/research/results/rely-ctx-indep-audit/*.json -text whitespace=cr-at-eol
+/research/data/manifests/rely-ctx-indep-*.csv -text whitespace=cr-at-eol

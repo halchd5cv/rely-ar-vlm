@@ -39,6 +39,7 @@ from dataset import KNOWN_CLASSES, CachedThreeViewDataset, extract_backbone_feat
 from gla_calibrator import fit_source_gla_calibrator
 from losses import SCENE_CONFOUNDER_PROMPTS, causal_gla_total_loss, lg_cci_loss
 from model import CausalGLAAdapter, load_vlm_backbone
+from inference_contract import resolve_inference_gamma, check_feature_contract
 from product_vision import PROMPTS
 from run_baseline import git_commit, sha256
 from research.train.split import grouped_validation_ids, unique_calibration_ids
@@ -90,6 +91,7 @@ def main():
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
 
+    gamma_src_infer = resolve_inference_gamma(args.gamma_src, args.gamma_src_infer)
     torch.manual_seed(args.seed)
     np.random.seed(args.seed)
 
@@ -154,6 +156,8 @@ def main():
 
     if payload.get("cache_spec") != cache_spec:
         raise ValueError(f"Unverified or mismatched feature cache; use a fresh path instead of: {cache_path}")
+    if "feature_contract" not in payload:
+        check_feature_contract({}, {})  # Historical caches cannot supply verified preprocessing metadata.
     dataset = CachedThreeViewDataset(payload)
     targets_all_np = payload["targets"].numpy()
     is_known_all_np = payload["is_known"].numpy().astype(bool)
@@ -174,7 +178,6 @@ def main():
     offsets = payload["prompt_offsets"]
     known_dim = len(KNOWN_CLASSES)
     other_idx = list(PROMPTS).index("other")
-    gamma_src_infer = float(args.gamma_src if args.gamma_src_infer is None else args.gamma_src_infer)
 
     scene_embeds = None
     if args.lambda_cci > 0.0:
@@ -347,6 +350,7 @@ def main():
             gamma_zs=args.gamma_zs,
             lambda_zs=args.lambda_zs,
             calibration=cal_dict,
+            feature_contract=payload.get("feature_contract"),
         )
         pt_path = args.out_dir / "causal_gla_adapter.pt"
         hist_path = args.out_dir / "train_history.json"
@@ -381,6 +385,8 @@ def main():
             "sample_ids_sha256": sample_ids_sha,
             "held_out_ids": sorted(held_out),
             "fitted_service_calibration": cal_dict,
+            "gamma_src_infer_resolved": gamma_src_infer,
+            "feature_contract": payload.get("feature_contract"),
             "calibration_diagnostics": cal_diag,
             "output_sha256": {
                 "causal_gla_adapter.npz": sha256(npz_path),

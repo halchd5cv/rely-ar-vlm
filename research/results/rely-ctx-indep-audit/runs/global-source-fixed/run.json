@@ -1,0 +1,25 @@
+{
+  "created": "2026-11-28T16:39:55+00:00",
+  "git_commit": "be459b3a0be145489ff41a672266daf0ac6e8400",
+  "backbone": "/root/autodl-tmp/hf_cache/clip-vit-base-patch16",
+  "n_patches": 196,
+  "manifest": "/root/autodl-tmp/rely-ar-vlm/research/data/manifests/rely-ctx-indep-final.csv",
+  "manifest_sha256": "6385ed37f76b8b5a2bcb3c1b5d23e055733bb8bb6aa352dd8f4050f192b09eec",
+  "adapter": "/root/autodl-tmp/runs/b16-compare-20261128-161430/b16-v1-s42/causal_gla_adapter.npz",
+  "adapter_sha256": "7ff40e5fc1f8054d75871bff03ca3b51a294c2b29ce9f7addd17d27212af199b",
+  "command": [
+    "research/eval/eval_indep_context.py"
+  ],
+  "protocol": "independent_frozen_one_shot",
+  "python": "3.12.3",
+  "torch": "2.12.1+cu130",
+  "method": "global-source-fixed",
+  "source_fixed": {
+    "temperature": 1.350000023841858,
+    "gamma": 0.0,
+    "w_msp": 0.4000000059604645,
+    "energy_temp": 1.5,
+    "tau_ood": 0.6840710043907166,
+    "min_margin": 0.009999999776482582
+  }
+}

@@ -28,7 +28,6 @@ import tarfile
 import tempfile
 
 import numpy as np
-import torch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [
@@ -38,13 +37,10 @@ sys.path[:0] = [
     str(ROOT / "research" / "data"),
 ]
 
-from context_identity import build_source_groups, verify_required_disjoint
+from context_identity import load_source_groups, verify_required_disjoint
 from compare import compare_runs
-from eval_adapter import apply_adapter_np
-from eval_patch_causal import CATEGORIES, KNOWN, KNOWN_IDX, OTHER_IDX, OFFSETS, _save_run, extract_cls_and_patches
 from gla_calibrator import GLAConfig, predict_open_set
 from patch_causal import PatchCausalConfig, compute_patch_causal_logits
-from run_baseline import git_commit, sha256
 from run_v2_cloud import original_input
 
 
@@ -56,7 +52,20 @@ DEFAULT_DISJOINT_MANIFESTS = [
 ]
 
 
+def source_cache_for_adapter(adapter, storage, override=None):
+    """A calibrated frozen adapter has no dependency on training features."""
+    with np.load(adapter, allow_pickle=False) as weights:
+        if all(k in weights for k in ("temperature", "w_msp", "tau_ood", "min_margin", "energy_temp")):
+            return None
+    return original_input(storage, "tip-adapter-f-oof5", "train_cache", override)
+
+
 def main():
+    import torch
+    from run_baseline import git_commit, sha256
+    from eval_adapter import apply_adapter_np
+    from eval_patch_causal import CATEGORIES, KNOWN, KNOWN_IDX, OTHER_IDX, OFFSETS, _save_run, extract_cls_and_patches
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--storage", type=Path, default=Path("/root/autodl-tmp"))
     parser.add_argument("--manifest", type=Path, default=ROOT / "research/data/manifests/rely-ctx-indep-final.csv")
@@ -65,6 +74,7 @@ def main():
     parser.add_argument("--train-cache", type=Path, default=None)
     parser.add_argument("--backbone", type=Path, default=None)
     parser.add_argument("--training-manifest", type=Path, action="append", default=None)
+    parser.add_argument("--source-groups", type=Path, default=ROOT / "research/results/rely-ctx-indep-audit/source-groups.csv")
     parser.add_argument("--alpha-loc", type=float, default=0.45)
     parser.add_argument("--top-k", type=int, default=8)
     parser.add_argument("--lambda-zs", type=float, default=1.0)
@@ -75,13 +85,13 @@ def main():
 
     runs = args.storage
     adapter = original_input(runs, "fp32-patch-adapter-both-oof5", "adapter", args.adapter)
-    cache = original_input(runs, "tip-adapter-f-oof5", "train_cache", args.train_cache)
     backbone = args.backbone or (args.storage / "hf_cache/clip-vit-base-patch16")
     data_root = args.data_root or Path(os.getenv("RELY_DATA_ROOT", args.storage / "datasets"))
 
     # Verify exact and normalized-source disjointness against diagnostics and training data.
     with args.manifest.open(encoding="utf-8", newline="") as f:
         rows_check = list(csv.DictReader(f))
+    source_groups = load_source_groups(rows_check, args.source_groups)
     disjoint_manifests = list(DEFAULT_DISJOINT_MANIFESTS[:2])
     disjoint_manifests.extend(args.training_manifest or DEFAULT_DISJOINT_MANIFESTS[2:])
     verify_required_disjoint(rows_check, disjoint_manifests)
@@ -91,9 +101,8 @@ def main():
             raise ValueError(f"Missing or mismatched image: {img}")
 
     out_root = Path(tempfile.mkdtemp(prefix="rely-ctx-indep-" + datetime.now().strftime("%Y%m%d-"), dir=args.storage))
-    with np.load(adapter) as weights:
-        has_config = all(k in weights for k in ("temperature", "w_msp", "tau_ood", "min_margin", "energy_temp"))
-    if not has_config:
+    cache = source_cache_for_adapter(adapter, runs, args.train_cache)
+    if cache is not None:
         calibrated = out_root / "source-calibrated.npz"
         subprocess.run([
             sys.executable, str(ROOT / "research/train/calibrate_adapter_npz.py"),
@@ -114,6 +123,7 @@ def main():
         "n_patches": int(patch_embs.shape[1]),
         "manifest": str(args.manifest),
         "manifest_sha256": sha256(args.manifest),
+        "source_groups_sha256": sha256(args.source_groups),
         "adapter": str(adapter),
         "adapter_sha256": sha256(adapter),
         "command": sys.argv,
@@ -197,7 +207,6 @@ def main():
                   {**base_meta, "method": name, "source_fixed": cfg.__dict__}, logits=(zk, zo))
         dirs[name] = d
 
-    source_groups = build_source_groups(rows)
 
     for ref_name, ref_dir in (
         ("native", native_dir),

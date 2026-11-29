@@ -33,6 +33,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "research" / "eval"))
 sys.path.insert(0, str(ROOT / "research" / "methods"))
 
+from inference_contract import check_feature_contract, hf_feature_contract, onnx_feature_contract
 from product_vision import MODEL_DIR, PROMPTS, ProductClassifier, opaque_image, read_image, unit
 from gla_calibrator import GLAConfig, cross_validate_gla, predict_open_set
 from report import evaluate, render_markdown
@@ -105,7 +106,7 @@ def extract_test_embeddings_onnx(manifest_path, data_root, fp32_onnx_dir=None):
 
     from causal_tde import CausalTDEExtractor
 
-    ext = CausalTDEExtractor(ProductClassifier(MODEL_DIR))
+    ext = CausalTDEExtractor(ProductClassifier(MODEL_DIR, mode="zeroshot", use_fp32=False, preprocess="pad"))
     ext.classifier.load()
     with Path(manifest_path).open(encoding="utf-8", newline="") as f:
         rows = list(csv.DictReader(f))
@@ -149,6 +150,13 @@ def main():
 
     with np.load(args.adapter) as data:
         w = {k: data[k] for k in data.files}
+
+    if args.backbone:
+        from transformers import AutoProcessor
+        actual_contract = hf_feature_contract(AutoProcessor.from_pretrained(args.backbone), args.backbone)
+    else:
+        actual_contract = onnx_feature_contract(bool(args.fp32_onnx_dir), "crop" if args.fp32_onnx_dir else "pad")
+    contract_matches = check_feature_contract(w, actual_contract)
 
     if args.backbone:
         rows, embs, text_embeds, lat_ms = extract_test_embeddings_torch(args.manifest, args.data_root, args.backbone)
@@ -244,6 +252,8 @@ def main():
         "manifest": str(args.manifest.resolve().relative_to(ROOT)).replace("\\", "/"),
         "manifest_sha256": sha256(args.manifest),
         "backend": backend,
+        "feature_contract": actual_contract,
+        "feature_contract_matches": contract_matches,
         "model_sha256": model_sha,
         "adapter": str(args.adapter).replace("\\", "/"),
         "adapter_sha256": sha256(args.adapter),

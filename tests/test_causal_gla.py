@@ -402,9 +402,12 @@ class PyTorchTrainTests(unittest.TestCase):
                 gamma_src=0.8,
                 gamma_src_infer=0.0,
                 calibration={"temperature": 1.35, "tau_ood": 0.75},
+                feature_contract={"version": 1, "backend": "torch-fp32"},
             )
             self.assertTrue(out.exists())
             with np.load(out) as data:
+                import json
+                self.assertEqual(json.loads(str(data["feature_contract"]))["backend"], "torch-fp32")
                 self.assertEqual(data["w1"].shape, (8, 16))
                 self.assertAlmostEqual(float(data["gamma_src_infer"]), 0.0, places=5)
                 self.assertAlmostEqual(float(data["tau_ood"]), 0.75, places=5)

@@ -2,6 +2,7 @@
 import argparse
 import csv
 import json
+import hashlib
 from pathlib import Path
 import sys
 
@@ -9,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(ROOT), str(ROOT / "research" / "eval")]
 
 from compare import compare_runs
-from research.data.context_identity import build_source_groups
+from research.data.context_identity import load_source_groups
 from report import evaluate
 
 
@@ -37,7 +38,7 @@ def load_records(run_dir):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--runs", type=Path, default=ROOT / ".pytest_cache/indep-audit")
+    parser.add_argument("--runs", type=Path, default=Path(__file__).with_name("runs"))
     parser.add_argument(
         "--manifest",
         type=Path,
@@ -45,17 +46,20 @@ def main():
     )
     parser.add_argument("--output", type=Path, default=Path(__file__).with_name("corrected-recompute.json"))
     parser.add_argument("--n-boot", type=int, default=10000)
+    parser.add_argument("--source-groups", type=Path, default=Path(__file__).with_name("source-groups.csv"))
     args = parser.parse_args()
 
     with args.manifest.open(encoding="utf-8", newline="") as handle:
         manifest_rows = list(csv.DictReader(handle))
-    source_groups = build_source_groups(manifest_rows)
+    source_groups = load_source_groups(manifest_rows, args.source_groups)
     manifest_ids = {row["id"] for row in manifest_rows}
     if len(manifest_ids) != len(manifest_rows):
         raise ValueError("Manifest contains duplicate IDs")
 
     result = {
-        "manifest": str(args.manifest),
+        "manifest": args.manifest.name,
+        "manifest_sha256": hashlib.sha256(args.manifest.read_bytes()).hexdigest(),
+        "source_groups_sha256": hashlib.sha256(args.source_groups.read_bytes()).hexdigest(),
         "n": len(manifest_rows),
         "n_source_groups": len(set(source_groups.values())),
         "bootstrap_resamples": args.n_boot,
@@ -67,6 +71,10 @@ def main():
         record_ids = {row["id"] for row in records}
         if record_ids != manifest_ids or len(record_ids) != len(records):
             raise ValueError(f"{name} does not match the 191-row manifest exactly")
+        expected = {row["id"]: row for row in manifest_rows}
+        for record in records:
+            if any(record[k] != expected[record["id"]][k] for k in ("sha256", "label", "domain")):
+                raise ValueError(f"Prediction identity differs: {name}/{record['id']}")
         metrics, _ = evaluate(records)
         result["runs"][name] = {
             "macro_f1": metrics["operating_point"]["known_macro_f1"],
@@ -88,7 +96,7 @@ def main():
             ),
         }
 
-    args.output.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    args.output.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
     print(json.dumps({
         "output": str(args.output),
         "n": result["n"],
