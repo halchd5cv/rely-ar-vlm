@@ -28,11 +28,48 @@ from gla_calibrator import (
 )
 from prepare_hf_train import ARTICLE_TYPE_MAP, DEFAULT_LIMITS
 from report import evaluate
+from research.train.split import grouped_validation_ids
 
 HAS_TORCH = importlib.util.find_spec("torch") is not None
 
 
 class CausalTDETests(unittest.TestCase):
+    def test_validation_split_keeps_duplicate_images_together(self):
+        rows = []
+        for label in ("top", "pants"):
+            for index in range(10):
+                image_sha = f"{label}-{index}"
+                rows.append({
+                    "id": f"{label}-{index}-a",
+                    "sha256": image_sha,
+                    "label": label,
+                    "domain": "clean",
+                })
+                if index == 0:
+                    rows.append({
+                        "id": f"{label}-{index}-b",
+                        "sha256": image_sha,
+                        "label": label,
+                        "domain": "clean",
+                    })
+
+        for seed in (42, 123, 2026):
+            held_out = grouped_validation_ids(rows, val_ratio=0.2, seed=seed)
+            train_sha = {row["sha256"] for row in rows if row["id"] not in held_out}
+            validation_sha = {row["sha256"] for row in rows if row["id"] in held_out}
+            self.assertFalse(train_sha & validation_sha)
+            for image_sha in {row["sha256"] for row in rows}:
+                members = [row["id"] for row in rows if row["sha256"] == image_sha]
+                self.assertIn(sum(item_id in held_out for item_id in members), (0, len(members)))
+
+    def test_validation_split_rejects_conflicting_duplicate_metadata(self):
+        rows = [
+            {"id": "a", "sha256": "same", "label": "top", "domain": "clean"},
+            {"id": "b", "sha256": "same", "label": "pants", "domain": "clean"},
+        ]
+        with self.assertRaisesRegex(ValueError, "conflicting label/domain"):
+            grouped_validation_ids(rows, val_ratio=0.2, seed=42)
+
     def test_three_views_fallback_on_unreliable_mask(self):
         img = Image.new("RGBA", (64, 64), (200, 200, 200, 255))
         _, _, _, reliable_empty, area_empty = extract_three_views(img, mask_fn=lambda _: np.zeros((64, 64), dtype=bool))

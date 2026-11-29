@@ -41,6 +41,7 @@ from losses import SCENE_CONFOUNDER_PROMPTS, causal_gla_total_loss, lg_cci_loss
 from model import CausalGLAAdapter, load_vlm_backbone
 from product_vision import PROMPTS
 from run_baseline import git_commit, sha256
+from research.train.split import grouped_validation_ids
 
 
 def build_accelerator(mixed_precision="bf16"):
@@ -111,11 +112,7 @@ def main():
         raise ValueError("Duplicate source IDs in training manifest")
     held_out = set()
     if args.val_ratio:
-        from sklearn.model_selection import StratifiedShuffleSplit
-        strata = [(r["label"] + "|" + r["domain"]) for r in source_rows]
-        split = StratifiedShuffleSplit(n_splits=1, test_size=args.val_ratio, random_state=args.seed)
-        _, validation = next(split.split(source_ids, strata))
-        held_out = {source_ids[i] for i in validation}
+        held_out = grouped_validation_ids(source_rows, args.val_ratio, args.seed)
     cache_spec = dict(manifest=sha256(args.train_manifest), backbone=args.backbone,
                       backend=args.feature_backend, prompts=list(PROMPTS.items()), ccc=args.ccc_views,
                       augmentation_seed=args.seed if args.ccc_views else None,
