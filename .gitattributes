@@ -7,3 +7,4 @@
 /research/results/earring-dev-20261130/*.json -text whitespace=cr-at-eol
 /research/results/earring-dev-20261130/annotations-v1/*.csv -text whitespace=cr-at-eol
 /research/results/earring-dev-20261130/annotations-v1/*.json -text whitespace=cr-at-eol
+/research/results/earring-dev-20261130/verified-v1/*.json -text whitespace=cr-at-eol
