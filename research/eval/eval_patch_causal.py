@@ -60,7 +60,7 @@ def _as_tensor(out):
     return pooled if pooled is not None else out[0]
 
 
-def extract_cls_and_patches(manifest_path, data_root, backbone_name):
+def extract_cls_and_patches(manifest_path, data_root, backbone_name, *, image_loader=None):
     from transformers import AutoModel, AutoProcessor
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
@@ -86,8 +86,11 @@ def extract_cls_and_patches(manifest_path, data_root, backbone_name):
             p = ROOT / row["path"]
             if not p.exists():
                 p = Path(data_root) / row["path"]
-            with p.open("rb") as stream:
-                rgb = opaque_image(read_image(SimpleNamespace(stream=stream)))
+            if image_loader is None:
+                with p.open("rb") as stream:
+                    rgb = opaque_image(read_image(SimpleNamespace(stream=stream)))
+            else:
+                rgb = image_loader(p)
             t0 = time.perf_counter()
             vis_in = proc(images=rgb, return_tensors="pt").to(device)
             cls_e, patch_e = extract_clearclip_patch_features(model, vis_in["pixel_values"])

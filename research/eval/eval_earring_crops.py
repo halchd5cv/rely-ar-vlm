@@ -6,14 +6,31 @@ import hashlib
 import json
 from pathlib import Path
 import sys
+from types import SimpleNamespace
 
 import numpy as np
+from PIL import Image, ImageOps
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from research.data.earring_dev import read_csv, sha256
 from research.methods.gla_calibrator import GLAConfig, predict_open_set
 from research.methods.patch_causal import PatchCausalConfig, compute_patch_causal_logits
+
+
+def read_diagnostic_image(path):
+    """Allow generated small PNG crops; preserve the upload path for normal inputs."""
+    from product_vision import opaque_image, read_image
+
+    with Image.open(path) as src:
+        if min(src.size) < 24:
+            if src.format != 'PNG' or src.width * src.height > 24_000_000:
+                raise ValueError('Small diagnostic inputs must be PNG crops within the pixel limit')
+            rgba = ImageOps.exif_transpose(src).convert('RGBA')
+            rgba.thumbnail((1200, 1200), Image.Resampling.LANCZOS)
+            return opaque_image(rgba)
+    with Path(path).open('rb') as stream:
+        return opaque_image(read_image(SimpleNamespace(stream=stream)))
 
 
 def frozen_predictions(cls, patches, texts, confounders, categories, offsets, weights):
@@ -97,7 +114,8 @@ def main():
     from research.eval.run_baseline import git_commit
     import torch
     import transformers
-    rows, cls, patches, texts, conf, _ = extract_cls_and_patches(manifest, args.pairs_dir, str(args.backbone))
+    rows, cls, patches, texts, conf, _ = extract_cls_and_patches(
+        manifest, args.pairs_dir, str(args.backbone), image_loader=read_diagnostic_image)
     results, cfg = frozen_predictions(cls, patches, texts, conf, CATEGORIES, OFFSETS, weights)
     if cfg.__dict__ != reference['source_fixed']:
         raise ValueError('Source calibration differs from archive')
@@ -130,6 +148,7 @@ def main():
     (args.out / 'run.json').write_text(json.dumps({
         'created': datetime.now(timezone.utc).isoformat(), 'git_commit': git_commit(), 'command': sys.argv,
         'protocol': 'development_oracle_crop_only_no_fit', 'source_fixed': cfg.__dict__,
+        'image_reader': 'service_preprocessing_with_small_generated_png_crops_allowed',
         'adapter_sha256': sha256(args.adapter), 'reference_run_sha256': sha256(reference_path),
         'preparation_sha256': sha256(args.pairs_dir / 'preparation.json'), 'inputs': prep,
         'backbone_files': file_inventory(args.backbone), 'torch': torch.__version__, 'transformers': transformers.__version__,

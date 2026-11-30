@@ -2,16 +2,81 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+import sys
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
 from PIL import Image
 
 from research.data.earring_dev import FIELDS, REVIEW_FIELDS, crop_geometry, prepare, sha256, write_csv
-from research.eval.eval_earring_crops import frozen_predictions
+from research.eval.eval_earring_crops import frozen_predictions, read_diagnostic_image
 
 
 class EarringDevelopmentTests(unittest.TestCase):
+    def test_small_crop_loads_without_relaxing_service_upload_validation(self):
+        from product_vision import read_image
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'crop.png'
+            Image.new('RGBA', (10, 10), (255, 0, 0, 0)).save(path)
+            with path.open('rb') as stream:
+                with self.assertRaisesRegex(ValueError, '24'):
+                    read_image(SimpleNamespace(stream=stream))
+            rgb = read_diagnostic_image(path)
+            self.assertEqual(rgb.size, (10, 10))
+            self.assertEqual(rgb.mode, 'RGB')
+            self.assertEqual(rgb.getpixel((0, 0)), (255, 255, 255))
+            bad = Path(tmp) / 'small.jpg'
+            Image.new('RGB', (10, 10)).save(bad)
+            with self.assertRaisesRegex(ValueError, 'PNG'):
+                read_diagnostic_image(bad)
+
+    def test_normal_input_retains_service_preprocessing(self):
+        from product_vision import read_image, opaque_image
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'normal.png'
+            Image.new('RGBA', (500, 1222), (10, 80, 120, 128)).save(path)
+            with path.open('rb') as stream:
+                expected = opaque_image(read_image(SimpleNamespace(stream=stream)))
+            actual = read_diagnostic_image(path)
+            self.assertEqual(actual.size, expected.size)
+            self.assertEqual(actual.tobytes(), expected.tobytes())
+
+    def test_small_crop_reaches_feature_extractor(self):
+        try:
+            import torch
+        except ImportError:
+            self.skipTest('torch required for extractor integration test')
+        from research.eval import eval_patch_causal as ep
+        sizes = []
+
+        class Batch(dict):
+            def to(self, device):
+                return self
+
+        def processor(**kwargs):
+            if 'images' in kwargs:
+                sizes.append(kwargs['images'].size)
+                return Batch(pixel_values=torch.zeros(1, 3, 224, 224))
+            return Batch(input_ids=torch.zeros(len(kwargs['text']), 1))
+
+        model = SimpleNamespace(get_text_features=lambda **kw: torch.ones(len(kw['input_ids']), 4))
+        model.to = lambda device: model
+        model.eval = lambda: model
+        fake = SimpleNamespace(AutoModel=SimpleNamespace(from_pretrained=lambda _: model),
+                               AutoProcessor=SimpleNamespace(from_pretrained=lambda _: processor))
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            Image.new('RGB', (10, 10)).save(root / 'crop.png')
+            write_csv(root / 'input.csv', [{'id': 'tiny', 'path': str(root / 'crop.png')}], ['id', 'path'])
+            with patch.dict(sys.modules, {'transformers': fake}), patch.object(torch.cuda, 'is_available', return_value=False), patch.object(ep, 'extract_clearclip_patch_features', return_value=(torch.ones(1, 4), torch.ones(1, 196, 4))):
+                with self.assertRaisesRegex(ValueError, '24'):
+                    ep.extract_cls_and_patches(root / 'input.csv', root, 'fake')
+                result = ep.extract_cls_and_patches(root / 'input.csv', root, 'fake', image_loader=read_diagnostic_image)
+            self.assertEqual(sizes, [(10, 10)])
+            self.assertEqual(result[1].shape, (1, 4))
+            self.assertEqual(result[2].shape, (1, 196, 4))
+
     def test_crop_contains_target_and_stays_square_at_boundary(self):
         self.assertEqual(crop_geometry((100, 200), (90, 0, 100, 20)), (60, 0, 100, 40))
         for bbox in [(0, 0, 0, 5), (-1, 0, 5, 5), (0, 0, 101, 5), (0, 0, float('nan'), 5)]:
