@@ -1,4 +1,49 @@
-# 耳环裁剪结果包核验：分数与指标通过，图像/代码溯源尚有缺口
+# 耳环裁剪结果包核验：输入与七份源码已补验，跨环境像素差异待定位
+
+## 补充包核验（2026-11-30，最新状态）
+
+已原样归档 earring-crop-supplement-v1.tar.gz，2,427,766 字节，SHA-256 为 93911bc2d6ed4a3bc56cf18a9091e75f94a3ddbb59235e13f3fda09336540d00，与用户回传一致。可在仓库根目录执行 `python research/results/earring-dev-20261130/verify_supplement.py`；逐图及源码哈希见 [supplement-verification.json](supplement-verification.json)。只读取归档，不执行包内源码，不重跑模型。
+
+- **50/50 实际图片字节通过**：25 原图及 25 云端裁剪分别匹配原结果包 pairs.json 的 SHA，结合前轮 variants/预测哈希链，实际实验输入已归档并绑定到结果。尺寸与裁剪框对应。
+- **7/7 回传源码逐字节匹配 Git 提交 a76236bd36f9a7175acc9cd4b788ec358b8841e7**：包含准备、耳环推理、共享特征提取、提交号读取、patch-local、校准器及 product_vision。用户终端同时报告该 HEAD，状态仅有两份未跟踪训练清单；`??` 表示未跟踪，不能因此判为代码脏改或清单错误。两份清单本体未包含在补充包，仍沿用前轮元数据哈希核对边界。
+- **23/25 裁剪存在实际像素差异，不能仅归为 PNG 压缩差异**：用同一原图字节和记录框在本地重建，再对比云端 PNG 解码 RGB；仅 012、015 完全一致。其余 23 张尺寸一致但像素不同。8-bit 通道绝对差最大为 50（023），按全部 25 张的 RGB 通道数加权的平均绝对差为 0.595666；010/018/023 的各图平均差分别为 3.100592/2.696181/3.200846。不能因整体平均差小而认定模型预测不受影响。
+- 用户回传云端 Pillow/JPEG/zlib 为 13.0.0/6.2/1.2.13；本地为 11.1.0/9.0/1.2.13。**环境差异已观察到，JPEG 解码实现差异是待验证解释，尚未隔离证明根因。** 原图字节、框和七份源码均对应，这些证据不支持直接认定错图；也不支持声称跨平台逐像素复现通过。
+
+原始 run.json 的 git_commit=unknown 原样保留，补充核验不会回填修改历史文件。七份源码身份缺口已补齐，但事后回传源码不等于完整运行时快照；worktree 下提交号记录函数的条件触发缺陷仍待修复。权重本体、完整依赖环境及训练原图未回传，本轮不升级为全链路独立复现。
+
+**研究结果不变**：native 3/25→13/25，patch-local 2/25→15/25；small 两者都是同样的 3/10。实际输入与源码归档推进可复现性（总表第15项），但不关闭耳环瓶颈（第03/04项），不支持新的因果或开放集结论。
+
+### 下一步：先做云端同环境裁剪重建检查（仅 CPU）
+
+无需重训、重跑 GPU 或覆盖配对目录。保留现有云端环境，执行下面只读检查并回传输出；它仅在内存中重建 PNG，核对是否重现已经归档的 25 个裁剪字节哈希。若全部一致，可证明当前云端环境按记录框能复建原裁剪；跨环境解码根因仍需受控比较。若不一致，再查准备时环境或流程是否变化。
+
+```bash
+python - <<'PY'
+import hashlib, io, json
+from pathlib import Path
+from PIL import Image, features
+import PIL
+root = Path('/root/autodl-tmp/earring-dev-pairs-v1')
+pairs = json.loads((root / 'pairs.json').read_text())
+assert len(pairs) == 25
+matched = 0
+for p in pairs:
+    source = root / 'images' / (p['parent_id'] + '-original.jpg')
+    assert hashlib.sha256(source.read_bytes()).hexdigest() == p['original_sha256']
+    with Image.open(source) as im:
+        buf = io.BytesIO()
+        im.crop(p['crop_box']).save(buf, format='PNG')
+    ok = hashlib.sha256(buf.getvalue()).hexdigest() == p['crop_sha256']
+    matched += int(ok)
+    print(p['parent_id'], 'MATCH' if ok else 'DIFF')
+print('matched', matched, '/', len(pairs))
+print('Pillow/JPEG/zlib', PIL.__version__, features.version_codec('jpg'), features.version_codec('zlib'))
+PY
+```
+
+后续控制实验应直接使用已归档的固定输入；若需要重新生成变体，应记录解码器环境和生成后的文件哈希。优先拆分尺度/上下文及拒识/表征作用，不直接用这 25 张单类人工定位开发图调阈值追分。
+
+## 首轮结果包核验（以下为补充包到达前的历史记录）
 
 2026-11-30。用户回传包已原样归档：earring-crop-results-v1.tar.gz，24,591 字节，SHA-256 为 d25dcb571373e4267280a0ce9f46d56ee62a591786cda9fd6dfd75d909db77bc。包内六份文件含 25 对、50 个图像条目、100 条预测（两方法各 50 条），不含实际配对图片、模型权重或源码。
 
