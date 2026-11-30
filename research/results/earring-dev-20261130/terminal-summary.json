@@ -1,0 +1,29 @@
+{
+  "native": {
+    "n_pairs": 25,
+    "counts": {
+      "original": {"correct": 3, "confusion": 4, "reject": 18},
+      "crop": {"correct": 13, "reject": 12}
+    },
+    "transitions": {
+      "correct->correct": 2, "confusion->reject": 3,
+      "reject->correct": 10, "reject->reject": 8,
+      "correct->reject": 1, "confusion->correct": 1
+    },
+    "recall": {"original": 0.12, "crop": 0.52}
+  },
+  "patch-local": {
+    "n_pairs": 25,
+    "counts": {
+      "original": {"correct": 2, "reject": 9, "confusion": 14},
+      "crop": {"correct": 15, "reject": 6, "confusion": 4}
+    },
+    "transitions": {
+      "correct->correct": 2, "reject->reject": 2,
+      "confusion->correct": 8, "reject->correct": 5,
+      "confusion->confusion": 2, "confusion->reject": 4,
+      "reject->confusion": 2
+    },
+    "recall": {"original": 0.08, "crop": 0.6}
+  }
+}
