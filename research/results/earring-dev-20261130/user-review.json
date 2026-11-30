@@ -1,0 +1,69 @@
+{
+  "date": "2026-11-30",
+  "source": "User message listing all 30 IDs by visibility; no box coordinates supplied or confirmed",
+  "clear": [
+    "ear-dev-001",
+    "ear-dev-003",
+    "ear-dev-004",
+    "ear-dev-007",
+    "ear-dev-008",
+    "ear-dev-010",
+    "ear-dev-013",
+    "ear-dev-014",
+    "ear-dev-017",
+    "ear-dev-022",
+    "ear-dev-023",
+    "ear-dev-025",
+    "ear-dev-027",
+    "ear-dev-028",
+    "ear-dev-029"
+  ],
+  "small": [
+    "ear-dev-002",
+    "ear-dev-006",
+    "ear-dev-011",
+    "ear-dev-012",
+    "ear-dev-015",
+    "ear-dev-016",
+    "ear-dev-018",
+    "ear-dev-019",
+    "ear-dev-020",
+    "ear-dev-030"
+  ],
+  "no_target": [
+    "ear-dev-005",
+    "ear-dev-009",
+    "ear-dev-021",
+    "ear-dev-024",
+    "ear-dev-026"
+  ],
+  "counts": {
+    "clear": 15,
+    "small": 10,
+    "no_target": 5,
+    "keep": 25,
+    "exclude": 5
+  },
+  "bbox_status": "All 25 retained targets await finalized coordinates; existing 18 assistant boxes remain only in review-draft.csv",
+  "newly_retained_without_draft_bbox": [
+    "ear-dev-002",
+    "ear-dev-010",
+    "ear-dev-015",
+    "ear-dev-016",
+    "ear-dev-018",
+    "ear-dev-019",
+    "ear-dev-020"
+  ],
+  "candidates_sha256": "0b386b927fb1ceeeeb9d07ea20f463359c102c9686bc1a775eb05bfc4a5dfddd",
+  "review_sha256": "2497111987e537507b960a446b297ea2aff756496057c9ad91ce1e38e507a71b",
+  "validation": [
+    "all 30 unique candidate IDs covered once",
+    "all 30 image hashes match candidates",
+    "original candidates archive and assistant draft unchanged"
+  ],
+  "limits": [
+    "new training/v2 perceptual disjointness not checked",
+    "no real model evaluation",
+    "no-target images are not certified unknown-class samples"
+  ]
+}
