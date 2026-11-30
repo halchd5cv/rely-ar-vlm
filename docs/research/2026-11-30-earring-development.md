@@ -23,7 +23,7 @@
 
 - `candidates.csv`：候选身份、查询、实际下载地址、许可证、原站尺寸/下载图尺寸及哈希，采集后不修改。
 - `review.csv`：只填审核字段。`decision` 为 `keep / exclude / ungradable`；保留图 `visibility` 为 `clear / small / occluded`；必须填写 `reviewer` 和 `reason`。`small` 是人工描述，后续尺度分析以连续尺寸为主，不凭这个字段宣称统一尺度阈值。
-- 助手初审单独保留在 `review-draft.csv` 和 `crop-draft-preview.jpg`。用户已于 2026-11-30 完成全部可见性裁定：15 张 clear、10 张 small、5 张无目标，最新 `research/results/earring-dev-20261130/review.csv` 已同步到本地候选目录。原始采集包内的 pending 表仅是旧快照；首次解压后使用最新表。用户尚未提供或确认框坐标，因此正式表的框字段留空，已有 18 张框草稿继续保留，另 7 张缺框；完成定位后才可执行 prepare。
+- 助手初审单独保留在 `review-draft.csv` 和 `crop-draft-preview.jpg`。用户已于 2026-11-30 完成全部可见性裁定：15 张 clear、10 张 small、5 张无目标，最新 `research/results/earring-dev-20261130/review.csv` 已同步到本地候选目录。原始采集包内的 pending 表仅是旧快照；首次解压后使用最新表。用户尚未提供或确认框坐标，因此正式表的框字段留空，已有 18 张框草稿继续保留。后续用户已提供另外 7 张的 32×32 框选截图，原图近似回映射见 `research/results/earring-dev-20261130/user-regions.csv`；这些是含上下文的定位区域，不是耳环本体紧框，不代入目标尺寸或直接触发 2 倍裁剪。统一完成目标紧框后才可执行 prepare。
 - `x0,y0,x1,y1`：**已下载图**左上角为原点的像素框，右/下边界不含。标注一只可确认的耳环；多只可见时固定选可见面积最大的一只，面积相同选图像左侧，不按模型结果选框。原图有其他商品不自动排除，需在理由中记共现。
 - 审核时按原尺寸查看图；画廊缩略图仅用于索引。既有采集器优先下载 Commons 的约 500px 宽缩略图，因此本文“原图”指保存的未裁剪输入，**不是 Commons 全分辨率原件**。不得把下载前尺寸当作模型实际可见细节。
 
