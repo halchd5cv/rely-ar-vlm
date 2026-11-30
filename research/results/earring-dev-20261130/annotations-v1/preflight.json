@@ -1,0 +1,51 @@
+{
+  "result": "blocked_by_missing_reference_images",
+  "error": "Full training, v2 and final-set dHash coverage required before freezing pairs",
+  "review_sha256": "226d6ab43c2c1d2a7a5de3321890fcf6269b2801bfad33f7456b2085cb24dadf",
+  "references": [
+    {
+      "manifest": "research/data/manifests/rely-diag-v1.csv",
+      "sha256": "a9267b20dbd4d18b585c237edd484e06887408ce1f361e6bd0dede202b977f41",
+      "n": 481,
+      "dhash_covered": 0
+    },
+    {
+      "manifest": "research/data/manifests/rely-diag-v2.csv",
+      "sha256": "df5d99b97595698c0846508bf317feba268b0eb82d1f042324849e371d263462",
+      "n": 341,
+      "dhash_covered": 0
+    },
+    {
+      "manifest": "research/data/manifests/rely-train-hf-v1.csv",
+      "sha256": "2b4cd907b35f3fc168b00bda41cc07246bdfee25b2d8b32d25c36bd66cdfda1c",
+      "n": 1633,
+      "dhash_covered": 0
+    },
+    {
+      "manifest": "research/data/manifests/rely-train-dual-v2.csv",
+      "sha256": "7b3814b50742514287d72a732875dc6246bfa7d73227ff33664507b8fd76ee15",
+      "n": 2473,
+      "dhash_covered": 0
+    },
+    {
+      "manifest": "research/data/manifests/rely-ctx-indep-v1.csv",
+      "sha256": "26d1c201a49ead314f0faf8d45d987971319f2e19c96f44a89d36335eacde9bf",
+      "n": 156,
+      "dhash_covered": 85
+    },
+    {
+      "manifest": "research/data/manifests/rely-ctx-indep-v2.csv",
+      "sha256": "74a933ac95884945cc4dd12bd4e316020ffcbf1c68d8df6299d94176c2c50466",
+      "n": 210,
+      "dhash_covered": 169
+    },
+    {
+      "manifest": "research/data/manifests/rely-ctx-indep-final.csv",
+      "sha256": "99e7cc3ef06f96233957fc56a26ccfa8f7a57c056098c5bba79f2fa49bcf63ae",
+      "n": 191,
+      "dhash_covered": 191
+    }
+  ],
+  "annotation_validation": "all 30 image identities and 25 box bounds passed before disjointness guard",
+  "no_pairs_written": true
+}

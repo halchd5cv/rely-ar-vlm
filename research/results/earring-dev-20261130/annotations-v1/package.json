@@ -1,0 +1,12 @@
+{
+  "archive": "earring-dev-annotated-v1.tar.gz",
+  "sha256": "09c4ab522dbc7054e457bf70b3771cd72c828b8ef4ab60fccb838e621016b7e3",
+  "bytes": 2579829,
+  "top_level": "earring-dev-20261130-annotated-v1",
+  "review_sha256": "226d6ab43c2c1d2a7a5de3321890fcf6269b2801bfad33f7456b2085cb24dadf",
+  "annotation_sha256": "5c2d7f12ddc2c654e1ff41e8d45663cd1f871a8746c16d8681530a9029854438",
+  "n_images": 30,
+  "n_keep_with_boxes": 25,
+  "n_exclude": 5,
+  "ready_for": "cloud disjointness preflight then paired data preparation; no clearance or inference claimed"
+}
