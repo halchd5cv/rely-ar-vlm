@@ -1,0 +1,23 @@
+{
+  "archive": "earring-dev-candidates.tar.gz",
+  "sha256": "16f3b7827b13eeec852f6cbee19d16a319f2829e37af628474d622f6bfa2f431",
+  "bytes": 3044538,
+  "candidate_count": 30,
+  "review_status": {
+    "pending": 30
+  },
+  "draft_status": {
+    "keep": 18,
+    "ungradable": 12
+  },
+  "files": {
+    "candidates.csv": "0b386b927fb1ceeeeb9d07ea20f463359c102c9686bc1a775eb05bfc4a5dfddd",
+    "collection.json": "aae526838c303206e5655f6ae8244eb91f7001e01a0a07efb2e3ef1979cef6f9",
+    "review-draft.csv": "a17b0c96b149c19b5b5ae6f971341ab89d6cee2764ad9276744ad918328567fa"
+  },
+  "validation": [
+    "30 archived image SHA256 values match candidates.csv",
+    "candidate identity and collection digest match",
+    "8 targeted tests passed; real backbone inference not run"
+  ]
+}

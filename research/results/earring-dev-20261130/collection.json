@@ -1,0 +1,379 @@
+{
+  "protocol": "development_candidate_staging_only",
+  "target": 30,
+  "collected": 30,
+  "queries": [
+    "filetype:bitmap \"earring\" \"close up\" -painting -drawing -museum",
+    "filetype:bitmap \"hoop earrings\" woman -painting -drawing -museum",
+    "filetype:bitmap \"earrings\" \"profile\" -painting -drawing -museum",
+    "filetype:bitmap \"earrings\" singer concert -painting -drawing -museum",
+    "filetype:bitmap \"earrings\" street -painting -drawing -museum",
+    "filetype:bitmap \"earrings\" festival -painting -drawing -museum"
+  ],
+  "references": [
+    {
+      "manifest": "research/data/manifests/rely-diag-v1.csv",
+      "sha256": "a9267b20dbd4d18b585c237edd484e06887408ce1f361e6bd0dede202b977f41",
+      "n": 481,
+      "dhash_covered": 0
+    },
+    {
+      "manifest": "research/data/manifests/rely-diag-v2.csv",
+      "sha256": "df5d99b97595698c0846508bf317feba268b0eb82d1f042324849e371d263462",
+      "n": 341,
+      "dhash_covered": 0
+    },
+    {
+      "manifest": "research/data/manifests/rely-train-hf-v1.csv",
+      "sha256": "2b4cd907b35f3fc168b00bda41cc07246bdfee25b2d8b32d25c36bd66cdfda1c",
+      "n": 1633,
+      "dhash_covered": 0
+    },
+    {
+      "manifest": "research/data/manifests/rely-train-dual-v2.csv",
+      "sha256": "7b3814b50742514287d72a732875dc6246bfa7d73227ff33664507b8fd76ee15",
+      "n": 2473,
+      "dhash_covered": 0
+    },
+    {
+      "manifest": "research/data/manifests/rely-ctx-indep-v1.csv",
+      "sha256": "26d1c201a49ead314f0faf8d45d987971319f2e19c96f44a89d36335eacde9bf",
+      "n": 156,
+      "dhash_covered": 85
+    },
+    {
+      "manifest": "research/data/manifests/rely-ctx-indep-v2.csv",
+      "sha256": "74a933ac95884945cc4dd12bd4e316020ffcbf1c68d8df6299d94176c2c50466",
+      "n": 210,
+      "dhash_covered": 169
+    },
+    {
+      "manifest": "research/data/manifests/rely-ctx-indep-final.csv",
+      "sha256": "99e7cc3ef06f96233957fc56a26ccfa8f7a57c056098c5bba79f2fa49bcf63ae",
+      "n": 191,
+      "dhash_covered": 191
+    }
+  ],
+  "creator_cap": 2,
+  "training_dhash_complete": false,
+  "candidates_sha256": "0b386b927fb1ceeeeb9d07ea20f463359c102c9686bc1a775eb05bfc4a5dfddd",
+  "events": [
+    {
+      "query": "filetype:bitmap \"earring\" \"close up\" -painting -drawing -museum",
+      "rank": 1,
+      "title": "File:Bengali Hindu wedding DSCN1106 04.jpg",
+      "outcome": "candidate_pending_review"
+    },
+    {
+      "query": "filetype:bitmap \"hoop earrings\" woman -painting -drawing -museum",
+      "rank": 1,
+      "title": "File:0103Sanitation workers cleaning clay brick fences Baliuag Glorietta Park 58.jpg",
+      "outcome": "candidate_pending_review"
+    },
+    {
+      "query": "filetype:bitmap \"earrings\" \"profile\" -painting -drawing -museum",
+      "rank": 1,
+      "title": "File:Ajkune.jpg",
+      "outcome": "candidate_pending_review"
+    },
+    {
+      "query": "filetype:bitmap \"earrings\" singer concert -painting -drawing -museum",
+      "rank": 1,
+      "title": "File:Ana Kasparian vidcon 2.jpg",
+      "outcome": "candidate_pending_review"
+    },
+    {
+      "query": "filetype:bitmap \"earrings\" street -painting -drawing -museum",
+      "rank": 1,
+      "title": "File:2011 Pismo Portfolio Jam (5832412177).jpg",
+      "outcome": "candidate_pending_review"
+    },
+    {
+      "query": "filetype:bitmap \"earrings\" festival -painting -drawing -museum",
+      "rank": 1,
+      "title": "File:Agiri Festival(2026) 27.jpg",
+      "outcome": "candidate_pending_review"
+    },
+    {
+      "query": "filetype:bitmap \"earring\" \"close up\" -painting -drawing -museum",
+      "rank": 2,
+      "title": "File:Bengali Hindu wedding DSCN1106 06.jpg",
+      "outcome": "candidate_pending_review"
+    },
+    {
+      "query": "filetype:bitmap \"hoop earrings\" woman -painting -drawing -museum",
+      "rank": 2,
+      "title": "File:A Market Woman's Prayer.jpg",
+      "outcome": "candidate_pending_review"
+    },
+    {
+      "query": "filetype:bitmap \"earrings\" \"profile\" -painting -drawing -museum",
+      "rank": 2,
+      "title": "File:All dressed up... - geograph.org.uk - 394254.jpg",
+      "outcome": "license_size_decode_or_border_filter"
+    },
+    {
+      "query": "filetype:bitmap \"earrings\" singer concert -painting -drawing -museum",
+      "rank": 2,
+      "title": "File:Ballerina Kathleen Gorham at a cat show, Sydney Town Hall, 2 December 1957 - photographer Jack Hickson (5816792739).jpg",
+      "outcome": "title_filter"
+    },
+    {
+      "query": "filetype:bitmap \"earrings\" street -painting -drawing -museum",
+      "rank": 2,
+      "title": "File:Agiri Festival 2026 in Bille Kingdom 28.jpg",
+      "outcome": "candidate_pending_review"
+    },
+    {
+      "query": "filetype:bitmap \"earrings\" festival -painting -drawing -museum",
+      "rank": 2,
+      "title": "File:Agiri Festival(2026) 36.jpg",
+      "outcome": "candidate_pending_review"
+    },
+    {
+      "query": "filetype:bitmap \"earring\" \"close up\" -painting -drawing -museum",
+      "rank": 3,
+      "title": "File:Bengali Hindu wedding DSCN1106 09.jpg",
+      "outcome": "creator_cap"
+    },
+    {
+      "query": "filetype:bitmap \"hoop earrings\" woman -painting -drawing -museum",
+      "rank": 3,
+      "title": "File:A Woman Using a Computer.jpg",
+      "outcome": "sha_overlap"
+    },
+    {
+      "query": "filetype:bitmap \"earrings\" \"profile\" -painting -drawing -museum",
+      "rank": 3,
+      "title": "File:Armand Duplantis in 2019-1.jpg",
+      "outcome": "candidate_pending_review"
+    },
+    {
+      "query": "filetype:bitmap \"earrings\" singer concert -painting -drawing -museum",
+      "rank": 3,
+      "title": "File:Beatrix en Claus en auto bij RAI, koningin Juliana bij RAI, Bestanddeelnr 918-8680.jpg",
+      "outcome": "candidate_pending_review"
+    },
+    {
+      "query": "filetype:bitmap \"earrings\" street -painting -drawing -museum",
+      "rank": 3,
+      "title": "File:Belize City, Belize, May 2007 Street Vendor.jpg",
+      "outcome": "sha_overlap"
+    },
+    {
+      "query": "filetype:bitmap \"earrings\" festival -painting -drawing -museum",
+      "rank": 3,
+      "title": "File:Agiri Festival(2026) 81.jpg",
+      "outcome": "creator_cap"
+    },
+    {
+      "query": "filetype:bitmap \"earring\" \"close up\" -painting -drawing -museum",
+      "rank": 4,
+      "title": "File:Bengali Hindu wedding DSCN1106 12.jpg",
+      "outcome": "creator_cap"
+    },
+    {
+      "query": "filetype:bitmap \"hoop earrings\" woman -painting -drawing -museum",
+      "rank": 4,
+      "title": "File:A beatiful woman holding a newborn baby.jpg",
+      "outcome": "candidate_pending_review"
+    },
+    {
+      "query": "filetype:bitmap \"earrings\" \"profile\" -painting -drawing -museum",
+      "rank": 4,
+      "title": "File:Barbara Bekins Profile Photo.jpg",
+      "outcome": "candidate_pending_review"
+    },
+    {
+      "query": "filetype:bitmap \"earrings\" singer concert -painting -drawing -museum",
+      "rank": 4,
+      "title": "File:Bezoek President Bourguiba van Tunesie, Burgemeester Van Hall overhandigt Presid, Bestanddeelnr 919-3269.jpg",
+      "outcome": "candidate_pending_review"
+    },
+    {
+      "query": "filetype:bitmap \"earrings\" street -painting -drawing -museum",
+      "rank": 4,
+      "title": "File:Egungun en culture 16.jpg",
+      "outcome": "candidate_pending_review"
+    },
+    {
+      "query": "filetype:bitmap \"earrings\" festival -painting -drawing -museum",
+      "rank": 4,
+      "title": "File:Agiri Festival(2026) 82.jpg",
+      "outcome": "creator_cap"
+    },
+    {
+      "query": "filetype:bitmap \"earring\" \"close up\" -painting -drawing -museum",
+      "rank": 5,
+      "title": "File:Bengali Hindu wedding DSCN1106 13.jpg",
+      "outcome": "creator_cap"
+    },
+    {
+      "query": "filetype:bitmap \"hoop earrings\" woman -painting -drawing -museum",
+      "rank": 5,
+      "title": "File:A road side fruit vendor.jpg",
+      "outcome": "candidate_pending_review"
+    },
+    {
+      "query": "filetype:bitmap \"earrings\" \"profile\" -painting -drawing -museum",
+      "rank": 5,
+      "title": "File:Caroline Harrison wearing light brocade dress trimmed with point lace and dark velvet collar - DPLA - 04bf44cc629c91fdc8702e2292074a8d (page 1).jpg",
+      "outcome": "title_filter"
+    },
+    {
+      "query": "filetype:bitmap \"earrings\" singer concert -painting -drawing -museum",
+      "rank": 5,
+      "title": "File:Bezoek President Bourguiba van Tunesie, Burgemeester Van Hall overhandigt Presid, Bestanddeelnr 919-3270.jpg",
+      "outcome": "creator_cap"
+    },
+    {
+      "query": "filetype:bitmap \"earrings\" street -painting -drawing -museum",
+      "rank": 5,
+      "title": "File:Funeral Rites of Late Madam Grace Edoo 19.jpg",
+      "outcome": "candidate_pending_review"
+    },
+    {
+      "query": "filetype:bitmap \"earring\" \"close up\" -painting -drawing -museum",
+      "rank": 6,
+      "title": "File:Bengali Hindu wedding DSCN1106 15.jpg",
+      "outcome": "creator_cap"
+    },
+    {
+      "query": "filetype:bitmap \"hoop earrings\" woman -painting -drawing -museum",
+      "rank": 6,
+      "title": "File:A woman selling Fish.jpg",
+      "outcome": "candidate_pending_review"
+    },
+    {
+      "query": "filetype:bitmap \"earrings\" \"profile\" -painting -drawing -museum",
+      "rank": 6,
+      "title": "File:Caso, Mercedes 2021.jpg",
+      "outcome": "candidate_pending_review"
+    },
+    {
+      "query": "filetype:bitmap \"earrings\" singer concert -painting -drawing -museum",
+      "rank": 6,
+      "title": "File:Bezoek President Bourguiba van Tunesie aankomst Schiphol, Bestanddeelnr 919-3240.jpg",
+      "outcome": "candidate_pending_review"
+    },
+    {
+      "query": "filetype:bitmap \"earrings\" street -painting -drawing -museum",
+      "rank": 6,
+      "title": "File:Harajuku Fashion Street Snap (2017-09-16 15.00.13 by Dick Thomas Johnson).jpg",
+      "outcome": "sha_overlap"
+    },
+    {
+      "query": "filetype:bitmap \"earrings\" festival -painting -drawing -museum",
+      "rank": 6,
+      "title": "File:Agiri Festival 2026 in Bille Kingdom 48.jpg",
+      "outcome": "creator_cap"
+    },
+    {
+      "query": "filetype:bitmap \"earring\" \"close up\" -painting -drawing -museum",
+      "rank": 7,
+      "title": "File:Bengali Hindu wedding DSCN1106 16.jpg",
+      "outcome": "creator_cap"
+    },
+    {
+      "query": "filetype:bitmap \"hoop earrings\" woman -painting -drawing -museum",
+      "rank": 7,
+      "title": "File:Artiste chanteuse 2.jpg",
+      "outcome": "candidate_pending_review"
+    },
+    {
+      "query": "filetype:bitmap \"earrings\" \"profile\" -painting -drawing -museum",
+      "rank": 7,
+      "title": "File:Charmaine Pereira.jpg",
+      "outcome": "candidate_pending_review"
+    },
+    {
+      "query": "filetype:bitmap \"earrings\" singer concert -painting -drawing -museum",
+      "rank": 7,
+      "title": "File:Bezoek President Bourguiba van Tunesie aankomst Schiphol koningin Juliana en pri, Bestanddeelnr 919-3235.jpg",
+      "outcome": "candidate_pending_review"
+    },
+    {
+      "query": "filetype:bitmap \"earrings\" street -painting -drawing -museum",
+      "rank": 7,
+      "title": "File:Harajuku Fashion Street Snap (2017-09-16 15.06.20 by Dick Thomas Johnson).jpg",
+      "outcome": "candidate_pending_review"
+    },
+    {
+      "query": "filetype:bitmap \"earrings\" festival -painting -drawing -museum",
+      "rank": 7,
+      "title": "File:Attendees of Agiri Festival 40.jpg",
+      "outcome": "candidate_pending_review"
+    },
+    {
+      "query": "filetype:bitmap \"earring\" \"close up\" -painting -drawing -museum",
+      "rank": 8,
+      "title": "File:Bengali Hindu wedding DSCN1106 17.jpg",
+      "outcome": "creator_cap"
+    },
+    {
+      "query": "filetype:bitmap \"hoop earrings\" woman -painting -drawing -museum",
+      "rank": 8,
+      "title": "File:Balinese Woman Praying.jpg",
+      "outcome": "sha_overlap"
+    },
+    {
+      "query": "filetype:bitmap \"earrings\" \"profile\" -painting -drawing -museum",
+      "rank": 8,
+      "title": "File:Colorful braids.jpg",
+      "outcome": "candidate_pending_review"
+    },
+    {
+      "query": "filetype:bitmap \"earrings\" singer concert -painting -drawing -museum",
+      "rank": 8,
+      "title": "File:British State Visit at Joint Base 2026-04-27-13-47.jpg",
+      "outcome": "license_size_decode_or_border_filter"
+    },
+    {
+      "query": "filetype:bitmap \"earrings\" street -painting -drawing -museum",
+      "rank": 8,
+      "title": "File:Harajuku Fashion Street Snap (2018-01-08 19.03.28 by Dick Thomas Johnson).jpg",
+      "outcome": "candidate_pending_review"
+    },
+    {
+      "query": "filetype:bitmap \"earrings\" festival -painting -drawing -museum",
+      "rank": 8,
+      "title": "File:Bole Festival 2025 32.jpg",
+      "outcome": "creator_cap"
+    },
+    {
+      "query": "filetype:bitmap \"earring\" \"close up\" -painting -drawing -museum",
+      "rank": 9,
+      "title": "File:Bharat Natyam dancers in performing in Bharat Bhavan Bhopal 1.jpg",
+      "outcome": "candidate_pending_review"
+    },
+    {
+      "query": "filetype:bitmap \"hoop earrings\" woman -painting -drawing -museum",
+      "rank": 9,
+      "title": "File:Bulgarian woman in traditional folk costume.jpg",
+      "outcome": "sha_overlap"
+    },
+    {
+      "query": "filetype:bitmap \"earrings\" \"profile\" -painting -drawing -museum",
+      "rank": 9,
+      "title": "File:Do You Like My New Earrings^ - geograph.org.uk - 8015707.jpg",
+      "outcome": "title_filter"
+    },
+    {
+      "query": "filetype:bitmap \"earrings\" singer concert -painting -drawing -museum",
+      "rank": 9,
+      "title": "File:British State Visit at Joint Base 2026-04-27-13-52.jpg",
+      "outcome": "license_size_decode_or_border_filter"
+    },
+    {
+      "query": "filetype:bitmap \"earrings\" street -painting -drawing -museum",
+      "rank": 9,
+      "title": "File:Ladies at street waiting for customers.jpg",
+      "outcome": "candidate_pending_review"
+    }
+  ],
+  "limitations": [
+    "500px Commons thumbnail when available; not original full resolution",
+    "existing collector border/size/license filters apply",
+    "creator aliases and visibility require visual review"
+  ]
+}
