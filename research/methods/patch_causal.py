@@ -81,6 +81,22 @@ def _group_max(sims, prompt_offsets):
     return np.maximum.reduceat(sims, prompt_offsets[:-1], axis=-1)
 
 
+def zero_shot_control_logits(global_result, local_result, weights):
+    """Factorial frozen controls. Apply the same b = -gamma_zs log(pi_zs) after fusion.
+
+    The two alpha settings have identical prior strength. Only known logits receive b.
+    """
+    gamma = float(weights.get("gamma_zs", 0.5))
+    prior = np.asarray(weights.get("prior_zs"), dtype=np.float64)
+    n_known = global_result["z_known"].shape[1]
+    if prior.shape != (n_known,) or not np.isfinite(prior).all() or (prior < 0).any() or not prior.any():
+        raise ValueError("Expected a finite source zero-shot prior with one entry per known class")
+    adjustment = -gamma * np.log(np.clip(prior, 1e-6, None))
+    for name, result in (("global", global_result), ("local", local_result)):
+        yield f"zs-{name}-no-prior", result["z_known"], result["z_other"]
+        yield f"zs-{name}-source-prior", result["z_known"] + adjustment, result["z_other"]
+
+
 def compute_patch_causal_logits(
     cls_embs,
     patch_embs,

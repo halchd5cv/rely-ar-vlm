@@ -105,11 +105,13 @@ def predict_open_set(z_known, z_other, classes, prior=None, config=GLAConfig(), 
     return decisions, probs, knownness, z_gla
 
 
-def fit_gla_fold(z_known_tr, z_other_tr, labels_tr, classes, max_ood_far=0.06):
+def fit_gla_fold(z_known_tr, z_other_tr, labels_tr, classes, max_ood_far=0.06, *, fit_prior=True):
     """Fit GLA hyperparameters strictly on one training fold (never touching held-out fold)."""
-    prior = estimate_unsupervised_prior(z_known_tr, base_temp=1.0)
     labels_arr = np.asarray(labels_tr)
     is_known = labels_arr != UNKNOWN
+    if not (is_known.any() and (~is_known).any()) or not 0 <= max_ood_far <= 1:
+        raise ValueError("Fold FAR calibration requires known and unknown samples and a target in [0, 1]")
+    prior = estimate_unsupervised_prior(z_known_tr, base_temp=1.0) if fit_prior else None
 
     best_score = -1e9
     best_cfg = GLAConfig()
@@ -118,7 +120,7 @@ def fit_gla_fold(z_known_tr, z_other_tr, labels_tr, classes, max_ood_far=0.06):
     best_cal = (1.35, 0.65)
     best_cal_obj = -1e9
     for temp in (1.0, 1.25, 1.5, 1.8, 2.2):
-        for gamma in (0.0, 0.35, 0.65, 0.90):
+        for gamma in ((0.0, 0.35, 0.65, 0.90) if fit_prior else (0.0,)):
             z_gla, probs = apply_gla(z_known_tr, prior=prior, temperature=temp, gamma=gamma)
             top1 = np.asarray(classes)[np.argmax(probs, axis=-1)]
             msp = np.max(probs, axis=-1)
@@ -151,9 +153,16 @@ def fit_gla_fold(z_known_tr, z_other_tr, labels_tr, classes, max_ood_far=0.06):
                     best_score = f1
                     best_cfg = cfg
 
-    # Fallback if no threshold met max_ood_far
+    # The grid can omit the entire feasible tail. Keep successful grid fits unchanged.
     if best_score < 0:
-        best_cfg = GLAConfig(temperature=temp, gamma=gamma, w_msp=0.6, tau_ood=float(np.median(knownness)), min_margin=0.025)
+        probe = GLAConfig(temperature=temp, gamma=gamma, w_msp=0.6, tau_ood=0.0, min_margin=0.025)
+        decisions, _, scores, _ = predict_open_set(z_known_tr, z_other_tr, classes, prior=prior, config=probe)
+        eligible = np.sort(scores[(~is_known) & (decisions != UNKNOWN)])[::-1]
+        allowed = int(np.floor(max_ood_far * (~is_known).sum()))
+        # The gate accepts equality. Exclude the whole tie at the (allowed+1)-th unknown.
+        tau = float(np.nextafter(eligible[allowed], np.inf)) if allowed < len(eligible) else 0.0
+        best_cfg = GLAConfig(temperature=temp, gamma=gamma, w_msp=probe.w_msp,
+                             tau_ood=tau, min_margin=probe.min_margin)
 
     return prior, best_cfg
 

@@ -33,7 +33,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "research" / "eval"))
 sys.path.insert(0, str(ROOT / "research" / "methods"))
 
-from inference_contract import check_feature_contract, hf_feature_contract, onnx_feature_contract
+from inference_contract import check_feature_contract, hf_feature_contract, onnx_feature_contract, resolve_lambda_zs
 from product_vision import MODEL_DIR, PROMPTS, ProductClassifier, opaque_image, read_image, unit
 from gla_calibrator import GLAConfig, cross_validate_gla, predict_open_set
 from report import evaluate, render_markdown
@@ -197,7 +197,7 @@ def main():
         else w.get("gamma_src_infer", w.get("gamma_src", 0.8))
     )
     gamma_zs = float(w.get("gamma_zs", 0.5))
-    lam_zs = float(args.lambda_zs if args.lambda_zs is not None else w.get("lambda_zs", 1.0))
+    lam_zs = resolve_lambda_zs(w, args.lambda_zs)
 
     z_ft_k = scale * cos_ft[:, KNOWN_IDX]
     z_zs_k = 100.0 * cos_zs[:, KNOWN_IDX]

@@ -33,6 +33,7 @@ sys.path.insert(0, str(ROOT / "research" / "methods"))
 sys.path.insert(0, str(ROOT / "research" / "eval"))
 
 from gla_calibrator import fit_source_gla_calibrator
+from inference_contract import resolve_lambda_zs
 from product_vision import PROMPTS, unit
 from run_baseline import git_commit, sha256
 
@@ -91,7 +92,7 @@ def load_feature_cache_numpy(pt_path):
         return _RestrictedUnpickler(io.BytesIO(zf.read(pkl_members[0]))).load()
 
 
-def calibrate_adapter_dict(w, payload, lambda_zs=1.0, max_ood_far=0.06, rcps_delta=0.05):
+def calibrate_adapter_dict(w, payload, lambda_zs=None, max_ood_far=0.06, rcps_delta=0.05):
     """Fit fixed service calibration parameters from training features and return updated dict + report."""
     e_full = np.asarray(payload["e_full"], dtype=np.float32)
     text_embeds = np.asarray(payload["text_embeds"], dtype=np.float32)
@@ -108,7 +109,7 @@ def calibrate_adapter_dict(w, payload, lambda_zs=1.0, max_ood_far=0.06, rcps_del
     scale = float(w.get("logit_scale", 100.0))
     gamma_src_infer = float(w.get("gamma_src_infer", w.get("gamma_src", 0.8)))
     gamma_zs = float(w.get("gamma_zs", 0.5))
-    lam = float(lambda_zs)
+    lam = resolve_lambda_zs(w, lambda_zs)
 
     z_ft_k = scale * cos_ft[:, KNOWN_IDX]
     z_zs_k = 100.0 * cos_zs[:, KNOWN_IDX]
@@ -146,7 +147,7 @@ def main():
     parser.add_argument("--adapter", type=Path, required=True, help="Input trained adapter .npz")
     parser.add_argument("--train-features", type=Path, required=True, help="Cross-source train_features.pt")
     parser.add_argument("--out", type=Path, required=True, help="Output calibrated adapter .npz")
-    parser.add_argument("--lambda-zs", type=float, default=1.0)
+    parser.add_argument("--lambda-zs", type=float, help="Override the ensemble weight stored in the input adapter")
     parser.add_argument("--max-ood-far", type=float, default=0.06)
     parser.add_argument("--rcps-delta", type=float, default=0.05)
     parser.add_argument("--meta-out", type=Path, default=None, help="Optional JSON report path")
@@ -177,7 +178,7 @@ def main():
         "n_train_unknown": int(np.sum(~np.asarray(payload["is_known"], dtype=bool))),
         "output_adapter": str(args.out),
         "output_adapter_sha256": out_sha,
-        "lambda_zs": float(args.lambda_zs),
+        "lambda_zs": float(updated["lambda_zs"]),
         "calibration": {
             "temperature": round(float(cfg.temperature), 6),
             "w_msp": round(float(cfg.w_msp), 6),

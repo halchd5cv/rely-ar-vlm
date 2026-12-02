@@ -40,7 +40,8 @@ sys.path[:0] = [
 from context_identity import load_source_groups, verify_required_disjoint
 from compare import compare_runs
 from gla_calibrator import GLAConfig, predict_open_set
-from patch_causal import PatchCausalConfig, compute_patch_causal_logits
+from inference_contract import resolve_lambda_zs
+from patch_causal import PatchCausalConfig, compute_patch_causal_logits, zero_shot_control_logits
 from run_v2_cloud import original_input
 
 
@@ -77,7 +78,9 @@ def main():
     parser.add_argument("--source-groups", type=Path, default=ROOT / "research/results/rely-ctx-indep-audit/source-groups.csv")
     parser.add_argument("--alpha-loc", type=float, default=0.45)
     parser.add_argument("--top-k", type=int, default=8)
-    parser.add_argument("--lambda-zs", type=float, default=1.0)
+    parser.add_argument("--lambda-zs", type=float, help="Override the ensemble weight stored in the adapter")
+    parser.add_argument("--component-controls", action="store_true",
+                        help="Also replay raw CLS/local logits with the same fixed rule and prior off/on")
     args = parser.parse_args()
 
     if not torch.cuda.is_available():
@@ -107,6 +110,7 @@ def main():
         subprocess.run([
             sys.executable, str(ROOT / "research/train/calibrate_adapter_npz.py"),
             "--adapter", str(adapter), "--train-features", str(cache), "--out", str(calibrated),
+            *(["--lambda-zs", str(args.lambda_zs)] if args.lambda_zs is not None else []),
         ], check=True)
         adapter = calibrated
 
@@ -116,6 +120,7 @@ def main():
     rows, cls_embs, patch_embs, text_embeds, conf_embeds, lat_ms = extract_cls_and_patches(
         args.manifest, data_root, str(backbone)
     )
+    lam_zs = resolve_lambda_zs(w, args.lambda_zs)
     base_meta = {
         "created": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "git_commit": git_commit(),
@@ -126,6 +131,8 @@ def main():
         "source_groups_sha256": sha256(args.source_groups),
         "adapter": str(adapter),
         "adapter_sha256": sha256(adapter),
+        "lambda_zs": lam_zs,
+        "adapter_lambda_zs": float(w["lambda_zs"]) if "lambda_zs" in w else None,
         "command": sys.argv,
         "protocol": "independent_frozen_one_shot",
         "disjoint_manifests": [
@@ -155,7 +162,6 @@ def main():
     scale_ft = float(w.get("logit_scale", 100.0))
     gamma_src_infer = float(w.get("gamma_src_infer", w.get("gamma_src", 0.8)))
     gamma_zs = float(w.get("gamma_zs", 0.5))
-    lam_zs = float(args.lambda_zs)
     a_loc = float(args.alpha_loc)
 
     cls_ft = apply_adapter_np(cls_embs, w)
@@ -206,6 +212,15 @@ def main():
         _save_run(d, rows, data_root, dec, cos_global, prob, kn, lat_ms,
                   {**base_meta, "method": name, "source_fixed": cfg.__dict__}, logits=(zk, zo))
         dirs[name] = d
+
+    if args.component_controls:
+        for name, zk, zo in zero_shot_control_logits(res_global, res_loc, w):
+            dec, prob, kn, _ = predict_open_set(zk, zo, KNOWN, config=cfg)
+            _save_run(out_root / name, rows, data_root, dec, cos_global, prob, kn, lat_ms,
+                      {**base_meta, "method": name, "protocol": "fixed_rule_component_diagnostic",
+                       "source_fixed": cfg.__dict__, "alpha_loc": a_loc if name.startswith("zs-local") else 0.0,
+                       "top_k": args.top_k, "gamma_zs": gamma_zs if name.endswith("source-prior") else 0.0},
+                      logits=(zk, zo))
 
 
     for ref_name, ref_dir in (

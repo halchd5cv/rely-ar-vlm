@@ -36,11 +36,13 @@ sys.path.insert(0, str(ROOT / "research" / "methods"))
 from compare import compare_runs
 from eval_adapter import apply_adapter_np
 from gla_calibrator import GLAConfig, cross_validate_gla, predict_open_set, softmax
+from inference_contract import resolve_lambda_zs
 from patch_causal import (
     PATCH_CONFOUNDER_PROMPTS,
     PatchCausalConfig,
     compute_patch_causal_logits,
     extract_clearclip_patch_features,
+    zero_shot_control_logits,
 )
 from product_vision import PROMPTS, opaque_image, read_image
 from report import evaluate, render_markdown
@@ -166,6 +168,8 @@ def main():
     parser.add_argument("--manifest", type=Path, default=ROOT / "research" / "data" / "manifests" / "rely-diag-v1.csv")
     parser.add_argument("--data-root", type=Path, default=Path(os.getenv("RELY_DATA_ROOT", "/root/autodl-tmp/datasets")))
     parser.add_argument("--out-root", type=Path, required=True)
+    parser.add_argument("--component-controls", action="store_true",
+                        help="Also save the frozen raw CLS / local by prior off / on controls (requires --adapter)")
     parser.add_argument("--alpha-loc", type=float, default=0.45)
     parser.add_argument("--other-alpha-loc", type=float, default=None,
                         help="Local blend weight for 'other' prompt (default: symmetric = --alpha-loc)")
@@ -174,12 +178,14 @@ def main():
     parser.add_argument("--top-k", type=int, default=8)
     parser.add_argument("--adapter", type=Path, default=None,
                         help="Optional trained Causal-GLA Adapter (.npz) to fuse with ClearCLIP local patches")
-    parser.add_argument("--lambda-zs", type=float, default=1.0,
+    parser.add_argument("--lambda-zs", type=float, default=None,
                         help="GLA-Ens zero-shot blend weight when --adapter is provided")
     parser.add_argument("--max-ood-far", type=float, default=0.06)
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
 
+    if args.component_controls and args.adapter is None:
+        parser.error("--component-controls requires the frozen source calibration in --adapter")
     if args.adapter is not None and not args.adapter.is_file():
         parser.error(f"Adapter does not exist: {args.adapter}")
     rows, cls_embs, patch_embs, text_embeds, conf_embeds, lat_ms = extract_cls_and_patches(
@@ -276,7 +282,8 @@ def main():
         scale_ft = float(w.get("logit_scale", 100.0))
         gamma_src_infer = float(w.get("gamma_src_infer", w.get("gamma_src", 0.8)))
         gamma_zs = float(w.get("gamma_zs", 0.5))
-        lam_zs = float(args.lambda_zs)
+        lam_zs = resolve_lambda_zs(w, args.lambda_zs)
+        base_meta.update(lambda_zs=lam_zs, adapter_lambda_zs=float(w["lambda_zs"]) if "lambda_zs" in w else None)
 
         def _gla_ens_global(emb_raw, emb_ft):
             cos_zs_g = np.maximum.reduceat(emb_raw @ text_embeds.T, OFFSETS[:-1], axis=-1)
@@ -365,6 +372,15 @@ def main():
             dec, prob, kn, _ = predict_open_set(zk, zo, KNOWN, config=cfg)
             _save_run(args.out_root / f"{name}-source-fixed", rows, args.data_root, dec,
                       cos_global, prob, kn, lat_ms, {**base_meta, "method": name, "source_fixed": cfg.__dict__})
+        if args.component_controls:
+            for name, zk, zo in zero_shot_control_logits(res_global, res_loc, w):
+                dec, prob, kn, _ = predict_open_set(zk, zo, KNOWN, config=cfg)
+                _save_run(args.out_root / name, rows, args.data_root, dec, cos_global, prob, kn, lat_ms,
+                          {**base_meta, "method": name, "protocol": "fixed_rule_component_diagnostic",
+                           "source_fixed": cfg.__dict__, "alpha_loc": a_loc if name.startswith("zs-local") else 0.0,
+                           "other_alpha_loc": other_alpha if name.startswith("zs-local") else 0.0,
+                           "top_k": args.top_k, "gamma_zs": gamma_zs if name.endswith("source-prior") else 0.0},
+                          logits=(zk, zo))
 
     for tag, cand_dir in compare_targets:
         paired = compare_runs(base_dir, cand_dir)
