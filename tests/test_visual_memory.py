@@ -192,3 +192,64 @@ def test_dry_run_cli_end_to_end(tmp_path: Path) -> None:
     assert ours["accuracy"] >= attn["accuracy"]
     assert ours["evidence_recall"] > attn["evidence_recall"]
     assert ours["is_pareto_optimal"] is True
+
+
+def test_cloud_vlm_mrope_slicing_and_motion_helpers() -> None:
+    from research.visual_memory.cloud_vlm import (
+        build_keep_mask_from_visual_indices,
+        build_mcqa_prompt,
+        compute_frame_motion_weights,
+        extract_option_choice,
+        slice_multimodal_inputs_np,
+    )
+    from research.visual_memory.prepare_videomme import normalize_videomme_row
+
+    prompt = build_mcqa_prompt("What color is the shirt?", ["Red", "B. Blue", "Green", "Yellow"])
+    assert "A. Red" in prompt
+    assert "B. Blue" in prompt
+    assert "B. B. Blue" not in prompt
+
+    # Sequence of 8 tokens: [text, vis0, vis1, vis2, vis3, text, text, text]
+    visual_mask = np.array([False, True, True, True, True, False, False, False])
+    keep_mask = build_keep_mask_from_visual_indices(visual_mask, np.array([1, 3]))
+    assert keep_mask.tolist() == [True, False, True, False, True, True, True, True]
+
+    embeds = np.arange(8 * 4, dtype=np.float32).reshape(1, 8, 4)
+    attn_mask = np.ones((1, 8), dtype=np.int64)
+    pos_3d = np.arange(3 * 8, dtype=np.int64).reshape(3, 1, 8)
+
+    s_emb, s_att, s_pos = slice_multimodal_inputs_np(embeds, attn_mask, pos_3d, keep_mask)
+    assert s_emb.shape == (1, 6, 4)
+    assert s_att.shape == (1, 6)
+    assert s_pos.shape == (3, 1, 6)
+    # Kept visual position_ids correspond to indices 2 and 4 in original sequence
+    assert s_pos[0, 0].tolist() == [0, 2, 4, 5, 6, 7]
+
+    # Motion weights: frame 1 repeats frame 0 (low motion), frame 2 flips sign (high motion)
+    f0 = np.array([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]], dtype=np.float32)
+    f1 = f0.copy()
+    f2 = -f0
+    vis_seq = np.concatenate([f0, f1, f2], axis=0)
+    ts = np.array([0, 0, 1, 1, 2, 2], dtype=np.float32)
+    motion = compute_frame_motion_weights(vis_seq, ts)
+    assert np.all(motion[4:6] > motion[2:4])
+
+    choice, ent = extract_option_choice({"A": 1.0, "B": 8.0, "C": 1.0, "D": 1.0})
+    assert choice == "B"
+    assert ent < 0.15
+
+    row = normalize_videomme_row(
+        {
+            "question_id": "001-1",
+            "videoID": "vid001",
+            "duration": "Long",
+            "question": "Who?",
+            "options": ["A. Alice", "B. Bob", "C. Carol", "D. Dave"],
+            "answer": "b",
+        },
+        frame_paths=["f0.jpg", "f1.jpg"],
+    )
+    assert row["video_id"] == "vid001"
+    assert row["duration"] == "long"
+    assert row["answer"] == "B"
+    assert len(row["frame_paths"]) == 2

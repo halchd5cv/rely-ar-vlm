@@ -1,0 +1,622 @@
+"""Cloud GPU VLM evaluation pipeline for Direction 3 (Video-MME + Qwen2.5-VL / Qwen3-VL).
+
+Pure-NumPy sequence slicing, mRoPE position preservation, motion-weight, and
+MCQA option-scoring helpers live at module top level so they can be unit-tested
+locally without PyTorch or GPU hardware. PyTorch/Transformers are imported
+lazily inside `run_videomme_cloud_eval`.
+"""
+
+from __future__ import annotations
+
+import json
+import time
+from pathlib import Path
+from typing import Any, Sequence
+
+import numpy as np
+
+from research.visual_memory.compressor import (
+    AttentionTopKPruner,
+    DeconfoundedMemoryCompressor,
+    FullMemoryBaseline,
+    MemoryTokenBatch,
+    SimilarityMergePruner,
+    UniformTemporalPruner,
+)
+from research.visual_memory.metrics import (
+    compute_auabc,
+    compute_pareto_summary,
+    estimate_prefill_flops_reduction,
+    exact_mcnemar_pvalue,
+    grouped_paired_bootstrap,
+)
+
+OPTION_LETTERS = ("A", "B", "C", "D")
+
+
+def build_mcqa_prompt(question: str, options: Sequence[str]) -> str:
+    """Formats a Video-MME multiple-choice question for single-token logit scoring."""
+    formatted_opts: list[str] = []
+    for idx, opt in enumerate(options[:4]):
+        text = str(opt).strip()
+        letter = OPTION_LETTERS[idx]
+        # Avoid duplicating prefix if option already starts with "A." or "A:"
+        if len(text) >= 2 and text[0].upper() == letter and text[1] in (".", ":", ")"):
+            formatted_opts.append(text)
+        else:
+            formatted_opts.append(f"{letter}. {text}")
+    opts_block = "\n".join(formatted_opts)
+    return (
+        "Watch the video frames carefully and answer the multiple-choice question.\n"
+        f"Question: {question.strip()}\n"
+        f"{opts_block}\n"
+        "Respond with ONLY the single option letter (A, B, C, or D)."
+    )
+
+
+def build_keep_mask_from_visual_indices(
+    visual_mask: np.ndarray,
+    kept_visual_indices: np.ndarray,
+) -> np.ndarray:
+    """Builds a full-sequence boolean keep mask preserving all text tokens.
+
+    Args:
+        visual_mask: Boolean mask of shape ``(L,)`` where True marks visual tokens.
+        kept_visual_indices: Indices in ``[0, num_visual - 1]`` selected by a
+            visual memory compressor.
+
+    Returns:
+        Boolean mask of shape ``(L,)`` keeping every non-visual token and only
+        the selected visual tokens in their original sequence order.
+    """
+    vmask = np.asarray(visual_mask, dtype=bool)
+    if vmask.ndim != 1:
+        raise ValueError(f"visual_mask must be 1D, got shape {vmask.shape}")
+
+    visual_positions = np.flatnonzero(vmask)
+    keep_mask = ~vmask
+    kept_idx = np.asarray(kept_visual_indices, dtype=np.int64)
+    if kept_idx.size > 0:
+        if np.any(kept_idx < 0) or np.any(kept_idx >= visual_positions.size):
+            raise IndexError("kept_visual_indices out of bounds for visual_mask")
+        keep_mask[visual_positions[kept_idx]] = True
+    return keep_mask
+
+
+def slice_multimodal_inputs_np(
+    embeds: np.ndarray,
+    attention_mask: np.ndarray,
+    position_ids: np.ndarray,
+    keep_mask: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Slices embeddings, attention_mask, and 2D/3D mRoPE position_ids by keep_mask.
+
+    Supports both standard 2D ``position_ids`` of shape ``(B, L)`` and Qwen2.5-VL /
+    Qwen3-VL 3D multimodal RoPE ``position_ids`` of shape ``(3, B, L)``.
+    """
+    mask = np.asarray(keep_mask, dtype=bool)
+    if mask.ndim != 1:
+        raise ValueError(f"keep_mask must be 1D, got shape {mask.shape}")
+
+    sliced_embeds = embeds[:, mask, :]
+    sliced_attn = attention_mask[:, mask]
+    if position_ids.ndim == 3:
+        sliced_pos = position_ids[:, :, mask]
+    elif position_ids.ndim == 2:
+        sliced_pos = position_ids[:, mask]
+    else:
+        raise ValueError(f"Unsupported position_ids ndim={position_ids.ndim}")
+    return sliced_embeds, sliced_attn, sliced_pos
+
+
+def compute_frame_motion_weights(
+    visual_tokens: np.ndarray,
+    timestamps: np.ndarray,
+) -> np.ndarray:
+    """Computes inter-frame feature change weights as video motion/action priors.
+
+    Tokens at frame ``t`` are compared against corresponding spatial positions in
+    frame ``t - 1`` (or frame mean similarity when spatial patch counts differ).
+    Tokens exhibiting strong visual change receive higher weights, suppressing
+    static scenes across consecutive video frames.
+    """
+    tokens = np.asarray(visual_tokens, dtype=np.float32)
+    ts = np.asarray(timestamps, dtype=np.float32)
+    n = tokens.shape[0]
+    if n == 0:
+        return np.empty(0, dtype=np.float32)
+
+    norms = np.linalg.norm(tokens, axis=1, keepdims=True)
+    unit = tokens / np.maximum(norms, 1e-8)
+
+    unique_ts = np.unique(ts)
+    weights = np.ones(n, dtype=np.float32)
+    if unique_ts.size <= 1:
+        return weights
+
+    prev_idx = np.flatnonzero(ts == unique_ts[0])
+    # First frame has no prior frame; assign neutral mid-high saliency.
+    weights[prev_idx] = 0.5
+
+    for t_val in unique_ts[1:]:
+        cur_idx = np.flatnonzero(ts == t_val)
+        if cur_idx.size == prev_idx.size:
+            cos_sim = np.sum(unit[cur_idx] * unit[prev_idx], axis=1)
+            motion = 1.0 - np.clip(cos_sim, -1.0, 1.0)
+        else:
+            prev_mean = np.mean(unit[prev_idx], axis=0)
+            prev_mean /= max(float(np.linalg.norm(prev_mean)), 1e-8)
+            motion = 1.0 - np.clip(np.dot(unit[cur_idx], prev_mean), -1.0, 1.0)
+        weights[cur_idx] = np.clip(motion * 0.5, 0.0, 1.0).astype(np.float32)
+        prev_idx = cur_idx
+    return weights
+
+
+def extract_option_choice(option_logits: dict[str, float]) -> tuple[str, float]:
+    """Picks highest-logit option letter and computes normalized Shannon entropy."""
+    if not option_logits:
+        raise ValueError("option_logits must be non-empty")
+    letters = list(option_logits.keys())
+    vals = np.array([float(option_logits[k]) for k in letters], dtype=np.float64)
+    best_idx = int(np.argmax(vals))
+    if vals.size <= 1:
+        return letters[best_idx], 0.0
+
+    shifted = vals - np.max(vals)
+    probs = np.exp(shifted)
+    probs = probs / np.maximum(np.sum(probs), 1e-12)
+    probs = np.clip(probs, 1e-12, 1.0)
+    entropy = float(-np.sum(probs * np.log(probs)) / np.log(vals.size))
+    return letters[best_idx], entropy
+
+
+def _infer_visual_timestamps(
+    num_visual_tokens: int,
+    image_grid_thw: np.ndarray | None,
+    spatial_merge_size: int = 2,
+) -> np.ndarray:
+    """Assigns each visual token to its exact source frame index."""
+    if image_grid_thw is not None and image_grid_thw.ndim == 2 and image_grid_thw.shape[0] > 0:
+        merge_sq = max(int(spatial_merge_size) ** 2, 1)
+        counts = ((image_grid_thw[:, 0] * image_grid_thw[:, 1] * image_grid_thw[:, 2]) // merge_sq).astype(int)
+        if int(np.sum(counts)) == num_visual_tokens:
+            ts_parts = [np.full(int(c), float(idx), dtype=np.float32) for idx, c in enumerate(counts)]
+            return np.concatenate(ts_parts, axis=0)
+    return np.linspace(0.0, 1.0, num=max(num_visual_tokens, 1), dtype=np.float32)[:num_visual_tokens]
+
+
+def _resolve_qwen_vl_submodules(model: Any) -> dict[str, Any]:
+    """Resolves visual tower, language model, lm_head, and rope helper across Transformers 4/5."""
+    inner = getattr(model, "model", model)
+    language_model = getattr(model, "language_model", None) or getattr(inner, "language_model", None)
+    if language_model is None:
+        language_model = inner
+    visual = getattr(model, "visual", None) or getattr(inner, "visual", None)
+    lm_head = getattr(model, "lm_head", None) or model.get_output_embeddings()
+    embed_tokens = model.get_input_embeddings()
+    get_rope_index = getattr(model, "get_rope_index", None) or getattr(inner, "get_rope_index", None)
+    return {
+        "inner": inner,
+        "visual": visual,
+        "language_model": language_model,
+        "lm_head": lm_head,
+        "embed_tokens": embed_tokens,
+        "get_rope_index": get_rope_index,
+    }
+
+
+def _build_cloud_registry(method_names: Sequence[str] | None) -> dict[str, Any]:
+    """Builds baseline and ablation compressors requested for cloud evaluation."""
+    all_methods: dict[str, Any] = {
+        "FullMemoryBaseline": FullMemoryBaseline(),
+        "UniformTemporalPruner": UniformTemporalPruner(),
+        "AttentionTopKPruner": AttentionTopKPruner(),
+        "SimilarityMergePruner": SimilarityMergePruner(merge_threshold=0.90),
+        "DeconfoundedMemoryCompressor": DeconfoundedMemoryCompressor(),
+        "Ablation_wo_QueryRel": DeconfoundedMemoryCompressor(use_query_relevance=False),
+        "Ablation_wo_Redundancy": DeconfoundedMemoryCompressor(use_redundancy_suppression=False),
+        "Ablation_wo_ActionPrior": DeconfoundedMemoryCompressor(use_action_grounding=False),
+        "Ablation_wo_UncRecall": DeconfoundedMemoryCompressor(use_uncertainty_recall=False),
+    }
+    if not method_names:
+        return {
+            k: all_methods[k]
+            for k in (
+                "FullMemoryBaseline",
+                "UniformTemporalPruner",
+                "AttentionTopKPruner",
+                "SimilarityMergePruner",
+                "DeconfoundedMemoryCompressor",
+            )
+        }
+    unknown = [m for m in method_names if m not in all_methods]
+    if unknown:
+        raise ValueError(f"Unknown methods: {unknown}. Available: {list(all_methods.keys())}")
+    return {k: all_methods[k] for k in method_names}
+
+
+def run_videomme_cloud_eval(
+    *,
+    manifest_path: Path,
+    model_name: str,
+    out_dir: Path,
+    budget_ratios: tuple[float, ...] = (0.10, 0.20, 0.30, 0.50),
+    primary_ratio: float = 0.20,
+    max_samples: int | None = None,
+    method_names: Sequence[str] | None = None,
+    dtype_name: str = "bfloat16",
+) -> dict[str, Any]:
+    """Runs real GPU inference + physical visual token pruning on Video-MME."""
+    try:
+        import torch
+        from PIL import Image
+        from transformers import AutoProcessor
+    except ImportError as exc:
+        raise RuntimeError(
+            "Cloud mode requires `torch`, `transformers`, and `Pillow`."
+        ) from exc
+
+    if not manifest_path.is_file():
+        raise FileNotFoundError(
+            f"Manifest not found: {manifest_path}. "
+            "Run `python research/visual_memory/prepare_videomme.py` first."
+        )
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    with manifest_path.open("r", encoding="utf-8") as f:
+        items = [json.loads(line) for line in f if line.strip()]
+    if max_samples is not None:
+        items = items[: int(max_samples)]
+    if not items:
+        raise ValueError(f"Manifest {manifest_path} contains 0 items")
+
+    dtype_map = {
+        "bfloat16": torch.bfloat16,
+        "float16": torch.float16,
+        "float32": torch.float32,
+    }
+    torch_dtype = dtype_map.get(dtype_name, torch.bfloat16)
+
+    # Load model cleanly across Transformers 4.5x and 5.x
+    model_cls: Any
+    try:
+        from transformers import AutoModelForImageTextToText
+
+        model_cls = AutoModelForImageTextToText
+    except ImportError:
+        from transformers import Qwen2_5_VLForConditionalGeneration
+
+        model_cls = Qwen2_5_VLForConditionalGeneration
+
+    print(f"[cloud] Loading processor & model: {model_name} ({dtype_name}) ...")
+    processor = AutoProcessor.from_pretrained(model_name)
+    model = model_cls.from_pretrained(
+        model_name,
+        dtype=torch_dtype,
+        device_map="auto",
+    )
+    model.eval()
+    submods = _resolve_qwen_vl_submodules(model)
+    tokenizer = processor.tokenizer
+
+    option_token_ids = {
+        letter: tokenizer.encode(letter, add_special_tokens=False)[-1]
+        for letter in OPTION_LETTERS
+    }
+    image_token_id = getattr(model.config, "image_token_id", None)
+    if image_token_id is None:
+        image_token_id = tokenizer.convert_tokens_to_ids("<|image_pad|>")
+    spatial_merge_size = int(getattr(getattr(model.config, "vision_config", None), "spatial_merge_size", 2))
+
+    registry = _build_cloud_registry(method_names)
+    eval_budgets = sorted({*budget_ratios, primary_ratio})
+    predictions_path = out_dir / "predictions.jsonl"
+
+    # Collect per-(method, budget) raw measurements
+    metrics_store: dict[tuple[str, float], list[dict[str, Any]]] = {
+        (m_name, b): [] for m_name in registry for b in eval_budgets
+    }
+
+    with predictions_path.open("w", encoding="utf-8") as pred_f, torch.inference_mode():
+        for q_idx, item in enumerate(items):
+            pil_frames = [Image.open(p).convert("RGB") for p in item["frame_paths"]]
+            prompt_text = build_mcqa_prompt(item["question"], item["options"])
+            content = [{"type": "image", "image": img} for img in pil_frames]
+            content.append({"type": "text", "text": prompt_text})
+            messages = [{"role": "user", "content": content}]
+
+            chat_text = processor.apply_chat_template(
+                messages, tokenize=False, add_generation_prompt=True
+            )
+            inputs = processor(
+                text=[chat_text],
+                images=pil_frames,
+                padding=True,
+                return_tensors="pt",
+            ).to(model.device)
+
+            input_ids = inputs["input_ids"]
+            attention_mask = inputs["attention_mask"]
+            pixel_values = inputs["pixel_values"].to(dtype=torch_dtype)
+            image_grid_thw = inputs.get("image_grid_thw")
+
+            inputs_embeds = submods["embed_tokens"](input_ids).clone()
+            visual_mask_t = input_ids[0] == int(image_token_id)
+
+            if hasattr(model, "get_image_features"):
+                vis_feats = model.get_image_features(pixel_values, image_grid_thw)
+                if isinstance(vis_feats, (tuple, list)):
+                    vis_feats = torch.cat(list(vis_feats), dim=0)
+            else:
+                vis_out = submods["visual"](pixel_values, grid_thw=image_grid_thw)
+                vis_feats = vis_out[0] if isinstance(vis_out, (tuple, list)) else vis_out
+
+            vis_feats = vis_feats.to(device=inputs_embeds.device, dtype=inputs_embeds.dtype)
+            inputs_embeds[0, visual_mask_t] = vis_feats
+
+            if submods["get_rope_index"] is not None:
+                rope_out = submods["get_rope_index"](
+                    input_ids=input_ids,
+                    image_grid_thw=image_grid_thw,
+                    attention_mask=attention_mask,
+                )
+                position_ids = rope_out[0] if isinstance(rope_out, tuple) else rope_out
+            else:
+                seq_len = input_ids.shape[1]
+                position_ids = torch.arange(seq_len, device=input_ids.device).unsqueeze(0)
+
+            visual_mask_np = visual_mask_t.detach().cpu().numpy()
+            visual_np = vis_feats.detach().float().cpu().numpy()
+            num_vis = int(visual_np.shape[0])
+
+            grid_np = image_grid_thw.detach().cpu().numpy() if image_grid_thw is not None else None
+            timestamps_np = _infer_visual_timestamps(num_vis, grid_np, spatial_merge_size)
+            motion_weights_np = compute_frame_motion_weights(visual_np, timestamps_np)
+
+            # Query embedding: mean embedding of question text tokens after last visual token.
+            vis_pos = np.flatnonzero(visual_mask_np)
+            last_vis = int(vis_pos[-1]) if vis_pos.size > 0 else 0
+            text_tail_mask = torch.zeros_like(visual_mask_t)
+            text_tail_mask[last_vis + 1 :] = True
+            query_tensor = inputs_embeds[0, text_tail_mask].mean(dim=0)
+            query_np = query_tensor.detach().float().cpu().numpy()
+
+            # Saliency prior for FastV-style AttentionTopKPruner: dot product with global prompt/anchor tokens.
+            anchor_tensor = inputs_embeds[0, ~visual_mask_t].mean(dim=0)
+            anchor_np = anchor_tensor.detach().float().cpu().numpy()
+            vis_unit = visual_np / np.maximum(np.linalg.norm(visual_np, axis=1, keepdims=True), 1e-8)
+            anc_unit = anchor_np / max(float(np.linalg.norm(anchor_np)), 1e-8)
+            attn_prior_np = (0.5 * (np.dot(vis_unit, anc_unit) + 1.0)).astype(np.float32)
+
+            batch = MemoryTokenBatch(
+                tokens=visual_np,
+                timestamps=timestamps_np,
+                attention_scores=attn_prior_np,
+                action_weights=motion_weights_np,
+            )
+
+            # Free raw image tensors before timed LLM prefill measurements.
+            del pixel_values, inputs
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+
+            def _run_prefill(keep_mask_np: np.ndarray, override_vis: np.ndarray | None = None) -> tuple[str, float, float, int, float]:
+                keep_t = torch.from_numpy(keep_mask_np).to(device=inputs_embeds.device)
+                comp_embeds = inputs_embeds[:, keep_t, :].clone()
+                if override_vis is not None:
+                    # Replace kept visual slots with centroid-merged embeddings (for SimilarityMergePruner).
+                    kept_vis_mask = torch.from_numpy(visual_mask_np[keep_mask_np]).to(device=comp_embeds.device)
+                    comp_embeds[0, kept_vis_mask] = torch.from_numpy(override_vis).to(
+                        device=comp_embeds.device, dtype=comp_embeds.dtype
+                    )
+                comp_attn = attention_mask[:, keep_t]
+                comp_pos = position_ids[:, :, keep_t] if position_ids.ndim == 3 else position_ids[:, keep_t]
+
+                if torch.cuda.is_available():
+                    torch.cuda.reset_peak_memory_stats()
+                    torch.cuda.synchronize()
+                t0 = time.perf_counter()
+                lm_out = submods["language_model"](
+                    inputs_embeds=comp_embeds,
+                    attention_mask=comp_attn,
+                    position_ids=comp_pos,
+                    use_cache=True,
+                )
+                last_hidden = lm_out.last_hidden_state[:, -1:, :]
+                logits = submods["lm_head"](last_hidden)[0, 0]
+                if torch.cuda.is_available():
+                    torch.cuda.synchronize()
+                ttft_ms = (time.perf_counter() - t0) * 1000.0
+                peak_mb = (
+                    float(torch.cuda.max_memory_allocated() / (1024.0 * 1024.0))
+                    if torch.cuda.is_available()
+                    else 0.0
+                )
+                opt_logits = {
+                    letter: float(logits[tok_id].item())
+                    for letter, tok_id in option_token_ids.items()
+                }
+                pred_letter, vlm_entropy = extract_option_choice(opt_logits)
+                return pred_letter, vlm_entropy, ttft_ms, int(comp_embeds.shape[1]), peak_mb
+
+            for m_name, compressor in registry.items():
+                for ratio in eval_budgets:
+                    budget = num_vis if m_name == "FullMemoryBaseline" else max(1, int(round(num_vis * ratio)))
+                    res = compressor.compress(batch, query_embedding=query_np, budget=budget)
+                    keep_mask = build_keep_mask_from_visual_indices(visual_mask_np, res.kept_indices)
+                    override = res.compressed_tokens if m_name == "SimilarityMergePruner" else None
+
+                    pred_letter, vlm_entropy, ttft_ms, kv_tokens, peak_mb = _run_prefill(
+                        keep_mask, override_vis=override
+                    )
+
+                    # Genuine Pass-2 recall when DeconfoundedMemoryCompressor's VLM uncertainty is high.
+                    pass2_triggered = False
+                    if (
+                        isinstance(compressor, DeconfoundedMemoryCompressor)
+                        and compressor.use_uncertainty_recall
+                        and not res.recall_triggered
+                        and vlm_entropy > compressor.uncertainty_threshold
+                    ):
+                        res2 = compressor.compress(
+                            batch,
+                            query_embedding=query_np,
+                            budget=budget,
+                            external_uncertainty=vlm_entropy,
+                        )
+                        if res2.kept_count > res.kept_count:
+                            pass2_triggered = True
+                            keep_mask2 = build_keep_mask_from_visual_indices(
+                                visual_mask_np, res2.kept_indices
+                            )
+                            pred_letter, vlm_entropy, ttft2_ms, kv_tokens, peak_mb2 = _run_prefill(
+                                keep_mask2
+                            )
+                            ttft_ms += ttft2_ms
+                            peak_mb = max(peak_mb, peak_mb2)
+                            res = res2
+
+                    correct = float(pred_letter == item["answer"])
+                    rec = {
+                        "question_id": item["question_id"],
+                        "video_id": item["video_id"],
+                        "duration": item["duration"],
+                        "method": m_name,
+                        "budget_ratio": ratio,
+                        "answer": item["answer"],
+                        "pred": pred_letter,
+                        "correct": correct,
+                        "vlm_entropy": vlm_entropy,
+                        "ttft_ms": ttft_ms,
+                        "kv_tokens": kv_tokens,
+                        "kept_visual_tokens": res.kept_count,
+                        "original_visual_tokens": res.original_count,
+                        "compression_ratio": res.compression_ratio,
+                        "kv_saving_ratio": res.kv_saving_ratio,
+                        "peak_vram_mb": peak_mb,
+                        "recall_triggered": bool(res.recall_triggered or pass2_triggered),
+                    }
+                    metrics_store[(m_name, ratio)].append(rec)
+                    pred_f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+
+            if (q_idx + 1) % 5 == 0 or q_idx + 1 == len(items):
+                print(f"[cloud] Processed {q_idx + 1}/{len(items)} questions")
+
+    # Aggregate 3D metrics & speedup relative to FullMemoryBaseline (or max TTFT if Full absent)
+    full_ttft = (
+        float(np.mean([r["ttft_ms"] for r in metrics_store[("FullMemoryBaseline", primary_ratio)]]))
+        if ("FullMemoryBaseline", primary_ratio) in metrics_store
+        else None
+    )
+    if full_ttft is None:
+        all_ttfts = [np.mean([r["ttft_ms"] for r in metrics_store[(m, primary_ratio)]]) for m in registry]
+        full_ttft = float(max(all_ttfts))
+
+    primary_records: list[dict[str, Any]] = []
+    for m_name in registry:
+        recs = metrics_store[(m_name, primary_ratio)]
+        auabc = compute_auabc(
+            list(budget_ratios),
+            [float(np.mean([r["correct"] for r in metrics_store[(m_name, b)]])) for b in budget_ratios],
+        )
+        mean_ttft = float(np.mean([r["ttft_ms"] for r in recs]))
+        primary_records.append(
+            {
+                "method": m_name,
+                "budget_ratio": primary_ratio,
+                "accuracy": float(np.mean([r["correct"] for r in recs])),
+                "compression_ratio": float(np.mean([r["compression_ratio"] for r in recs])),
+                "kv_saving_ratio": float(np.mean([r["kv_saving_ratio"] for r in recs])),
+                "prefill_flops_reduction": float(
+                    np.mean(
+                        [
+                            estimate_prefill_flops_reduction(
+                                r["original_visual_tokens"], r["kept_visual_tokens"]
+                            )
+                            for r in recs
+                        ]
+                    )
+                ),
+                "ttft_ms": mean_ttft,
+                "speedup": float(full_ttft / max(mean_ttft, 1e-6)),
+                "peak_vram_mb": float(np.max([r["peak_vram_mb"] for r in recs])),
+                "auabc": auabc,
+                "recall_trigger_rate": float(np.mean([r["recall_triggered"] for r in recs])),
+            }
+        )
+
+    pareto_records = compute_pareto_summary(primary_records)
+
+    stats_comparisons: dict[str, Any] = {}
+    if ("DeconfoundedMemoryCompressor", primary_ratio) in metrics_store:
+        ours_recs = metrics_store[("DeconfoundedMemoryCompressor", primary_ratio)]
+        ours_scores = [r["correct"] for r in ours_recs]
+        group_ids = [r["video_id"] for r in ours_recs]
+        for base_name in registry:
+            if base_name == "DeconfoundedMemoryCompressor":
+                continue
+            base_scores = [r["correct"] for r in metrics_store[(base_name, primary_ratio)]]
+            stats_comparisons[f"Deconfounded_vs_{base_name}"] = {
+                "bootstrap": grouped_paired_bootstrap(group_ids, ours_scores, base_scores),
+                "mcnemar": exact_mcnemar_pvalue(
+                    [x > 0.5 for x in ours_scores],
+                    [x > 0.5 for x in base_scores],
+                ),
+            }
+
+    summary = {
+        "mode": "cloud",
+        "model": model_name,
+        "manifest": str(manifest_path),
+        "num_questions": len(items),
+        "num_videos": len({it["video_id"] for it in items}),
+        "primary_budget_ratio": primary_ratio,
+        "budget_ratios": list(budget_ratios),
+        "methods": pareto_records,
+        "paired_statistics": stats_comparisons,
+    }
+    (out_dir / "summary.json").write_text(
+        json.dumps(summary, indent=2, ensure_ascii=False),
+        encoding="utf-8",
+    )
+
+    md_lines = [
+        "# Video-MME Cloud GPU Evaluation Report",
+        "",
+        f"- Model: `{model_name}` (`{dtype_name}`)",
+        f"- Questions: `{len(items)}` across `{summary['num_videos']}` independent videos",
+        f"- Primary Budget Ratio: `{primary_ratio:.0%}` (AUABC grid: `{list(budget_ratios)}`)",
+        "",
+        "## 1. Main Comparison (3D Pareto: Accuracy × Compression × Real TTFT Speedup)",
+        "",
+        "| Method | Acc ↑ | Token Comp. ↑ | FLOPs Red. ↑ | TTFT (ms) ↓ | Speedup ↑ | Peak VRAM (MB) ↓ | AUABC ↑ | Pareto |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|:---:|",
+    ]
+    for r in pareto_records:
+        star = "YES" if r["is_pareto_optimal"] else "-"
+        md_lines.append(
+            f"| `{r['method']}` | {r['accuracy']:.3f} | {r['compression_ratio']:.1%} | "
+            f"{r['prefill_flops_reduction']:.1%} | {r['ttft_ms']:.2f} | "
+            f"{r['speedup']:.2f}x | {r['peak_vram_mb']:.1f} | {r['auabc']:.3f} | {star} |"
+        )
+
+    if stats_comparisons:
+        md_lines.extend(
+            [
+                "",
+                "## 2. Video-Grouped Paired Significance (vs Baselines)",
+                "",
+                "| Comparison | Mean ΔAcc | 95% Bootstrap CI | McNemar p-value |",
+                "|---|---:|---|---:|",
+            ]
+        )
+        for cname, cval in stats_comparisons.items():
+            bs = cval["bootstrap"]
+            mc = cval["mcnemar"]
+            md_lines.append(
+                f"| `{cname}` | {bs['mean_delta']:+.3f} | "
+                f"[{bs['ci_low']:+.3f}, {bs['ci_high']:+.3f}] | {mc['p_value']:.4f} |"
+            )
+
+    (out_dir / "RESULTS.md").write_text("\n".join(md_lines) + "\n", encoding="utf-8")
+    return summary

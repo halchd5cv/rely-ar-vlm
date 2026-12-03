@@ -351,25 +351,35 @@ def run_dry_run(
 
 
 def run_cloud_eval(args: argparse.Namespace) -> None:
-    """Cloud GPU execution entry point with lazy torch/transformers loading."""
-    try:
-        import torch  # noqa: F401
-        import transformers  # noqa: F401
-    except ImportError as exc:
-        raise RuntimeError(
-            "Cloud mode requires `torch` and `transformers`. "
-            "Install them in your cloud GPU environment or run `--mode dry-run` locally."
-        ) from exc
+    """Cloud GPU execution entry point dispatching by benchmark."""
+    if args.benchmark != "videomme":
+        raise NotImplementedError(
+            f"Benchmark '{args.benchmark}' is not wired yet; currently supported: 'videomme'."
+        )
 
-    out_dir = Path(args.out_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
-    # Cloud hook contract: loads model, extracts visual memory tokens + query embedding,
-    # runs DeconfoundedMemoryCompressor alongside FastV/VisionZip baselines, and writes
-    # grouped predictions. Implemented as a clean contract ready for AutoDL dataset paths.
-    raise NotImplementedError(
-        f"Cloud dataset loader for benchmark='{args.benchmark}' under '{args.data_root}' "
-        "requires downloading the target benchmark JSONL/frames first. "
-        "See docs/research/2026-12-03-visual-memory-compression-plan.md Section 5."
+    from research.visual_memory.cloud_vlm import run_videomme_cloud_eval
+
+    manifest_path = (
+        Path(args.manifest)
+        if args.manifest
+        else Path(args.data_root) / "videomme_long.jsonl"
+    )
+    budget_grid = tuple(float(x.strip()) for x in args.budget_grid.split(",") if x.strip())
+    method_names = [x.strip() for x in args.methods.split(",") if x.strip()] if args.methods else None
+
+    summary = run_videomme_cloud_eval(
+        manifest_path=manifest_path,
+        model_name=args.model,
+        out_dir=Path(args.out_dir),
+        budget_ratios=budget_grid,
+        primary_ratio=float(args.budget_ratio),
+        max_samples=args.max_samples,
+        method_names=method_names,
+        dtype_name=args.dtype,
+    )
+    print(
+        f"[cloud] Completed {summary['num_questions']} questions across "
+        f"{summary['num_videos']} videos -> {Path(args.out_dir) / 'RESULTS.md'}"
     )
 
 
@@ -378,10 +388,15 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--mode", choices=["dry-run", "cloud"], default="dry-run")
     parser.add_argument("--out-dir", type=str, default="research/results/visual_memory_dryrun")
     parser.add_argument("--budget-ratio", type=float, default=0.20)
+    parser.add_argument("--budget-grid", type=str, default="0.10,0.20,0.30,0.50")
     parser.add_argument("--num-episodes", type=int, default=30)
     parser.add_argument("--model", type=str, default="Qwen/Qwen2.5-VL-7B-Instruct")
     parser.add_argument("--benchmark", choices=["memu", "videomme", "herbench"], default="videomme")
     parser.add_argument("--data-root", type=str, default="D:/datasets")
+    parser.add_argument("--manifest", type=str, default=None)
+    parser.add_argument("--methods", type=str, default=None, help="Comma-separated method names")
+    parser.add_argument("--max-samples", type=int, default=None)
+    parser.add_argument("--dtype", choices=["bfloat16", "float16", "float32"], default="bfloat16")
     return parser.parse_args(argv)
 
 
