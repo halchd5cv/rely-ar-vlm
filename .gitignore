@@ -8,3 +8,7 @@ __pycache__/
 research/data/raw/
 research/data/audit.html
 *.bundle
+
+# Keep locally authored PowerPoint files outside future repository snapshots.
+*.ppt
+*.pptx
