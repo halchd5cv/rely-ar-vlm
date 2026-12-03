@@ -298,3 +298,110 @@ def test_compute_rope_position_ids_v4_and_v5_signatures() -> None:
         rope_v5, input_ids=input_ids, attention_mask=attn_mask, image_grid_thw=None, visual_mask=vis_mask
     )
     assert pos_v5.shape == (3, 1, 5)
+
+
+def test_temporal_coverage_prevents_frame_starvation() -> None:
+    # 4 frames x 3 tokens = 12 tokens; frame 0 has bursty highest attention/action scores
+    dim = 8
+    tokens = np.eye(12, dim, dtype=np.float32)
+    timestamps = np.repeat(np.arange(4, dtype=np.float32), 3)
+    attn = np.array([0.99, 0.98, 0.97] + [0.1] * 9, dtype=np.float32)
+    action = np.array([0.99, 0.98, 0.97] + [0.1] * 9, dtype=np.float32)
+    query = tokens[0].copy()
+    batch = MemoryTokenBatch(tokens=tokens, timestamps=timestamps, attention_scores=attn, action_weights=action)
+
+    flat = DeconfoundedMemoryCompressor(
+        use_temporal_coverage=False, use_uncertainty_recall=False
+    ).compress(batch, query_embedding=query, budget=4)
+    # Flat mode concentrates on frame 0 and can starve later frames
+    assert np.unique(timestamps[flat.kept_indices]).size < 4
+
+    covered = DeconfoundedMemoryCompressor(
+        use_temporal_coverage=True, min_tokens_per_frame=1, use_uncertainty_recall=False
+    ).compress(batch, query_embedding=query, budget=4)
+    assert covered.kept_count == 4
+    assert np.unique(timestamps[covered.kept_indices]).size == 4
+
+    # Budget < num_frames selects uniformly spaced frames
+    sub = DeconfoundedMemoryCompressor(
+        use_temporal_coverage=True, min_tokens_per_frame=1, use_uncertainty_recall=False
+    ).compress(batch, query_embedding=query, budget=2)
+    assert sub.kept_count == 2
+    assert sub.kept_indices.tolist() == [0, 9] or np.unique(timestamps[sub.kept_indices]).size == 2
+
+
+def test_defer_recall_to_external_vlm_entropy() -> None:
+    batch, query = _make_cluttered_batch()
+    comp = DeconfoundedMemoryCompressor(
+        use_uncertainty_recall=True,
+        defer_recall_to_external=True,
+        uncertainty_threshold=0.55,
+        recall_budget_fraction=0.25,
+    )
+    # Pass 1: no external_uncertainty -> no recall triggered -> keeps main_budget (3 < 4)
+    res1 = comp.compress(batch, query_embedding=query, budget=4)
+    assert res1.recall_triggered is False
+    assert res1.kept_count == 3
+
+    # Pass 2: external VLM entropy exceeds 0.55 -> triggers recall -> keeps full budget 4
+    res2 = comp.compress(batch, query_embedding=query, budget=4, external_uncertainty=0.80)
+    assert res2.recall_triggered is True
+    assert res2.kept_count == 4
+
+
+def test_extract_shallow_layer_hidden_short_circuits() -> None:
+    from research.visual_memory.cloud_vlm import _extract_shallow_layer_hidden
+
+    class _DummyTensor:
+        def __init__(self, val: float) -> None:
+            self.arr = np.full((1, 4, 3), val, dtype=np.float32)
+            self.ndim = 3
+
+        def detach(self):
+            return self
+
+    class _DummyLayer:
+        def __init__(self, idx: int, calls: list[int]) -> None:
+            self.idx = idx
+            self.calls = calls
+            self.hooks: list = []
+
+        def register_forward_hook(self, fn):
+            self.hooks.append(fn)
+
+            class _Handle:
+                def __init__(self, hooks, fn):
+                    self.hooks = hooks
+                    self.fn = fn
+
+                def remove(self):
+                    if self.fn in self.hooks:
+                        self.hooks.remove(self.fn)
+
+            return _Handle(self.hooks, fn)
+
+        def __call__(self, x):
+            self.calls.append(self.idx)
+            out = _DummyTensor(float(self.idx + 10))
+            for h in list(self.hooks):
+                h(self, (x,), out)
+            return out
+
+    class _DummyLM:
+        def __init__(self) -> None:
+            self.calls: list[int] = []
+            self.layers = [_DummyLayer(i, self.calls) for i in range(5)]
+
+        def __call__(self, inputs_embeds, attention_mask=None, position_ids=None, use_cache=False):
+            x = inputs_embeds
+            for layer in self.layers:
+                x = layer(x)
+            return x
+
+    lm = _DummyLM()
+    emb = _DummyTensor(0.0)
+    out = _extract_shallow_layer_hidden(lm, emb, None, None, probe_layer=2)
+    assert np.allclose(out.arr, 12.0)
+    # Layers 0, 1, 2 ran; layers 3, 4 short-circuited and never executed; hook removed.
+    assert lm.calls == [0, 1, 2]
+    assert lm.layers[2].hooks == []

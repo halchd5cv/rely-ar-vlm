@@ -13,9 +13,9 @@
 | `AttentionTopKPruner` | 0.000 | 0.000 | 80.2% | 96.1% | 2.51x | 0.083 | - |
 | `SimilarityMergePruner` | 1.000 | 1.000 | 80.2% | 96.1% | 2.51x | 1.000 | - |
 | `DeconfoundedMemoryCompressor` | 1.000 | 1.000 | 84.9% | 97.7% | 2.75x | 1.000 | YES |
-| `Ablation_wo_QueryRel` | 1.000 | 0.542 | 80.2% | 96.1% | 2.51x | 1.000 | - |
+| `Ablation_wo_QueryRel` | 1.000 | 0.583 | 80.2% | 96.1% | 2.51x | 1.000 | - |
 | `Ablation_wo_Redundancy` | 1.000 | 1.000 | 84.7% | 97.7% | 2.74x | 1.000 | - |
-| `Ablation_wo_ActionPrior` | 1.000 | 0.992 | 84.9% | 97.7% | 2.75x | 1.000 | YES |
+| `Ablation_wo_ActionPrior` | 1.000 | 0.983 | 84.9% | 97.7% | 2.75x | 1.000 | YES |
 | `Ablation_wo_UncRecall` | 1.000 | 1.000 | 80.2% | 96.1% | 2.51x | 1.000 | - |
 
 ## 2. Trajectory-Grouped Paired Significance (vs Baselines)

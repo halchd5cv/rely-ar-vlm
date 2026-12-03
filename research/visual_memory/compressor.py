@@ -307,6 +307,9 @@ class DeconfoundedMemoryCompressor:
         use_redundancy_suppression: bool = True,
         use_action_grounding: bool = True,
         use_uncertainty_recall: bool = True,
+        use_temporal_coverage: bool = True,
+        min_tokens_per_frame: int = 1,
+        defer_recall_to_external: bool = False,
         alpha_rel: float = 0.45,
         alpha_nov: float = 0.35,
         alpha_act: float = 0.20,
@@ -321,6 +324,9 @@ class DeconfoundedMemoryCompressor:
         self.use_redundancy_suppression = bool(use_redundancy_suppression)
         self.use_action_grounding = bool(use_action_grounding)
         self.use_uncertainty_recall = bool(use_uncertainty_recall)
+        self.use_temporal_coverage = bool(use_temporal_coverage)
+        self.min_tokens_per_frame = max(int(min_tokens_per_frame), 0)
+        self.defer_recall_to_external = bool(defer_recall_to_external)
         self.alpha_rel = float(alpha_rel)
         self.alpha_nov = float(alpha_nov)
         self.alpha_act = float(alpha_act)
@@ -330,6 +336,59 @@ class DeconfoundedMemoryCompressor:
         self.uncertainty_threshold = float(uncertainty_threshold)
         self.recall_budget_fraction = float(recall_budget_fraction)
         self.temperature = max(float(temperature), 1e-4)
+
+    @staticmethod
+    def _select_with_temporal_coverage(
+        scores: np.ndarray,
+        timestamps: np.ndarray,
+        budget: int,
+        min_per_frame: int = 1,
+    ) -> np.ndarray:
+        """Two-tier temporal-spatial selection: frame skeleton + keyframe focus.
+
+        Guarantees full temporal span coverage first so bursty high-scoring frames
+        cannot starve the rest of the video/trajectory, then allocates remaining
+        budget globally to the highest-scoring keyframe tokens.
+        """
+        n = scores.shape[0]
+        if budget <= 0 or n == 0:
+            return np.empty(0, dtype=np.int64)
+        if budget >= n:
+            return np.arange(n, dtype=np.int64)
+
+        unique_ts = np.unique(timestamps)
+        num_frames = unique_ts.size
+        if num_frames <= 1 or min_per_frame <= 0:
+            return np.argsort(-scores, kind="stable")[:budget]
+
+        chosen: list[int] = []
+        chosen_mask = np.zeros(n, dtype=bool)
+
+        if budget < num_frames:
+            frame_positions = np.unique(np.linspace(0, num_frames - 1, num=budget, dtype=np.int64))
+            for fp in frame_positions:
+                f_idx = np.flatnonzero(timestamps == unique_ts[fp])
+                best_local = int(f_idx[int(np.argmax(scores[f_idx]))])
+                chosen.append(best_local)
+                chosen_mask[best_local] = True
+        else:
+            per_frame = max(1, min(min_per_frame, budget // num_frames))
+            for t_val in unique_ts:
+                f_idx = np.flatnonzero(timestamps == t_val)
+                order = np.argsort(-scores[f_idx], kind="stable")[:per_frame]
+                for idx in f_idx[order]:
+                    i_int = int(idx)
+                    if not chosen_mask[i_int]:
+                        chosen.append(i_int)
+                        chosen_mask[i_int] = True
+
+        rem = budget - len(chosen)
+        if rem > 0:
+            unselected = np.flatnonzero(~chosen_mask)
+            extra_order = np.argsort(-scores[unselected], kind="stable")[:rem]
+            chosen.extend(int(x) for x in unselected[extra_order])
+
+        return np.asarray(chosen[:budget], dtype=np.int64)
 
     def _compute_temporal_novelty(self, batch: MemoryTokenBatch) -> tuple[np.ndarray, np.ndarray]:
         """Returns (novelty_1_minus_rho, max_prior_cosine_similarity)."""
@@ -426,14 +485,24 @@ class DeconfoundedMemoryCompressor:
                 k - 1,
             )
             main_budget = k - recall_budget
-            ranked = np.argsort(-scores, kind="stable")
-            main_indices = ranked[:main_budget]
-            candidate_pool = ranked[main_budget:]
+            if self.use_temporal_coverage:
+                main_indices = self._select_with_temporal_coverage(
+                    scores, batch.timestamps, main_budget, self.min_tokens_per_frame
+                )
+            else:
+                main_indices = np.argsort(-scores, kind="stable")[:main_budget]
 
-            entropy_input = raw_rel[main_indices] if self.use_query_relevance else scores[main_indices]
-            uncertainty = self._normalized_entropy(entropy_input, self.temperature)
-            if external_uncertainty is not None:
-                uncertainty = max(uncertainty, float(external_uncertainty))
+            selected_mask = np.zeros(n, dtype=bool)
+            selected_mask[main_indices] = True
+            candidate_pool = np.flatnonzero(~selected_mask)
+
+            if self.defer_recall_to_external:
+                uncertainty = float(external_uncertainty) if external_uncertainty is not None else 0.0
+            else:
+                entropy_input = raw_rel[main_indices] if self.use_query_relevance else scores[main_indices]
+                uncertainty = self._normalized_entropy(entropy_input, self.temperature)
+                if external_uncertainty is not None:
+                    uncertainty = max(uncertainty, float(external_uncertainty))
 
             if uncertainty > self.uncertainty_threshold and candidate_pool.size > 0:
                 recall_triggered = True
@@ -443,7 +512,12 @@ class DeconfoundedMemoryCompressor:
             else:
                 selected = main_indices
         else:
-            selected = np.argsort(-scores, kind="stable")[:k]
+            if self.use_temporal_coverage:
+                selected = self._select_with_temporal_coverage(
+                    scores, batch.timestamps, k, self.min_tokens_per_frame
+                )
+            else:
+                selected = np.argsort(-scores, kind="stable")[:k]
 
         return _build_result(
             batch,

@@ -257,6 +257,55 @@ def _compute_rope_position_ids(
     return rope_out[0] if isinstance(rope_out, tuple) else rope_out
 
 
+class _ProbeStopException(Exception):
+    """Internal control-flow signal used to halt LLM forward right after probe_layer."""
+
+
+def _extract_shallow_layer_hidden(
+    language_model: Any,
+    inputs_embeds: Any,
+    attention_mask: Any,
+    position_ids: Any,
+    probe_layer: int = 2,
+) -> Any:
+    """Extracts aligned multimodal hidden states from `language_model.layers[probe_layer]`.
+
+    Short-circuits immediately after `probe_layer` via a temporary forward hook
+    so deeper layers (> probe_layer) do not execute. Falls back to `inputs_embeds`
+    if `probe_layer <= 0` or no `.layers` module list is exposed.
+    """
+    if probe_layer <= 0:
+        return inputs_embeds
+    layers = getattr(language_model, "layers", None)
+    if layers is None or len(layers) <= probe_layer:
+        return inputs_embeds
+
+    captured: list[Any] = []
+
+    def _hook(_module: Any, _inp: Any, output: Any) -> None:
+        tensor = output[0] if isinstance(output, (tuple, list)) else output
+        if getattr(tensor, "ndim", 3) == 2:
+            tensor = tensor.unsqueeze(0)
+        captured.append(tensor.detach())
+        raise _ProbeStopException()
+
+    handle = layers[probe_layer].register_forward_hook(_hook)
+    try:
+        try:
+            language_model(
+                inputs_embeds=inputs_embeds,
+                attention_mask=attention_mask,
+                position_ids=position_ids,
+                use_cache=False,
+            )
+        except _ProbeStopException:
+            pass
+    finally:
+        handle.remove()
+
+    return captured[0] if captured else inputs_embeds
+
+
 def _resolve_qwen_vl_submodules(model: Any) -> dict[str, Any]:
     """Resolves visual tower, language model, lm_head, and rope helper across Transformers 4/5."""
     inner = getattr(model, "model", model)
@@ -279,16 +328,26 @@ def _resolve_qwen_vl_submodules(model: Any) -> dict[str, Any]:
 
 def _build_cloud_registry(method_names: Sequence[str] | None) -> dict[str, Any]:
     """Builds baseline and ablation compressors requested for cloud evaluation."""
+    v2_kwargs = dict(
+        use_temporal_coverage=True,
+        min_tokens_per_frame=1,
+        defer_recall_to_external=True,
+        uncertainty_threshold=0.55,
+    )
     all_methods: dict[str, Any] = {
         "FullMemoryBaseline": FullMemoryBaseline(),
         "UniformTemporalPruner": UniformTemporalPruner(),
         "AttentionTopKPruner": AttentionTopKPruner(),
         "SimilarityMergePruner": SimilarityMergePruner(merge_threshold=0.90),
-        "DeconfoundedMemoryCompressor": DeconfoundedMemoryCompressor(),
-        "Ablation_wo_QueryRel": DeconfoundedMemoryCompressor(use_query_relevance=False),
-        "Ablation_wo_Redundancy": DeconfoundedMemoryCompressor(use_redundancy_suppression=False),
-        "Ablation_wo_ActionPrior": DeconfoundedMemoryCompressor(use_action_grounding=False),
-        "Ablation_wo_UncRecall": DeconfoundedMemoryCompressor(use_uncertainty_recall=False),
+        "DeconfoundedMemoryCompressor": DeconfoundedMemoryCompressor(**v2_kwargs),
+        "Deconfounded_v1_Flat": DeconfoundedMemoryCompressor(
+            use_temporal_coverage=False,
+            defer_recall_to_external=False,
+        ),
+        "Ablation_wo_QueryRel": DeconfoundedMemoryCompressor(use_query_relevance=False, **v2_kwargs),
+        "Ablation_wo_Redundancy": DeconfoundedMemoryCompressor(use_redundancy_suppression=False, **v2_kwargs),
+        "Ablation_wo_ActionPrior": DeconfoundedMemoryCompressor(use_action_grounding=False, **v2_kwargs),
+        "Ablation_wo_UncRecall": DeconfoundedMemoryCompressor(use_uncertainty_recall=False, **v2_kwargs),
     }
     if not method_names:
         return {
@@ -317,6 +376,7 @@ def run_videomme_cloud_eval(
     max_samples: int | None = None,
     method_names: Sequence[str] | None = None,
     dtype_name: str = "bfloat16",
+    probe_layer: int = 2,
 ) -> dict[str, Any]:
     """Runs real GPU inference + physical visual token pruning on Video-MME."""
     try:
@@ -435,37 +495,56 @@ def run_videomme_cloud_eval(
             )
 
             visual_mask_np = visual_mask_t.detach().cpu().numpy()
-            visual_np = vis_feats.detach().float().cpu().numpy()
-            num_vis = int(visual_np.shape[0])
+            raw_visual_np = vis_feats.detach().float().cpu().numpy()
+            num_vis = int(raw_visual_np.shape[0])
 
             grid_np = image_grid_thw.detach().cpu().numpy() if image_grid_thw is not None else None
             timestamps_np = _infer_visual_timestamps(num_vis, grid_np, spatial_merge_size)
-            motion_weights_np = compute_frame_motion_weights(visual_np, timestamps_np)
+            motion_weights_np = compute_frame_motion_weights(raw_visual_np, timestamps_np)
 
-            # Query embedding: mean embedding of question text tokens after last visual token.
+            # Extract shallow LLM layer hidden states so visual & query tokens share an aligned space.
+            probe_hidden = _extract_shallow_layer_hidden(
+                submods["language_model"],
+                inputs_embeds=inputs_embeds,
+                attention_mask=attention_mask,
+                position_ids=position_ids,
+                probe_layer=probe_layer,
+            )
+            aligned_visual_np = probe_hidden[0, visual_mask_t].detach().float().cpu().numpy()
+
+            # Query embedding: mean aligned embedding of question text tokens after last visual token.
             vis_pos = np.flatnonzero(visual_mask_np)
             last_vis = int(vis_pos[-1]) if vis_pos.size > 0 else 0
             text_tail_mask = torch.zeros_like(visual_mask_t)
             text_tail_mask[last_vis + 1 :] = True
-            query_tensor = inputs_embeds[0, text_tail_mask].mean(dim=0)
+            query_tensor = probe_hidden[0, text_tail_mask].mean(dim=0)
             query_np = query_tensor.detach().float().cpu().numpy()
 
-            # Saliency prior for FastV-style AttentionTopKPruner: dot product with global prompt/anchor tokens.
-            anchor_tensor = inputs_embeds[0, ~visual_mask_t].mean(dim=0)
+            # Saliency prior for FastV-style AttentionTopKPruner: dot product with aligned non-visual tokens.
+            anchor_tensor = probe_hidden[0, ~visual_mask_t].mean(dim=0)
             anchor_np = anchor_tensor.detach().float().cpu().numpy()
-            vis_unit = visual_np / np.maximum(np.linalg.norm(visual_np, axis=1, keepdims=True), 1e-8)
+            vis_unit = aligned_visual_np / np.maximum(
+                np.linalg.norm(aligned_visual_np, axis=1, keepdims=True), 1e-8
+            )
             anc_unit = anchor_np / max(float(np.linalg.norm(anchor_np)), 1e-8)
             attn_prior_np = (0.5 * (np.dot(vis_unit, anc_unit) + 1.0)).astype(np.float32)
 
             batch = MemoryTokenBatch(
-                tokens=visual_np,
+                tokens=aligned_visual_np,
+                timestamps=timestamps_np,
+                attention_scores=attn_prior_np,
+                action_weights=motion_weights_np,
+            )
+            # Keep Layer-0 embedding batch for SimilarityMergePruner so merged tokens match inputs_embeds.
+            raw_batch = MemoryTokenBatch(
+                tokens=raw_visual_np,
                 timestamps=timestamps_np,
                 attention_scores=attn_prior_np,
                 action_weights=motion_weights_np,
             )
 
             # Free raw image tensors before timed LLM prefill measurements.
-            del pixel_values, inputs
+            del pixel_values, inputs, probe_hidden
             if torch.cuda.is_available():
                 torch.cuda.empty_cache()
 
@@ -511,7 +590,8 @@ def run_videomme_cloud_eval(
             for m_name, compressor in registry.items():
                 for ratio in eval_budgets:
                     budget = num_vis if m_name == "FullMemoryBaseline" else max(1, int(round(num_vis * ratio)))
-                    res = compressor.compress(batch, query_embedding=query_np, budget=budget)
+                    active_batch = raw_batch if m_name == "SimilarityMergePruner" else batch
+                    res = compressor.compress(active_batch, query_embedding=query_np, budget=budget)
                     keep_mask = build_keep_mask_from_visual_indices(visual_mask_np, res.kept_indices)
                     override = res.compressed_tokens if m_name == "SimilarityMergePruner" else None
 
@@ -658,15 +738,16 @@ def run_videomme_cloud_eval(
         "",
         "## 1. Main Comparison (3D Pareto: Accuracy × Compression × Real TTFT Speedup)",
         "",
-        "| Method | Acc ↑ | Token Comp. ↑ | FLOPs Red. ↑ | TTFT (ms) ↓ | Speedup ↑ | Peak VRAM (MB) ↓ | AUABC ↑ | Pareto |",
-        "|---|---:|---:|---:|---:|---:|---:|---:|:---:|",
+        "| Method | Acc ↑ | Token Comp. ↑ | FLOPs Red. ↑ | TTFT (ms) ↓ | Speedup ↑ | Peak VRAM (MB) ↓ | Recall % | AUABC ↑ | Pareto |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|:---:|",
     ]
     for r in pareto_records:
         star = "YES" if r["is_pareto_optimal"] else "-"
         md_lines.append(
             f"| `{r['method']}` | {r['accuracy']:.3f} | {r['compression_ratio']:.1%} | "
             f"{r['prefill_flops_reduction']:.1%} | {r['ttft_ms']:.2f} | "
-            f"{r['speedup']:.2f}x | {r['peak_vram_mb']:.1f} | {r['auabc']:.3f} | {star} |"
+            f"{r['speedup']:.2f}x | {r['peak_vram_mb']:.1f} | "
+            f"{r['recall_trigger_rate']:.1%} | {r['auabc']:.3f} | {star} |"
         )
 
     if stats_comparisons:

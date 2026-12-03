@@ -20,7 +20,7 @@
       "speedup": 1.0,
       "auabc": 1.0,
       "recall_trigger_rate": 0.0,
-      "compressor_overhead_ms": 0.02131666891121616,
+      "compressor_overhead_ms": 0.024796663395439584,
       "is_pareto_optimal": false
     },
     {
@@ -34,7 +34,7 @@
       "speedup": 2.509803921568627,
       "auabc": 0.825,
       "recall_trigger_rate": 0.0,
-      "compressor_overhead_ms": 0.05514000658877194,
+      "compressor_overhead_ms": 0.03925333633863678,
       "is_pareto_optimal": false
     },
     {
@@ -48,7 +48,7 @@
       "speedup": 2.509803921568627,
       "auabc": 0.08333333333333333,
       "recall_trigger_rate": 0.0,
-      "compressor_overhead_ms": 0.07710333447903395,
+      "compressor_overhead_ms": 0.05588999677759906,
       "is_pareto_optimal": false
     },
     {
@@ -62,7 +62,7 @@
       "speedup": 2.509803921568627,
       "auabc": 1.0,
       "recall_trigger_rate": 0.0,
-      "compressor_overhead_ms": 2.557563333539292,
+      "compressor_overhead_ms": 2.830283331180302,
       "is_pareto_optimal": false
     },
     {
@@ -76,21 +76,21 @@
       "speedup": 2.75268817204301,
       "auabc": 1.0,
       "recall_trigger_rate": 0.0,
-      "compressor_overhead_ms": 0.33481000282336026,
+      "compressor_overhead_ms": 0.58266666601412,
       "is_pareto_optimal": true
     },
     {
       "method": "Ablation_wo_QueryRel",
       "budget_ratio": 0.2,
       "accuracy": 1.0,
-      "evidence_recall": 0.5416666666666666,
+      "evidence_recall": 0.5833333333333334,
       "compression_ratio": 0.8020833333333331,
       "kv_saving_ratio": 0.8020833333333331,
       "prefill_flops_reduction": 0.9608289930555559,
       "speedup": 2.509803921568627,
       "auabc": 1.0,
       "recall_trigger_rate": 1.0,
-      "compressor_overhead_ms": 0.32337999922068167,
+      "compressor_overhead_ms": 0.5151066686570024,
       "is_pareto_optimal": false
     },
     {
@@ -104,21 +104,21 @@
       "speedup": 2.743837084673096,
       "auabc": 1.0,
       "recall_trigger_rate": 0.03333333333333333,
-      "compressor_overhead_ms": 0.15440000085315356,
+      "compressor_overhead_ms": 0.2772400010144338,
       "is_pareto_optimal": false
     },
     {
       "method": "Ablation_wo_ActionPrior",
       "budget_ratio": 0.2,
       "accuracy": 1.0,
-      "evidence_recall": 0.9916666666666667,
+      "evidence_recall": 0.9833333333333333,
       "compression_ratio": 0.8489583333333331,
       "kv_saving_ratio": 0.8489583333333331,
       "prefill_flops_reduction": 0.9771864149305559,
       "speedup": 2.75268817204301,
       "auabc": 1.0,
       "recall_trigger_rate": 0.0,
-      "compressor_overhead_ms": 0.3543399992243697,
+      "compressor_overhead_ms": 0.464236664508159,
       "is_pareto_optimal": true
     },
     {
@@ -132,7 +132,7 @@
       "speedup": 2.509803921568627,
       "auabc": 1.0,
       "recall_trigger_rate": 0.0,
-      "compressor_overhead_ms": 0.31776333053130656,
+      "compressor_overhead_ms": 0.470906665820318,
       "is_pareto_optimal": false
     }
   ],
