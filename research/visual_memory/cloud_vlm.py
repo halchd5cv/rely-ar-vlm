@@ -328,26 +328,37 @@ def _resolve_qwen_vl_submodules(model: Any) -> dict[str, Any]:
 
 def _build_cloud_registry(method_names: Sequence[str] | None) -> dict[str, Any]:
     """Builds baseline and ablation compressors requested for cloud evaluation."""
-    v2_kwargs = dict(
-        use_temporal_coverage=True,
-        min_tokens_per_frame=1,
+    v3_kwargs = dict(
+        use_structured_frame_budget=True,
+        keyframe_fraction=0.25,
+        keyframe_budget_share=0.65,
+        frame_redundancy_threshold=0.96,
+        intra_frame_uniform_ratio=0.70,
         defer_recall_to_external=True,
-        uncertainty_threshold=0.55,
+        uncertainty_threshold=0.78,
     )
     all_methods: dict[str, Any] = {
         "FullMemoryBaseline": FullMemoryBaseline(),
         "UniformTemporalPruner": UniformTemporalPruner(),
         "AttentionTopKPruner": AttentionTopKPruner(),
         "SimilarityMergePruner": SimilarityMergePruner(merge_threshold=0.90),
-        "DeconfoundedMemoryCompressor": DeconfoundedMemoryCompressor(**v2_kwargs),
+        "DeconfoundedMemoryCompressor": DeconfoundedMemoryCompressor(**v3_kwargs),
+        "Deconfounded_v2_TokenCov": DeconfoundedMemoryCompressor(
+            use_structured_frame_budget=False,
+            use_temporal_coverage=True,
+            min_tokens_per_frame=1,
+            defer_recall_to_external=True,
+            uncertainty_threshold=0.78,
+        ),
         "Deconfounded_v1_Flat": DeconfoundedMemoryCompressor(
+            use_structured_frame_budget=False,
             use_temporal_coverage=False,
             defer_recall_to_external=False,
         ),
-        "Ablation_wo_QueryRel": DeconfoundedMemoryCompressor(use_query_relevance=False, **v2_kwargs),
-        "Ablation_wo_Redundancy": DeconfoundedMemoryCompressor(use_redundancy_suppression=False, **v2_kwargs),
-        "Ablation_wo_ActionPrior": DeconfoundedMemoryCompressor(use_action_grounding=False, **v2_kwargs),
-        "Ablation_wo_UncRecall": DeconfoundedMemoryCompressor(use_uncertainty_recall=False, **v2_kwargs),
+        "Ablation_wo_QueryRel": DeconfoundedMemoryCompressor(use_query_relevance=False, **v3_kwargs),
+        "Ablation_wo_Redundancy": DeconfoundedMemoryCompressor(use_redundancy_suppression=False, **v3_kwargs),
+        "Ablation_wo_ActionPrior": DeconfoundedMemoryCompressor(use_action_grounding=False, **v3_kwargs),
+        "Ablation_wo_UncRecall": DeconfoundedMemoryCompressor(use_uncertainty_recall=False, **v3_kwargs),
     }
     if not method_names:
         return {

@@ -310,6 +310,11 @@ class DeconfoundedMemoryCompressor:
         use_temporal_coverage: bool = True,
         min_tokens_per_frame: int = 1,
         defer_recall_to_external: bool = False,
+        use_structured_frame_budget: bool = False,
+        keyframe_fraction: float = 0.25,
+        keyframe_budget_share: float = 0.65,
+        frame_redundancy_threshold: float = 0.96,
+        intra_frame_uniform_ratio: float = 0.70,
         alpha_rel: float = 0.45,
         alpha_nov: float = 0.35,
         alpha_act: float = 0.20,
@@ -327,6 +332,11 @@ class DeconfoundedMemoryCompressor:
         self.use_temporal_coverage = bool(use_temporal_coverage)
         self.min_tokens_per_frame = max(int(min_tokens_per_frame), 0)
         self.defer_recall_to_external = bool(defer_recall_to_external)
+        self.use_structured_frame_budget = bool(use_structured_frame_budget)
+        self.keyframe_fraction = float(keyframe_fraction)
+        self.keyframe_budget_share = float(keyframe_budget_share)
+        self.frame_redundancy_threshold = float(frame_redundancy_threshold)
+        self.intra_frame_uniform_ratio = float(intra_frame_uniform_ratio)
         self.alpha_rel = float(alpha_rel)
         self.alpha_nov = float(alpha_nov)
         self.alpha_act = float(alpha_act)
@@ -390,6 +400,156 @@ class DeconfoundedMemoryCompressor:
 
         return np.asarray(chosen[:budget], dtype=np.int64)
 
+    @staticmethod
+    def _distribute_frame_budget(
+        frame_ids: list[int],
+        frame_indices: list[np.ndarray],
+        frame_importance: np.ndarray,
+        total_budget: int,
+    ) -> dict[int, int]:
+        """Allocates `total_budget` across `frame_ids` proportional to importance, capped by capacity."""
+        alloc = {fid: 0 for fid in frame_ids}
+        if total_budget <= 0 or not frame_ids:
+            return alloc
+
+        weights = np.array([max(float(frame_importance[fid]), 0.0) + 0.1 for fid in frame_ids], dtype=np.float64)
+        weights /= np.sum(weights)
+        for fid, w in zip(frame_ids, weights):
+            cap = int(frame_indices[fid].size)
+            alloc[fid] = min(cap, int(np.floor(total_budget * w)))
+
+        leftover = total_budget - sum(alloc.values())
+        ranked_fids = sorted(frame_ids, key=lambda fid: float(frame_importance[fid]), reverse=True)
+        while leftover > 0:
+            progressed = False
+            for fid in ranked_fids:
+                if leftover <= 0:
+                    break
+                if alloc[fid] < int(frame_indices[fid].size):
+                    alloc[fid] += 1
+                    leftover -= 1
+                    progressed = True
+            if not progressed:
+                break
+        return alloc
+
+    @staticmethod
+    def _select_intra_frame_coherent(
+        f_idx: np.ndarray,
+        scores: np.ndarray,
+        count: int,
+        uniform_ratio: float = 0.70,
+    ) -> list[int]:
+        """Selects `count` tokens inside a single frame preserving 2D spatial layout + top peaks."""
+        if count <= 0 or f_idx.size == 0:
+            return []
+        if count >= f_idx.size:
+            return [int(x) for x in f_idx]
+
+        n_unif = max(1, min(count, int(round(count * uniform_ratio))))
+        stride_pos = np.unique(np.linspace(0, f_idx.size - 1, num=n_unif, dtype=np.int64))
+        chosen_mask = np.zeros(f_idx.size, dtype=bool)
+        chosen_mask[stride_pos] = True
+        picked = [int(x) for x in f_idx[stride_pos]]
+
+        rem = count - len(picked)
+        if rem > 0:
+            rem_local = np.flatnonzero(~chosen_mask)
+            top_local = rem_local[np.argsort(-scores[f_idx[rem_local]], kind="stable")[:rem]]
+            picked.extend(int(x) for x in f_idx[top_local])
+        return picked
+
+    def _select_with_structured_frame_budget(
+        self,
+        norm_tokens: np.ndarray,
+        scores: np.ndarray,
+        timestamps: np.ndarray,
+        budget: int,
+    ) -> np.ndarray:
+        """Frame-budgeted spatial-coherent selection (v3).
+
+        Scores each frame via top-10% patch relevance + inter-frame cosine novelty,
+        skips near-duplicate static context frames, concentrates `keyframe_budget_share`
+        on Top-M keyframes, and keeps a spatially uniform stride inside every kept frame
+        so 2D spatial structure stays readable to the VLM.
+        """
+        n = scores.shape[0]
+        if budget <= 0 or n == 0:
+            return np.empty(0, dtype=np.int64)
+        if budget >= n:
+            return np.arange(n, dtype=np.int64)
+
+        unique_ts = np.unique(timestamps)
+        num_frames = unique_ts.size
+        if num_frames <= 1:
+            f_idx = np.arange(n, dtype=np.int64)
+            return np.asarray(
+                self._select_intra_frame_coherent(f_idx, scores, budget, self.intra_frame_uniform_ratio),
+                dtype=np.int64,
+            )
+
+        frame_indices = [np.flatnonzero(timestamps == t_val) for t_val in unique_ts]
+        if budget < num_frames:
+            frame_positions = np.unique(np.linspace(0, num_frames - 1, num=budget, dtype=np.int64))
+            chosen = [
+                int(frame_indices[fp][int(np.argmax(scores[frame_indices[fp]]))])
+                for fp in frame_positions
+            ]
+            return np.asarray(chosen[:budget], dtype=np.int64)
+
+        frame_means = np.stack(
+            [_l2_normalize(np.mean(norm_tokens[f_idx], axis=0)) for f_idx in frame_indices],
+            axis=0,
+        )
+        frame_sim = np.zeros(num_frames, dtype=np.float32)
+        if num_frames > 1:
+            dots = np.sum(frame_means[1:] * frame_means[:-1], axis=1)
+            frame_sim[1:] = np.clip(dots, 0.0, 1.0)
+        frame_nov = 1.0 - frame_sim
+
+        top_patch = np.zeros(num_frames, dtype=np.float32)
+        for t, f_idx in enumerate(frame_indices):
+            k_top = max(1, int(np.ceil(0.10 * f_idx.size)))
+            top_patch[t] = float(np.mean(np.sort(scores[f_idx])[-k_top:]))
+
+        frame_importance = (
+            0.70 * _minmax_normalize(top_patch) + 0.30 * _minmax_normalize(frame_nov)
+        ).astype(np.float32)
+
+        num_keyframes = max(1, min(num_frames, int(round(num_frames * self.keyframe_fraction))))
+        ranked_frames = np.argsort(-frame_importance, kind="stable")
+        keyframe_ids = [int(x) for x in ranked_frames[:num_keyframes]]
+        keyframe_set = set(keyframe_ids)
+
+        if self.use_redundancy_suppression:
+            surviving_ctx = [
+                t
+                for t in range(num_frames)
+                if t not in keyframe_set and float(frame_sim[t]) < self.frame_redundancy_threshold
+            ]
+        else:
+            surviving_ctx = [t for t in range(num_frames) if t not in keyframe_set]
+
+        key_cap = sum(int(frame_indices[t].size) for t in keyframe_ids)
+        ctx_cap = sum(int(frame_indices[t].size) for t in surviving_ctx)
+        target_key = int(round(budget * self.keyframe_budget_share)) if surviving_ctx else budget
+        b_key = min(key_cap, max(target_key, budget - ctx_cap))
+        b_ctx = min(ctx_cap, budget - b_key)
+
+        alloc_key = self._distribute_frame_budget(keyframe_ids, frame_indices, frame_importance, b_key)
+        alloc_ctx = self._distribute_frame_budget(surviving_ctx, frame_indices, frame_importance, b_ctx)
+
+        selected: list[int] = []
+        for t in range(num_frames):
+            c_t = alloc_key.get(t, alloc_ctx.get(t, 0))
+            if c_t > 0:
+                selected.extend(
+                    self._select_intra_frame_coherent(
+                        frame_indices[t], scores, c_t, self.intra_frame_uniform_ratio
+                    )
+                )
+        return np.asarray(selected[:budget], dtype=np.int64)
+
     def _compute_temporal_novelty(self, batch: MemoryTokenBatch) -> tuple[np.ndarray, np.ndarray]:
         """Returns (novelty_1_minus_rho, max_prior_cosine_similarity)."""
         n = batch.tokens.shape[0]
@@ -420,6 +580,22 @@ class DeconfoundedMemoryCompressor:
         probs = np.clip(probs, 1e-12, 1.0)
         entropy = float(-np.sum(probs * np.log(probs)))
         return float(entropy / np.log(logits.size))
+
+    def _select_by_strategy(
+        self,
+        norm_tokens: np.ndarray,
+        scores: np.ndarray,
+        timestamps: np.ndarray,
+        budget: int,
+    ) -> np.ndarray:
+        """Dispatches selection across v3 structured, v2 temporal coverage, and v1 flat."""
+        if self.use_structured_frame_budget:
+            return self._select_with_structured_frame_budget(norm_tokens, scores, timestamps, budget)
+        if self.use_temporal_coverage:
+            return self._select_with_temporal_coverage(
+                scores, timestamps, budget, self.min_tokens_per_frame
+            )
+        return np.argsort(-scores, kind="stable")[:budget]
 
     def compress(
         self,
@@ -485,12 +661,9 @@ class DeconfoundedMemoryCompressor:
                 k - 1,
             )
             main_budget = k - recall_budget
-            if self.use_temporal_coverage:
-                main_indices = self._select_with_temporal_coverage(
-                    scores, batch.timestamps, main_budget, self.min_tokens_per_frame
-                )
-            else:
-                main_indices = np.argsort(-scores, kind="stable")[:main_budget]
+            main_indices = self._select_by_strategy(
+                norm_tokens, scores, batch.timestamps, main_budget
+            )
 
             selected_mask = np.zeros(n, dtype=bool)
             selected_mask[main_indices] = True
@@ -512,12 +685,7 @@ class DeconfoundedMemoryCompressor:
             else:
                 selected = main_indices
         else:
-            if self.use_temporal_coverage:
-                selected = self._select_with_temporal_coverage(
-                    scores, batch.timestamps, k, self.min_tokens_per_frame
-                )
-            else:
-                selected = np.argsort(-scores, kind="stable")[:k]
+            selected = self._select_by_strategy(norm_tokens, scores, batch.timestamps, k)
 
         return _build_result(
             batch,

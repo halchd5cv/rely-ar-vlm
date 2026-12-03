@@ -405,3 +405,72 @@ def test_extract_shallow_layer_hidden_short_circuits() -> None:
     # Layers 0, 1, 2 ran; layers 3, 4 short-circuited and never executed; hook removed.
     assert lm.calls == [0, 1, 2]
     assert lm.layers[2].hooks == []
+
+
+def test_structured_frame_budget_skips_duplicates_and_concentrates_keyframes() -> None:
+    rng = np.random.default_rng(99)
+    dim = 16
+    tokens_per_frame = 20
+    num_frames = 8  # 160 tokens total
+
+    bg = np.zeros(dim, dtype=np.float32)
+    bg[0] = 1.0
+    query = np.zeros(dim, dtype=np.float32)
+    query[1] = 1.0
+    alt_ctx = np.zeros(dim, dtype=np.float32)
+    alt_ctx[2] = 1.0
+
+    # Frames:
+    # 0: initial bg
+    # 1, 2: static duplicates of frame 0 (cos >= 0.96)
+    # 3: changed non-key context scene (alt_ctx)
+    # 4, 5: static duplicates of frame 3
+    # 6: KEYFRAME with strong query match in patches + distinct content
+    # 7: changed non-key context scene
+    tokens = np.zeros((num_frames * tokens_per_frame, dim), dtype=np.float32)
+    timestamps = np.repeat(np.arange(num_frames, dtype=np.float32), tokens_per_frame)
+    attn = np.full(num_frames * tokens_per_frame, 0.3, dtype=np.float32)
+    action = np.full(num_frames * tokens_per_frame, 0.2, dtype=np.float32)
+
+    for f in range(num_frames):
+        s, e = f * tokens_per_frame, (f + 1) * tokens_per_frame
+        if f in (0, 1, 2):
+            base = bg
+        elif f in (3, 4, 5):
+            base = alt_ctx
+        elif f == 6:
+            base = query
+            attn[s : s + 3] = 0.95
+            action[s : s + 3] = 0.98
+        else:
+            base = np.zeros(dim, dtype=np.float32)
+            base[3] = 1.0
+        tokens[s:e] = base + 0.005 * rng.normal(size=(tokens_per_frame, dim)).astype(np.float32)
+
+    batch = MemoryTokenBatch(
+        tokens=tokens, timestamps=timestamps, attention_scores=attn, action_weights=action
+    )
+    comp = DeconfoundedMemoryCompressor(
+        use_structured_frame_budget=True,
+        use_uncertainty_recall=False,
+        keyframe_fraction=0.25,
+        keyframe_budget_share=0.65,
+        frame_redundancy_threshold=0.96,
+    )
+
+    for budget in (1, 5, 16, 40, 200):
+        res = comp.compress(batch, query_embedding=query, budget=budget)
+        assert res.kept_count <= min(budget, tokens.shape[0])
+        assert np.unique(res.kept_indices).size == res.kept_count
+
+    res40 = comp.compress(batch, query_embedding=query, budget=40)
+    kept_ts = timestamps[res40.kept_indices]
+    # Keyframe 6 receives far more tokens than static duplicate frames 1, 2, 4, 5 (which are skipped)
+    count_kf6 = int(np.sum(kept_ts == 6))
+    count_dup = int(np.sum(np.isin(kept_ts, [1, 2, 4, 5])))
+    assert count_dup == 0
+    assert count_kf6 >= 10
+    # Surviving novel context frame 7 retains >= 2 tokens with spatial spread
+    idx_f7 = res40.kept_indices[kept_ts == 7]
+    assert idx_f7.size >= 2
+    assert int(idx_f7[-1] - idx_f7[0]) >= tokens_per_frame // 2
