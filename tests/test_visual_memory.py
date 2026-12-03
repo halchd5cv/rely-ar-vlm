@@ -271,3 +271,30 @@ def test_unwrap_visual_features_transformers_v5_objects() -> None:
 
     direct = np.ones((4, 4), dtype=np.float32)
     assert _unwrap_visual_features(direct).shape == (4, 4)
+
+
+def test_compute_rope_position_ids_v4_and_v5_signatures() -> None:
+    from research.visual_memory.cloud_vlm import _compute_rope_position_ids
+
+    input_ids = np.zeros((1, 5), dtype=np.int64)
+    attn_mask = np.ones((1, 5), dtype=np.int64)
+    vis_mask = np.array([False, True, True, False, False])
+
+    # Transformers 4.x signature (no mm_token_type_ids parameter)
+    def rope_v4(input_ids, image_grid_thw=None, attention_mask=None):
+        return (np.zeros((3, 1, input_ids.shape[1]), dtype=np.int64), None)
+
+    pos_v4 = _compute_rope_position_ids(
+        rope_v4, input_ids=input_ids, attention_mask=attn_mask, image_grid_thw=None, visual_mask=vis_mask
+    )
+    assert pos_v4.shape == (3, 1, 5)
+
+    # Transformers 5.x signature (requires mm_token_type_ids)
+    def rope_v5(input_ids, mm_token_type_ids, image_grid_thw=None, attention_mask=None):
+        assert mm_token_type_ids.tolist() == [[0, 1, 1, 0, 0]]
+        return (np.ones((3, 1, input_ids.shape[1]), dtype=np.int64), None)
+
+    pos_v5 = _compute_rope_position_ids(
+        rope_v5, input_ids=input_ids, attention_mask=attn_mask, image_grid_thw=None, visual_mask=vis_mask
+    )
+    assert pos_v5.shape == (3, 1, 5)

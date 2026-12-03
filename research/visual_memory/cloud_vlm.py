@@ -8,6 +8,7 @@ lazily inside `run_videomme_cloud_eval`.
 
 from __future__ import annotations
 
+import inspect
 import json
 import time
 from pathlib import Path
@@ -213,6 +214,49 @@ def _unwrap_visual_features(vis_out: Any) -> Any:
     return vis_out
 
 
+def _compute_rope_position_ids(
+    get_rope_index_fn: Any,
+    input_ids: Any,
+    attention_mask: Any,
+    image_grid_thw: Any,
+    mm_token_type_ids: Any = None,
+    visual_mask: Any = None,
+) -> Any:
+    """Computes mRoPE position_ids across Transformers 4.x and 5.x get_rope_index signatures."""
+    if get_rope_index_fn is None:
+        import torch
+
+        seq_len = input_ids.shape[1]
+        return torch.arange(seq_len, device=input_ids.device).unsqueeze(0)
+
+    if mm_token_type_ids is None and visual_mask is not None:
+        # Qwen2.5-VL / Qwen3-VL convention: 0 = text, 1 = image.
+        if hasattr(visual_mask, "long"):
+            mm_token_type_ids = visual_mask.long().unsqueeze(0)
+        else:
+            mm_token_type_ids = np.asarray(visual_mask, dtype=np.int64)[None, :]
+
+    candidate_kwargs = {
+        "input_ids": input_ids,
+        "mm_token_type_ids": mm_token_type_ids,
+        "image_grid_thw": image_grid_thw,
+        "attention_mask": attention_mask,
+    }
+    try:
+        params = inspect.signature(get_rope_index_fn).parameters
+        has_var_kw = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values())
+        call_kwargs = (
+            candidate_kwargs
+            if has_var_kw
+            else {k: v for k, v in candidate_kwargs.items() if k in params}
+        )
+    except (TypeError, ValueError):
+        call_kwargs = candidate_kwargs
+
+    rope_out = get_rope_index_fn(**call_kwargs)
+    return rope_out[0] if isinstance(rope_out, tuple) else rope_out
+
+
 def _resolve_qwen_vl_submodules(model: Any) -> dict[str, Any]:
     """Resolves visual tower, language model, lm_head, and rope helper across Transformers 4/5."""
     inner = getattr(model, "model", model)
@@ -380,16 +424,15 @@ def run_videomme_cloud_eval(
             vis_feats = vis_feats.to(device=inputs_embeds.device, dtype=inputs_embeds.dtype)
             inputs_embeds[0, visual_mask_t] = vis_feats
 
-            if submods["get_rope_index"] is not None:
-                rope_out = submods["get_rope_index"](
-                    input_ids=input_ids,
-                    image_grid_thw=image_grid_thw,
-                    attention_mask=attention_mask,
-                )
-                position_ids = rope_out[0] if isinstance(rope_out, tuple) else rope_out
-            else:
-                seq_len = input_ids.shape[1]
-                position_ids = torch.arange(seq_len, device=input_ids.device).unsqueeze(0)
+            mm_token_type_ids = inputs.get("mm_token_type_ids")
+            position_ids = _compute_rope_position_ids(
+                submods["get_rope_index"],
+                input_ids=input_ids,
+                attention_mask=attention_mask,
+                image_grid_thw=image_grid_thw,
+                mm_token_type_ids=mm_token_type_ids,
+                visual_mask=visual_mask_t,
+            )
 
             visual_mask_np = visual_mask_t.detach().cpu().numpy()
             visual_np = vis_feats.detach().float().cpu().numpy()
