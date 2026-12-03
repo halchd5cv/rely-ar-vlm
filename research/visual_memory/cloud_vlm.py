@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import inspect
 import json
+import math
 import time
 from pathlib import Path
 from typing import Any, Sequence
@@ -306,6 +307,137 @@ def _extract_shallow_layer_hidden(
     return captured[0] if captured else inputs_embeds
 
 
+def _compute_gqa_cross_attention_np(
+    q_text: np.ndarray,
+    k_vis: np.ndarray,
+    num_heads: int,
+    num_kv_heads: int,
+) -> np.ndarray:
+    """Computes head-averaged rectangular softmax(Q_text @ K_vis^T / sqrt(d)) with GQA support.
+
+    Args:
+        q_text: Projected text query tensor of shape ``(T_text, num_heads * head_dim)``.
+        k_vis: Projected visual key tensor of shape ``(N_vis, num_kv_heads * head_dim)``.
+        num_heads: Number of query attention heads.
+        num_kv_heads: Number of key/value attention heads (must divide ``num_heads``).
+
+    Returns:
+        1D array of shape ``(N_vis,)`` giving mean attention weight from text tokens
+        onto each visual token.
+    """
+    t_txt = q_text.shape[0]
+    n_vis = k_vis.shape[0]
+    if t_txt == 0 or n_vis == 0:
+        return np.zeros(n_vis, dtype=np.float32)
+
+    head_dim = q_text.shape[1] // num_heads
+    q_h = q_text.reshape(t_txt, num_heads, head_dim).transpose(1, 0, 2)  # (H, T, D_h)
+    k_h = k_vis.reshape(n_vis, num_kv_heads, head_dim).transpose(1, 0, 2)  # (H_kv, N, D_h)
+    rep = max(1, num_heads // max(num_kv_heads, 1))
+    if rep > 1:
+        k_h = np.repeat(k_h, rep, axis=0)
+
+    logits = np.matmul(q_h, np.transpose(k_h, (0, 2, 1))) / math.sqrt(float(max(head_dim, 1)))
+    logits = logits - np.max(logits, axis=-1, keepdims=True)
+    probs = np.exp(logits)
+    probs = probs / np.maximum(np.sum(probs, axis=-1, keepdims=True), 1e-12)
+    return np.mean(probs, axis=(0, 1)).astype(np.float32)
+
+
+def _extract_shallow_layer_probe(
+    language_model: Any,
+    inputs_embeds: Any,
+    attention_mask: Any,
+    position_ids: Any,
+    visual_mask_t: Any,
+    text_tail_mask: Any,
+    probe_layer: int = 2,
+) -> tuple[Any, np.ndarray | None]:
+    """Extracts aligned shallow hidden states and rectangular GQA Q_text @ K_vis^T attention."""
+    if probe_layer <= 0:
+        return inputs_embeds, None
+    layers = getattr(language_model, "layers", None)
+    if layers is None or len(layers) <= probe_layer:
+        return inputs_embeds, None
+
+    captured_in: list[Any] = []
+    captured_out: list[Any] = []
+
+    def _pre_hook(_module: Any, inp: Any) -> None:
+        if inp and hasattr(inp[0], "detach"):
+            t = inp[0].detach()
+            if getattr(t, "ndim", 3) == 2:
+                t = t.unsqueeze(0)
+            captured_in.append(t)
+
+    def _hook(_module: Any, _inp: Any, output: Any) -> None:
+        tensor = output[0] if isinstance(output, (tuple, list)) else output
+        if getattr(tensor, "ndim", 3) == 2:
+            tensor = tensor.unsqueeze(0)
+        captured_out.append(tensor.detach())
+        raise _ProbeStopException()
+
+    layer = layers[probe_layer]
+    h_pre = layer.register_forward_pre_hook(_pre_hook)
+    h_post = layer.register_forward_hook(_hook)
+    try:
+        try:
+            language_model(
+                inputs_embeds=inputs_embeds,
+                attention_mask=attention_mask,
+                position_ids=position_ids,
+                use_cache=False,
+            )
+        except _ProbeStopException:
+            pass
+    finally:
+        h_pre.remove()
+        h_post.remove()
+
+    probe_hidden = captured_out[0] if captured_out else inputs_embeds
+    query_attn_np: np.ndarray | None = None
+    if captured_in and hasattr(layer, "self_attn"):
+        try:
+            import torch
+
+            layer_in = captured_in[0]
+            norm_fn = getattr(layer, "input_layernorm", None)
+            attn = layer.self_attn
+            if hasattr(attn, "q_proj") and hasattr(attn, "k_proj"):
+                vis_h = layer_in[0, visual_mask_t]
+                txt_h = layer_in[0, text_tail_mask]
+                if norm_fn is not None:
+                    vis_h = norm_fn(vis_h)
+                    txt_h = norm_fn(txt_h)
+                q_txt = attn.q_proj(txt_h)
+                k_vis = attn.k_proj(vis_h)
+
+                cfg = getattr(language_model, "config", None)
+                num_heads = int(
+                    getattr(attn, "num_heads", None)
+                    or getattr(cfg, "num_attention_heads", 0)
+                    or max(q_txt.shape[-1] // max(int(getattr(attn, "head_dim", 128)), 1), 1)
+                )
+                head_dim = int(getattr(attn, "head_dim", q_txt.shape[-1] // max(num_heads, 1)))
+                num_kv_heads = int(
+                    getattr(attn, "num_key_value_heads", None)
+                    or getattr(cfg, "num_key_value_heads", 0)
+                    or max(k_vis.shape[-1] // max(head_dim, 1), 1)
+                )
+                q_h = q_txt.float().reshape(q_txt.shape[0], num_heads, head_dim).transpose(0, 1)
+                k_h = k_vis.float().reshape(k_vis.shape[0], num_kv_heads, head_dim).transpose(0, 1)
+                rep = max(1, num_heads // max(num_kv_heads, 1))
+                if rep > 1:
+                    k_h = k_h.repeat_interleave(rep, dim=0)
+                logits = torch.matmul(q_h, k_h.transpose(-1, -2)) / math.sqrt(float(max(head_dim, 1)))
+                probs = torch.softmax(logits, dim=-1)
+                query_attn_np = probs.mean(dim=(0, 1)).detach().cpu().numpy().astype(np.float32)
+        except Exception:
+            query_attn_np = None
+
+    return probe_hidden, query_attn_np
+
+
 def _resolve_qwen_vl_submodules(model: Any) -> dict[str, Any]:
     """Resolves visual tower, language model, lm_head, and rope helper across Transformers 4/5."""
     inner = getattr(model, "model", model)
@@ -328,12 +460,9 @@ def _resolve_qwen_vl_submodules(model: Any) -> dict[str, Any]:
 
 def _build_cloud_registry(method_names: Sequence[str] | None) -> dict[str, Any]:
     """Builds baseline and ablation compressors requested for cloud evaluation."""
-    v3_kwargs = dict(
-        use_structured_frame_budget=True,
-        keyframe_fraction=0.25,
-        keyframe_budget_share=0.65,
-        frame_redundancy_threshold=0.96,
-        intra_frame_uniform_ratio=0.70,
+    v4_kwargs = dict(
+        use_proportional_skeleton=True,
+        skeleton_budget_share=0.40,
         defer_recall_to_external=True,
         uncertainty_threshold=0.78,
     )
@@ -342,8 +471,9 @@ def _build_cloud_registry(method_names: Sequence[str] | None) -> dict[str, Any]:
         "UniformTemporalPruner": UniformTemporalPruner(),
         "AttentionTopKPruner": AttentionTopKPruner(),
         "SimilarityMergePruner": SimilarityMergePruner(merge_threshold=0.90),
-        "DeconfoundedMemoryCompressor": DeconfoundedMemoryCompressor(**v3_kwargs),
+        "DeconfoundedMemoryCompressor": DeconfoundedMemoryCompressor(**v4_kwargs),
         "Deconfounded_v2_TokenCov": DeconfoundedMemoryCompressor(
+            use_proportional_skeleton=False,
             use_structured_frame_budget=False,
             use_temporal_coverage=True,
             min_tokens_per_frame=1,
@@ -351,14 +481,15 @@ def _build_cloud_registry(method_names: Sequence[str] | None) -> dict[str, Any]:
             uncertainty_threshold=0.78,
         ),
         "Deconfounded_v1_Flat": DeconfoundedMemoryCompressor(
+            use_proportional_skeleton=False,
             use_structured_frame_budget=False,
             use_temporal_coverage=False,
             defer_recall_to_external=False,
         ),
-        "Ablation_wo_QueryRel": DeconfoundedMemoryCompressor(use_query_relevance=False, **v3_kwargs),
-        "Ablation_wo_Redundancy": DeconfoundedMemoryCompressor(use_redundancy_suppression=False, **v3_kwargs),
-        "Ablation_wo_ActionPrior": DeconfoundedMemoryCompressor(use_action_grounding=False, **v3_kwargs),
-        "Ablation_wo_UncRecall": DeconfoundedMemoryCompressor(use_uncertainty_recall=False, **v3_kwargs),
+        "Ablation_wo_QueryRel": DeconfoundedMemoryCompressor(use_query_relevance=False, **v4_kwargs),
+        "Ablation_wo_Redundancy": DeconfoundedMemoryCompressor(use_redundancy_suppression=False, **v4_kwargs),
+        "Ablation_wo_ActionPrior": DeconfoundedMemoryCompressor(use_action_grounding=False, **v4_kwargs),
+        "Ablation_wo_UncRecall": DeconfoundedMemoryCompressor(use_uncertainty_recall=False, **v4_kwargs),
     }
     if not method_names:
         return {
@@ -513,21 +644,23 @@ def run_videomme_cloud_eval(
             timestamps_np = _infer_visual_timestamps(num_vis, grid_np, spatial_merge_size)
             motion_weights_np = compute_frame_motion_weights(raw_visual_np, timestamps_np)
 
-            # Extract shallow LLM layer hidden states so visual & query tokens share an aligned space.
-            probe_hidden = _extract_shallow_layer_hidden(
-                submods["language_model"],
-                inputs_embeds=inputs_embeds,
-                attention_mask=attention_mask,
-                position_ids=position_ids,
-                probe_layer=probe_layer,
-            )
-            aligned_visual_np = probe_hidden[0, visual_mask_t].detach().float().cpu().numpy()
-
-            # Query embedding: mean aligned embedding of question text tokens after last visual token.
             vis_pos = np.flatnonzero(visual_mask_np)
             last_vis = int(vis_pos[-1]) if vis_pos.size > 0 else 0
             text_tail_mask = torch.zeros_like(visual_mask_t)
             text_tail_mask[last_vis + 1 :] = True
+
+            # Extract shallow LLM layer hidden states + exact rectangular GQA Q_text @ K_vis^T.
+            probe_hidden, query_attn_np = _extract_shallow_layer_probe(
+                submods["language_model"],
+                inputs_embeds=inputs_embeds,
+                attention_mask=attention_mask,
+                position_ids=position_ids,
+                visual_mask_t=visual_mask_t,
+                text_tail_mask=text_tail_mask,
+                probe_layer=probe_layer,
+            )
+            aligned_visual_np = probe_hidden[0, visual_mask_t].detach().float().cpu().numpy()
+
             query_tensor = probe_hidden[0, text_tail_mask].mean(dim=0)
             query_np = query_tensor.detach().float().cpu().numpy()
 
@@ -545,6 +678,7 @@ def run_videomme_cloud_eval(
                 timestamps=timestamps_np,
                 attention_scores=attn_prior_np,
                 action_weights=motion_weights_np,
+                query_attention_scores=query_attn_np,
             )
             # Keep Layer-0 embedding batch for SimilarityMergePruner so merged tokens match inputs_embeds.
             raw_batch = MemoryTokenBatch(
@@ -552,6 +686,7 @@ def run_videomme_cloud_eval(
                 timestamps=timestamps_np,
                 attention_scores=attn_prior_np,
                 action_weights=motion_weights_np,
+                query_attention_scores=query_attn_np,
             )
 
             # Free raw image tensors before timed LLM prefill measurements.
@@ -559,7 +694,10 @@ def run_videomme_cloud_eval(
             if torch.cuda.is_available():
                 torch.cuda.empty_cache()
 
-            def _run_prefill(keep_mask_np: np.ndarray, override_vis: np.ndarray | None = None) -> tuple[str, float, float, int, float]:
+            def _run_prefill(
+                keep_mask_np: np.ndarray,
+                override_vis: np.ndarray | None = None,
+            ) -> tuple[str, float, float, int, float, Any]:
                 keep_t = torch.from_numpy(keep_mask_np).to(device=inputs_embeds.device)
                 comp_embeds = inputs_embeds[:, keep_t, :].clone()
                 if override_vis is not None:
@@ -596,7 +734,59 @@ def run_videomme_cloud_eval(
                     for letter, tok_id in option_token_ids.items()
                 }
                 pred_letter, vlm_entropy = extract_option_choice(opt_logits)
-                return pred_letter, vlm_entropy, ttft_ms, int(comp_embeds.shape[1]), peak_mb
+                return pred_letter, vlm_entropy, ttft_ms, int(comp_embeds.shape[1]), peak_mb, lm_out.past_key_values
+
+            def _run_incremental_recall(
+                pass1_keep_mask: np.ndarray,
+                recalled_vis_indices: np.ndarray,
+                past_kv: Any,
+            ) -> tuple[str, float, float, int, float]:
+                """Reuses Pass-1 prefix+visual KV cache and incrementally runs recalled + tail tokens."""
+                prefix_vis_len = int(np.sum(pass1_keep_mask[: last_vis + 1]))
+                if past_kv is None or not hasattr(past_kv, "crop") or recalled_vis_indices.size == 0:
+                    raise RuntimeError("Incremental KV crop unsupported")
+
+                past_kv.crop(prefix_vis_len)
+                delta_mask_np = np.zeros_like(pass1_keep_mask)
+                delta_mask_np[vis_pos[recalled_vis_indices]] = True
+                delta_mask_np[last_vis + 1 :] = True
+                delta_t = torch.from_numpy(delta_mask_np).to(device=inputs_embeds.device)
+                delta_embeds = inputs_embeds[:, delta_t, :]
+                delta_pos = position_ids[:, :, delta_t] if position_ids.ndim == 3 else position_ids[:, delta_t]
+
+                delta_len = int(delta_embeds.shape[1])
+                total_len = prefix_vis_len + delta_len
+                inc_attn = torch.ones((1, total_len), dtype=attention_mask.dtype, device=attention_mask.device)
+                cache_pos = torch.arange(prefix_vis_len, total_len, device=inputs_embeds.device, dtype=torch.long)
+
+                if torch.cuda.is_available():
+                    torch.cuda.reset_peak_memory_stats()
+                    torch.cuda.synchronize()
+                t0 = time.perf_counter()
+                lm_out = submods["language_model"](
+                    inputs_embeds=delta_embeds,
+                    attention_mask=inc_attn,
+                    position_ids=delta_pos,
+                    past_key_values=past_kv,
+                    cache_position=cache_pos,
+                    use_cache=True,
+                )
+                last_hidden = lm_out.last_hidden_state[:, -1:, :]
+                logits = submods["lm_head"](last_hidden)[0, 0]
+                if torch.cuda.is_available():
+                    torch.cuda.synchronize()
+                ttft2_ms = (time.perf_counter() - t0) * 1000.0
+                peak2_mb = (
+                    float(torch.cuda.max_memory_allocated() / (1024.0 * 1024.0))
+                    if torch.cuda.is_available()
+                    else 0.0
+                )
+                opt_logits = {
+                    letter: float(logits[tok_id].item())
+                    for letter, tok_id in option_token_ids.items()
+                }
+                pred_letter, vlm_entropy = extract_option_choice(opt_logits)
+                return pred_letter, vlm_entropy, ttft2_ms, total_len, peak2_mb
 
             for m_name, compressor in registry.items():
                 for ratio in eval_budgets:
@@ -606,7 +796,7 @@ def run_videomme_cloud_eval(
                     keep_mask = build_keep_mask_from_visual_indices(visual_mask_np, res.kept_indices)
                     override = res.compressed_tokens if m_name == "SimilarityMergePruner" else None
 
-                    pred_letter, vlm_entropy, ttft_ms, kv_tokens, peak_mb = _run_prefill(
+                    pred_letter, vlm_entropy, ttft_ms, kv_tokens, peak_mb, past_kv = _run_prefill(
                         keep_mask, override_vis=override
                     )
 
@@ -626,15 +816,23 @@ def run_videomme_cloud_eval(
                         )
                         if res2.kept_count > res.kept_count:
                             pass2_triggered = True
-                            keep_mask2 = build_keep_mask_from_visual_indices(
-                                visual_mask_np, res2.kept_indices
-                            )
-                            pred_letter, vlm_entropy, ttft2_ms, kv_tokens, peak_mb2 = _run_prefill(
-                                keep_mask2
-                            )
+                            recalled_extra = np.setdiff1d(res2.kept_indices, res.kept_indices)
+                            try:
+                                pred_letter, vlm_entropy, ttft2_ms, kv_tokens, peak_mb2 = _run_incremental_recall(
+                                    keep_mask, recalled_extra, past_kv
+                                )
+                            except Exception:
+                                keep_mask2 = build_keep_mask_from_visual_indices(
+                                    visual_mask_np, res2.kept_indices
+                                )
+                                pred_letter, vlm_entropy, ttft2_ms, kv_tokens, peak_mb2, past_kv2 = _run_prefill(
+                                    keep_mask2
+                                )
+                                del past_kv2
                             ttft_ms += ttft2_ms
                             peak_mb = max(peak_mb, peak_mb2)
                             res = res2
+                    del past_kv
 
                     correct = float(pred_letter == item["answer"])
                     rec = {

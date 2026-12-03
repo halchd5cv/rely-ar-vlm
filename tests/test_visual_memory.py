@@ -474,3 +474,48 @@ def test_structured_frame_budget_skips_duplicates_and_concentrates_keyframes() -
     idx_f7 = res40.kept_indices[kept_ts == 7]
     assert idx_f7.size >= 2
     assert int(idx_f7[-1] - idx_f7[0]) >= tokens_per_frame // 2
+
+
+def test_proportional_skeleton_and_gqa_cross_attention() -> None:
+    from research.visual_memory.cloud_vlm import _compute_gqa_cross_attention_np
+
+    # 1. GQA attention: 4 Q heads, 2 KV heads, head_dim=4 -> Q=(2, 16), K=(3, 8)
+    q_txt = np.zeros((2, 16), dtype=np.float32)
+    q_txt[:, 0::4] = 3.0
+    k_vis = np.zeros((3, 8), dtype=np.float32)
+    k_vis[1, 0::4] = 3.0  # Token 1 aligns with every head
+    k_vis[0, 1::4] = 1.0
+    k_vis[2, 2::4] = 1.0
+    gqa_scores = _compute_gqa_cross_attention_np(q_txt, k_vis, num_heads=4, num_kv_heads=2)
+    assert gqa_scores.shape == (3,)
+    assert int(np.argmax(gqa_scores)) == 1
+    assert gqa_scores[1] > 0.8
+
+    # 2. Proportional skeleton + query_attention_scores override
+    rng = np.random.default_rng(11)
+    dim = 12
+    n_frames = 10
+    tpf = 10
+    tokens = rng.normal(size=(n_frames * tpf, dim)).astype(np.float32)
+    timestamps = np.repeat(np.arange(n_frames, dtype=np.float32), tpf)
+    attn = np.full(n_frames * tpf, 0.2, dtype=np.float32)
+    q_attn = np.full(n_frames * tpf, 0.05, dtype=np.float32)
+    q_attn[50:55] = 0.99  # High cross-modal relevance peak in frame 5
+
+    batch = MemoryTokenBatch(
+        tokens=tokens,
+        timestamps=timestamps,
+        attention_scores=attn,
+        query_attention_scores=q_attn,
+    )
+    comp = DeconfoundedMemoryCompressor(
+        use_proportional_skeleton=True,
+        skeleton_budget_share=0.40,
+        use_uncertainty_recall=False,
+    )
+    res = comp.compress(batch, query_embedding=None, budget=25)
+    assert res.kept_count == 25
+    assert np.unique(res.kept_indices).size == 25
+    # 40% skeleton (10 tokens) spans all 10 frames; remaining 15 tokens capture frame 5 peak
+    assert np.unique(timestamps[res.kept_indices]).size == 10
+    assert np.all(np.isin(np.arange(50, 55), res.kept_indices))

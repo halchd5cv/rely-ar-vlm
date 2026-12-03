@@ -24,6 +24,8 @@ class MemoryTokenBatch:
         action_weights: Optional action/region grounding prior of shape ``(N,)``.
         token_ids: Optional original token identifiers of shape ``(N,)``.
         is_evidence: Optional boolean mask of ground-truth evidence tokens ``(N,)``.
+        query_attention_scores: Optional cross-modal ``Q_text @ K_vis^T`` attention
+            scores of shape ``(N,)`` extracted from a shallow LLM layer.
     """
 
     tokens: np.ndarray
@@ -32,6 +34,7 @@ class MemoryTokenBatch:
     action_weights: Optional[np.ndarray] = None
     token_ids: Optional[np.ndarray] = None
     is_evidence: Optional[np.ndarray] = None
+    query_attention_scores: Optional[np.ndarray] = None
 
     def __post_init__(self) -> None:
         self.tokens = np.asarray(self.tokens, dtype=np.float32)
@@ -54,6 +57,10 @@ class MemoryTokenBatch:
             self.is_evidence = np.asarray(self.is_evidence, dtype=bool)
             if self.is_evidence.shape != (n,):
                 raise ValueError("is_evidence must have shape (N,)")
+        if self.query_attention_scores is not None:
+            self.query_attention_scores = np.asarray(self.query_attention_scores, dtype=np.float32)
+            if self.query_attention_scores.shape != (n,):
+                raise ValueError("query_attention_scores must have shape (N,)")
 
 
 @dataclass
@@ -311,6 +318,8 @@ class DeconfoundedMemoryCompressor:
         min_tokens_per_frame: int = 1,
         defer_recall_to_external: bool = False,
         use_structured_frame_budget: bool = False,
+        use_proportional_skeleton: bool = False,
+        skeleton_budget_share: float = 0.40,
         keyframe_fraction: float = 0.25,
         keyframe_budget_share: float = 0.65,
         frame_redundancy_threshold: float = 0.96,
@@ -333,6 +342,8 @@ class DeconfoundedMemoryCompressor:
         self.min_tokens_per_frame = max(int(min_tokens_per_frame), 0)
         self.defer_recall_to_external = bool(defer_recall_to_external)
         self.use_structured_frame_budget = bool(use_structured_frame_budget)
+        self.use_proportional_skeleton = bool(use_proportional_skeleton)
+        self.skeleton_budget_share = float(skeleton_budget_share)
         self.keyframe_fraction = float(keyframe_fraction)
         self.keyframe_budget_share = float(keyframe_budget_share)
         self.frame_redundancy_threshold = float(frame_redundancy_threshold)
@@ -581,6 +592,41 @@ class DeconfoundedMemoryCompressor:
         entropy = float(-np.sum(probs * np.log(probs)))
         return float(entropy / np.log(logits.size))
 
+    @staticmethod
+    def _select_with_proportional_skeleton(
+        scores: np.ndarray,
+        timestamps: np.ndarray,
+        budget: int,
+        skeleton_share: float = 0.40,
+    ) -> np.ndarray:
+        """Proportional spatiotemporal skeleton + deconfounded peak focusing (v4).
+
+        Reserves `skeleton_share` of the budget via uniform stride across
+        timestamp-ordered tokens (preserving readable 2D spatial layout across all
+        frames at every budget ratio), and assigns the remaining budget globally to
+        the highest-scoring unselected tokens.
+        """
+        n = scores.shape[0]
+        if budget <= 0 or n == 0:
+            return np.empty(0, dtype=np.int64)
+        if budget >= n:
+            return np.arange(n, dtype=np.int64)
+
+        n_skel = max(1, min(budget, int(round(budget * skeleton_share))))
+        time_order = np.argsort(timestamps, kind="stable")
+        pos = np.unique(np.linspace(0, n - 1, num=n_skel, dtype=np.int64))
+        skel = time_order[pos]
+
+        chosen_mask = np.zeros(n, dtype=bool)
+        chosen_mask[skel] = True
+        rem = budget - int(skel.size)
+        if rem <= 0:
+            return skel[:budget].astype(np.int64)
+
+        unselected = np.flatnonzero(~chosen_mask)
+        extra_order = np.argsort(-scores[unselected], kind="stable")[:rem]
+        return np.concatenate([skel, unselected[extra_order]]).astype(np.int64)
+
     def _select_by_strategy(
         self,
         norm_tokens: np.ndarray,
@@ -588,7 +634,11 @@ class DeconfoundedMemoryCompressor:
         timestamps: np.ndarray,
         budget: int,
     ) -> np.ndarray:
-        """Dispatches selection across v3 structured, v2 temporal coverage, and v1 flat."""
+        """Dispatches selection across v4 skeleton, v3 structured, v2 coverage, and v1 flat."""
+        if self.use_proportional_skeleton:
+            return self._select_with_proportional_skeleton(
+                scores, timestamps, budget, self.skeleton_budget_share
+            )
         if self.use_structured_frame_budget:
             return self._select_with_structured_frame_budget(norm_tokens, scores, timestamps, budget)
         if self.use_temporal_coverage:
@@ -611,11 +661,18 @@ class DeconfoundedMemoryCompressor:
 
         norm_tokens = _l2_normalize(batch.tokens)
 
-        # 1. Query semantic relevance
-        if self.use_query_relevance and query_embedding is not None:
-            q_norm = _l2_normalize(np.asarray(query_embedding, dtype=np.float32).reshape(-1))
-            raw_rel = np.dot(norm_tokens, q_norm).astype(np.float32)
-            r_tilde = _minmax_normalize(raw_rel)
+        # 1. Query semantic relevance (prefer real shallow GQA Q_text @ K_vis^T if supplied)
+        if self.use_query_relevance:
+            if batch.query_attention_scores is not None:
+                raw_rel = batch.query_attention_scores.astype(np.float32)
+                r_tilde = _minmax_normalize(raw_rel)
+            elif query_embedding is not None:
+                q_norm = _l2_normalize(np.asarray(query_embedding, dtype=np.float32).reshape(-1))
+                raw_rel = np.dot(norm_tokens, q_norm).astype(np.float32)
+                r_tilde = _minmax_normalize(raw_rel)
+            else:
+                raw_rel = np.zeros(n, dtype=np.float32)
+                r_tilde = np.zeros(n, dtype=np.float32)
         else:
             raw_rel = np.zeros(n, dtype=np.float32)
             r_tilde = np.zeros(n, dtype=np.float32)

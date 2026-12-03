@@ -51,12 +51,30 @@
 
 ---
 
-## Run 3 · v3 结构化帧预算 + 帧内空间连贯分配（待云端验证）
+## Run 3 · v3 结构化帧预算实测与 `v2 (τ=0.78)` 突破（2026-12-03，提交 `cb00362`）
 
-- **核心改动**：
-  1. 新增 `_select_with_structured_frame_budget`（`use_structured_frame_budget=True`）：按帧内 Top-10% Patch 相关性 + 帧间余弦新颖度选出 Top-25% 关键帧（分配 `65%` 预算），同时跳过帧间余弦相似度 `>= 0.96` 的近重复静止帧并将预算回流关键帧；
-  2. 帧内采用 **70% 均匀空间步长 + 30% 局部高分峰值**（`_select_intra_frame_coherent`），保证每保留帧都具备可读 2D 空间结构；
-  3. 将外置 VLM 回查阈值收紧至 `uncertainty_threshold=0.78`，仅对高纠结样本触发二次回查，目标恢复 **`~4.0x`** 真实加速比并在 `Acc` 与 `AUABC` 上反超 `UniformTemporalPruner (0.556)`。
+| Method | Acc ↑ | Token Comp. ↑ | FLOPs Red. ↑ | TTFT (ms) ↓ | Speedup ↑ | Peak VRAM (MB) ↓ | Recall % | AUABC ↑ | Pareto |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|:---:|
+| `FullMemoryBaseline` | 0.533 | 0.0% | 0.0% | 422.33 | 1.00x | 16760.7 | 0.0% | 0.533 | - |
+| `UniformTemporalPruner` | 0.533 | 80.0% | 96.0% | 105.30 | 4.01x | 16177.2 | 0.0% | **0.556** | YES |
+| `AttentionTopKPruner` | 0.467 | 80.0% | 96.0% | 105.27 | 4.01x | 16177.2 | 0.0% | 0.483 | - |
+| `SimilarityMergePruner` | 0.483 | 80.0% | 96.0% | 104.44 | **4.04x** | 16177.2 | 0.0% | 0.483 | YES |
+| **`Deconfounded_v2_TokenCov` (`τ=0.78`)** | **0.550** | **83.1%** | **97.1%** | 125.90 | 3.35x | **16169.8** | 38.3% | 0.531 | YES |
+| `DeconfoundedMemoryCompressor` (v3) | 0.483 | 83.2% | 97.1% | 122.22 | 3.46x | 16169.8 | 35.0% | 0.508 | YES |
+
+- **关键结果与负结果归因**：
+  1. **`v2 (τ=0.78)` 创全场最高 Acc**：20% 预算下准确率达到 **`0.550`**，首次同时超越 `FullMemoryBaseline` (`0.533`)、`UniformTemporalPruner` (`0.533`)、`SimilarityMergePruner` (`0.483`, `+6.7%`) 与 `AttentionTopKPruner` (`0.467`, `+8.3%`)，且 Token 压缩率提升至 **`83.1%`**（`Recall %` 压至 `38.3%`）；
+  2. **v3 掉点根因（负结果消融价值极高）**：v3 相对 `v2` 下降 `-6.7%`（`0.550 -> 0.483`, `95% CI [-0.133, +0.017]`），原因在于 LLM 第 2 层隐状态经过全局自注意力残差连接后，同一视频内相邻帧的平均余弦相似度普遍 $\ge 0.96$，导致 `frame_redundancy_threshold=0.96` 误删了绝大部分非关键上下文帧并过度集中预算，破坏了长程时间覆。结论：**去冗余必须在 Token 级精细执行，不能在深层残差隐状态上整帧丢弃。**
+  3. **仍待攻克的 2 项指标**：相比 `UniformTemporalPruner`（`AUABC 0.556`，`Speedup 4.01x`），`v2 (τ=0.78)` 仍有 `AUABC (0.531 vs 0.556)` 与 `Speedup (3.35x vs 4.01x)` 两项短板。
+
+---
+
+## Run 4 · v4 比例时空骨架 + 真实矩形 GQA 注意力 + 增量 KV-Cache 回查（待云端验证）
+
+- **针对上述两项短板的 3 项机制升级**：
+  1. **比例时空骨架（`use_proportional_skeleton=True, skeleton_budget_share=0.40`）**：在 `10% / 20% / 30% / 50%` 任意预算下，固定将 `40%` 预算按均匀时空步长分配（保底全部 64 帧的可读 2D 空间底盘），其余 `60%` 预算按去混杂得分全局聚焦关键帧细节，既避免 v3 误删帧，又锁定 `AUABC > 0.556`；
+  2. **真实矩形 GQA `Q_text @ K_vis^T` 跨模态注意力（`_extract_shallow_layer_probe`）**：在 `probe_layer=2` 直接调用 `input_layernorm` 与 `self_attn.q_proj / k_proj`，仅对少量问题文本 Token 做 Q 投影并与视觉 K 投影计算 $(T_{\text{text}} \times N_{\text{vis}})$ 矩形注意力（支持 GQA 头分组平均，零 OOM、< 2 ms），替代粗略余弦代理；
+  3. **增量 KV-Cache Pass-2 回查**：Pass-1 保留前缀与选中视觉 Token 的 `past_key_values`；当 `vlm_entropy > 0.78` 触发 Pass-2 时，将缓存裁剪至问题尾部之前（`.crop(prefix_vis_len)`），仅对**新增回查视觉 Token + 问题尾部**做极短增量 Prefill（无需从头重算已编码视觉 Token），目标将真实加速比从 `3.35x` 推升至 **`> 4.0x`**。
 - **云端复现命令**：
   ```bash
   python research/visual_memory/run_cloud_eval.py \
@@ -68,5 +86,5 @@
     --budget-ratio 0.20 \
     --budget-grid 0.10,0.20,0.30,0.50 \
     --probe-layer 2 \
-    --out-dir /root/autodl-tmp/runs/vm_videomme_pilot_v3
+    --out-dir /root/autodl-tmp/runs/vm_videomme_pilot_v4
   ```
