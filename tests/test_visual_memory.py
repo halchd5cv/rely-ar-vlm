@@ -253,3 +253,21 @@ def test_cloud_vlm_mrope_slicing_and_motion_helpers() -> None:
     assert row["duration"] == "long"
     assert row["answer"] == "B"
     assert len(row["frame_paths"]) == 2
+
+
+def test_unwrap_visual_features_transformers_v5_objects() -> None:
+    from types import SimpleNamespace
+    from research.visual_memory.cloud_vlm import _unwrap_visual_features
+
+    p1 = np.ones((2, 4), dtype=np.float32)
+    p2 = np.zeros((3, 4), dtype=np.float32)
+    pooled_obj = SimpleNamespace(pooler_output=(p1, p2), last_hidden_state=None)
+    unwrapped = _unwrap_visual_features(pooled_obj)
+    assert unwrapped.shape == (5, 4)
+
+    hidden_obj = SimpleNamespace(pooler_output=None, last_hidden_state=np.ones((1, 6, 4), dtype=np.float32))
+    unwrapped2 = _unwrap_visual_features(hidden_obj)
+    assert unwrapped2.shape == (6, 4)
+
+    direct = np.ones((4, 4), dtype=np.float32)
+    assert _unwrap_visual_features(direct).shape == (4, 4)

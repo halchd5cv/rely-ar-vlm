@@ -185,6 +185,34 @@ def _infer_visual_timestamps(
     return np.linspace(0.0, 1.0, num=max(num_visual_tokens, 1), dtype=np.float32)[:num_visual_tokens]
 
 
+def _unwrap_visual_features(vis_out: Any) -> Any:
+    """Unwraps Transformers 4/5 visual encoder outputs into a 2D ``(N_vis, D)`` tensor/array.
+
+    In Transformers 5.x, ``model.get_image_features(...)`` returns a
+    ``BaseModelOutputWithPooling`` whose ``pooler_output`` holds either a tuple
+    of per-image merged embeddings or a single tensor, whereas older versions or
+    ``model.visual(...)`` return a tensor or tuple directly.
+    """
+    if hasattr(vis_out, "pooler_output") and getattr(vis_out, "pooler_output") is not None:
+        vis_out = vis_out.pooler_output
+    elif hasattr(vis_out, "last_hidden_state") and getattr(vis_out, "last_hidden_state") is not None:
+        vis_out = vis_out.last_hidden_state
+
+    if isinstance(vis_out, (tuple, list)):
+        if not vis_out:
+            raise ValueError("Empty tuple/list returned by visual encoder")
+        parts = [p.reshape(-1, p.shape[-1]) for p in vis_out]
+        if isinstance(parts[0], np.ndarray):
+            return np.concatenate(parts, axis=0)
+        import torch
+
+        return torch.cat(parts, dim=0)
+
+    if getattr(vis_out, "ndim", 2) != 2:
+        return vis_out.reshape(-1, vis_out.shape[-1])
+    return vis_out
+
+
 def _resolve_qwen_vl_submodules(model: Any) -> dict[str, Any]:
     """Resolves visual tower, language model, lm_head, and rope helper across Transformers 4/5."""
     inner = getattr(model, "model", model)
@@ -344,13 +372,11 @@ def run_videomme_cloud_eval(
             visual_mask_t = input_ids[0] == int(image_token_id)
 
             if hasattr(model, "get_image_features"):
-                vis_feats = model.get_image_features(pixel_values, image_grid_thw)
-                if isinstance(vis_feats, (tuple, list)):
-                    vis_feats = torch.cat(list(vis_feats), dim=0)
+                vis_out = model.get_image_features(pixel_values, image_grid_thw)
             else:
                 vis_out = submods["visual"](pixel_values, grid_thw=image_grid_thw)
-                vis_feats = vis_out[0] if isinstance(vis_out, (tuple, list)) else vis_out
 
+            vis_feats = _unwrap_visual_features(vis_out)
             vis_feats = vis_feats.to(device=inputs_embeds.device, dtype=inputs_embeds.dtype)
             inputs_embeds[0, visual_mask_t] = vis_feats
 
