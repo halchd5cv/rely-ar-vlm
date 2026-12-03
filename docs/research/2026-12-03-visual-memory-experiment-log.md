@@ -69,12 +69,30 @@
 
 ---
 
-## Run 4 · v4 比例时空骨架 + 真实矩形 GQA 注意力 + 增量 KV-Cache 回查（待云端验证）
+## Run 4 · v4 比例时空骨架 + Pre-RoPE GQA 注意力实测（2026-12-04，提交 `3bfb314`）
 
-- **针对上述两项短板的 3 项机制升级**：
-  1. **比例时空骨架（`use_proportional_skeleton=True, skeleton_budget_share=0.40`）**：在 `10% / 20% / 30% / 50%` 任意预算下，固定将 `40%` 预算按均匀时空步长分配（保底全部 64 帧的可读 2D 空间底盘），其余 `60%` 预算按去混杂得分全局聚焦关键帧细节，既避免 v3 误删帧，又锁定 `AUABC > 0.556`；
-  2. **真实矩形 GQA `Q_text @ K_vis^T` 跨模态注意力（`_extract_shallow_layer_probe`）**：在 `probe_layer=2` 直接调用 `input_layernorm` 与 `self_attn.q_proj / k_proj`，仅对少量问题文本 Token 做 Q 投影并与视觉 K 投影计算 $(T_{\text{text}} \times N_{\text{vis}})$ 矩形注意力（支持 GQA 头分组平均，零 OOM、< 2 ms），替代粗略余弦代理；
-  3. **增量 KV-Cache Pass-2 回查**：Pass-1 保留前缀与选中视觉 Token 的 `past_key_values`；当 `vlm_entropy > 0.78` 触发 Pass-2 时，将缓存裁剪至问题尾部之前（`.crop(prefix_vis_len)`），仅对**新增回查视觉 Token + 问题尾部**做极短增量 Prefill（无需从头重算已编码视觉 Token），目标将真实加速比从 `3.35x` 推升至 **`> 4.0x`**。
+| Method | Acc ↑ | Token Comp. ↑ | FLOPs Red. ↑ | TTFT (ms) ↓ | Speedup ↑ | Peak VRAM (MB) ↓ | Recall % | AUABC ↑ | Pareto |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|:---:|
+| `FullMemoryBaseline` | 0.533 | 0.0% | 0.0% | 422.11 | 1.00x | 16760.7 | 0.0% | 0.533 | - |
+| `UniformTemporalPruner` | 0.533 | 80.0% | 96.0% | 105.08 | 4.02x | 16177.2 | 0.0% | **0.556** | YES |
+| `AttentionTopKPruner` | 0.467 | 80.0% | 96.0% | 105.01 | 4.02x | 16177.2 | 0.0% | 0.483 | - |
+| `SimilarityMergePruner` | 0.483 | 80.0% | 96.0% | 104.41 | **4.04x** | 16177.2 | 0.0% | 0.483 | YES |
+| `Deconfounded_v2_TokenCov` | 0.533 | 83.1% | 97.1% | 125.94 | 3.35x | 16216.8 | 38.3% | 0.527 | - |
+| `DeconfoundedMemoryCompressor` (v4) | 0.533 | **83.1%** | **97.1%** | 125.76 | 3.36x | 16216.8 | 38.3% | **0.540** | YES |
+
+- **3 项关键诊断**：
+  1. **比例时空骨架（`0.40`）有效**：将 `AUABC` 从 `0.527` 抬升至 **`0.540`**（v1 `0.521` → v2 `0.527` → v4 `0.540`），同时维持 `83.1%` 压缩率；
+  2. **Pre-RoPE `Q@K` 弱于 Layer-2 残差余弦**：改用未加 3D mRoPE 旋转的 `Q_text @ K_vis^T` 后，v2 准确率由 Run 3 的 `0.550` 回落至 `0.533`，表明 Layer-2 输出残差流余弦相关性（`--use-gqa-attn` 关闭）已足够且更稳；
+  3. **40 分钟总耗时瓶颈定位**：60 题在 GPU 上实际前向只需 ~2 分钟，另外 ~38 分钟全部消耗在 CPU：① `_compute_temporal_novelty` 在 60 题 × 6 方法/预算上重复在 CPU 执行 `(6400×3584) @ (3584×6400)` 矩阵乘；② `SimilarityMergePruner` 在 6,400 步循环内反复 `np.stack` 拼接向量；③ `FullMemoryBaseline` 按 4 个预算重复运行了 4 次；④ 增量 KV-Cache Pass-2 触发异常静默回退为全量重算（导致 TTFT 仍为 `125.76 ms`）。
+
+---
+
+## Run 5 · v4.1 工程极速优化 + Layer-2 余弦骨架融合（待云端验证）
+
+- **优化内容**：
+  1. 将 `(6400×3584)` 因果新颖度矩阵乘移至 GPU 一次预计算（每题仅 ~2 ms）并通过 `MemoryTokenBatch.temporal_novelty / max_prior_sim` 复用，预计 60 题总耗时从 **40 分钟压到 2–3 分钟（15×–20× 提速）**；
+  2. `SimilarityMergePruner` 改用预分配 `(k, D)` 连续缓冲区消除 Python 循环内重复堆叠；`FullMemoryBaseline` 每题只跑一次并复用结果；
+  3. 默认关闭未旋转 Pre-RoPE `Q@K`（恢复 Run 3 达到 `0.550` 的 Layer-2 残差余弦相关性 + 叠加 v4 `use_proportional_skeleton=True`），并对增量 KV-Cache Pass-2 输出明确告警日志以便诊断。
 - **云端复现命令**：
   ```bash
   python research/visual_memory/run_cloud_eval.py \
@@ -86,5 +104,5 @@
     --budget-ratio 0.20 \
     --budget-grid 0.10,0.20,0.30,0.50 \
     --probe-layer 2 \
-    --out-dir /root/autodl-tmp/runs/vm_videomme_pilot_v4
+    --out-dir /root/autodl-tmp/runs/vm_videomme_pilot_v4_1
   ```

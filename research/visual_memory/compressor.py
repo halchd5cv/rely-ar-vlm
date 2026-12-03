@@ -26,6 +26,8 @@ class MemoryTokenBatch:
         is_evidence: Optional boolean mask of ground-truth evidence tokens ``(N,)``.
         query_attention_scores: Optional cross-modal ``Q_text @ K_vis^T`` attention
             scores of shape ``(N,)`` extracted from a shallow LLM layer.
+        temporal_novelty: Optional precomputed ``1 - max_prior_cos`` of shape ``(N,)``.
+        max_prior_sim: Optional precomputed ``max_prior_cos`` of shape ``(N,)``.
     """
 
     tokens: np.ndarray
@@ -35,6 +37,8 @@ class MemoryTokenBatch:
     token_ids: Optional[np.ndarray] = None
     is_evidence: Optional[np.ndarray] = None
     query_attention_scores: Optional[np.ndarray] = None
+    temporal_novelty: Optional[np.ndarray] = None
+    max_prior_sim: Optional[np.ndarray] = None
 
     def __post_init__(self) -> None:
         self.tokens = np.asarray(self.tokens, dtype=np.float32)
@@ -61,6 +65,14 @@ class MemoryTokenBatch:
             self.query_attention_scores = np.asarray(self.query_attention_scores, dtype=np.float32)
             if self.query_attention_scores.shape != (n,):
                 raise ValueError("query_attention_scores must have shape (N,)")
+        if self.temporal_novelty is not None:
+            self.temporal_novelty = np.asarray(self.temporal_novelty, dtype=np.float32)
+            if self.temporal_novelty.shape != (n,):
+                raise ValueError("temporal_novelty must have shape (N,)")
+        if self.max_prior_sim is not None:
+            self.max_prior_sim = np.asarray(self.max_prior_sim, dtype=np.float32)
+            if self.max_prior_sim.shape != (n,):
+                raise ValueError("max_prior_sim must have shape (N,)")
 
 
 @dataclass
@@ -237,38 +249,41 @@ class SimilarityMergePruner:
             return _build_result(batch, np.empty(0, dtype=np.int64), scores)
 
         norm_tokens = _l2_normalize(batch.tokens)
+        d = batch.tokens.shape[1]
         # Rank candidates by attention saliency so informative anchors form first.
         order = np.argsort(-scores, kind="stable")
         anchor_indices: list[int] = []
-        anchor_vecs: list[np.ndarray] = []
-        cluster_sums: list[np.ndarray] = []
-        cluster_counts: list[int] = []
+        anchor_buf = np.empty((k, d), dtype=np.float32)
+        cluster_sums = np.zeros((k, d), dtype=np.float32)
+        cluster_counts = np.zeros(k, dtype=np.int64)
+        num_anchors = 0
 
         for idx in order:
             vec = norm_tokens[idx]
-            if not anchor_vecs:
+            if num_anchors == 0:
                 anchor_indices.append(int(idx))
-                anchor_vecs.append(vec)
-                cluster_sums.append(batch.tokens[idx].copy())
-                cluster_counts.append(1)
+                anchor_buf[0] = vec
+                cluster_sums[0] = batch.tokens[idx]
+                cluster_counts[0] = 1
+                num_anchors = 1
                 continue
 
-            sims = np.dot(np.stack(anchor_vecs, axis=0), vec)
+            sims = np.dot(anchor_buf[:num_anchors], vec)
             best_pos = int(np.argmax(sims))
             if float(sims[best_pos]) >= self.merge_threshold:
-                cluster_sums[best_pos] = cluster_sums[best_pos] + batch.tokens[idx]
+                cluster_sums[best_pos] += batch.tokens[idx]
                 cluster_counts[best_pos] += 1
-                anchor_vecs[best_pos] = _l2_normalize(cluster_sums[best_pos])
-            elif len(anchor_indices) < k:
+                anchor_buf[best_pos] = _l2_normalize(cluster_sums[best_pos])
+            elif num_anchors < k:
                 anchor_indices.append(int(idx))
-                anchor_vecs.append(vec)
-                cluster_sums.append(batch.tokens[idx].copy())
-                cluster_counts.append(1)
+                anchor_buf[num_anchors] = vec
+                cluster_sums[num_anchors] = batch.tokens[idx]
+                cluster_counts[num_anchors] = 1
+                num_anchors += 1
 
-        merged = np.stack(
-            [s / max(c, 1) for s, c in zip(cluster_sums, cluster_counts)],
-            axis=0,
-        ).astype(np.float32)
+        merged = (cluster_sums[:num_anchors] / np.maximum(cluster_counts[:num_anchors, None], 1)).astype(
+            np.float32
+        )
         return _build_result(
             batch,
             np.asarray(anchor_indices, dtype=np.int64),
@@ -563,6 +578,8 @@ class DeconfoundedMemoryCompressor:
 
     def _compute_temporal_novelty(self, batch: MemoryTokenBatch) -> tuple[np.ndarray, np.ndarray]:
         """Returns (novelty_1_minus_rho, max_prior_cosine_similarity)."""
+        if batch.temporal_novelty is not None and batch.max_prior_sim is not None:
+            return batch.temporal_novelty, batch.max_prior_sim
         n = batch.tokens.shape[0]
         if n == 0:
             return np.empty(0, dtype=np.float32), np.empty(0, dtype=np.float32)

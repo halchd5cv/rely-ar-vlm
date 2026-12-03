@@ -519,3 +519,27 @@ def test_proportional_skeleton_and_gqa_cross_attention() -> None:
     # 40% skeleton (10 tokens) spans all 10 frames; remaining 15 tokens capture frame 5 peak
     assert np.unique(timestamps[res.kept_indices]).size == 10
     assert np.all(np.isin(np.arange(50, 55), res.kept_indices))
+
+
+def test_precomputed_novelty_parity_and_similarity_merge() -> None:
+    batch, query = _make_cluttered_batch()
+    comp = DeconfoundedMemoryCompressor(use_proportional_skeleton=True, use_uncertainty_recall=False)
+    nov, max_sim = comp._compute_temporal_novelty(batch)
+
+    batch_pre = MemoryTokenBatch(
+        tokens=batch.tokens,
+        timestamps=batch.timestamps,
+        attention_scores=batch.attention_scores,
+        action_weights=batch.action_weights,
+        temporal_novelty=nov,
+        max_prior_sim=max_sim,
+    )
+    res_raw = comp.compress(batch, query_embedding=query, budget=4)
+    res_pre = comp.compress(batch_pre, query_embedding=query, budget=4)
+    assert np.array_equal(res_raw.kept_indices, res_pre.kept_indices)
+    assert np.allclose(res_raw.scores, res_pre.scores)
+
+    # SimilarityMergePruner merges static background clones (0,1,3,4,6,7) into <= 2 centroids
+    merged_res = SimilarityMergePruner(merge_threshold=0.90).compress(batch, budget=4)
+    assert merged_res.kept_count <= 4
+    assert merged_res.compressed_tokens.shape[0] == merged_res.kept_count

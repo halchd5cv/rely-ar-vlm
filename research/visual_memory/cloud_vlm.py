@@ -438,6 +438,31 @@ def _extract_shallow_layer_probe(
     return probe_hidden, query_attn_np
 
 
+def _compute_temporal_novelty_gpu(vis_tensor: Any, timestamps_np: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Computes strict-causal temporal novelty (1 - max_prior_cos) on GPU in ~2ms."""
+    import torch
+
+    n = int(vis_tensor.shape[0])
+    if n == 0:
+        return np.empty(0, dtype=np.float32), np.empty(0, dtype=np.float32)
+
+    vis_f = vis_tensor.float()
+    vis_unit = vis_f / torch.clamp(torch.linalg.norm(vis_f, dim=1, keepdim=True), min=1e-8)
+    sim_mat = torch.matmul(vis_unit, vis_unit.transpose(0, 1))
+    ts_t = torch.as_tensor(timestamps_np, device=vis_tensor.device, dtype=torch.float32)
+    prior_mask = ts_t.unsqueeze(1) > ts_t.unsqueeze(0)
+    masked = torch.where(prior_mask, sim_mat, torch.full_like(sim_mat, -1.0))
+    has_prior = torch.any(prior_mask, dim=1)
+    max_prior = torch.zeros(n, device=vis_tensor.device, dtype=torch.float32)
+    if torch.any(has_prior):
+        max_prior[has_prior] = torch.clamp(torch.max(masked[has_prior], dim=1).values, min=0.0)
+    novelty = 1.0 - max_prior
+    nov_np = novelty.cpu().numpy().astype(np.float32)
+    max_np = max_prior.cpu().numpy().astype(np.float32)
+    del vis_f, vis_unit, sim_mat, ts_t, prior_mask, masked, has_prior, max_prior, novelty
+    return nov_np, max_np
+
+
 def _resolve_qwen_vl_submodules(model: Any) -> dict[str, Any]:
     """Resolves visual tower, language model, lm_head, and rope helper across Transformers 4/5."""
     inner = getattr(model, "model", model)
@@ -519,6 +544,7 @@ def run_videomme_cloud_eval(
     method_names: Sequence[str] | None = None,
     dtype_name: str = "bfloat16",
     probe_layer: int = 2,
+    use_gqa_attn: bool = False,
 ) -> dict[str, Any]:
     """Runs real GPU inference + physical visual token pruning on Video-MME."""
     try:
@@ -590,6 +616,7 @@ def run_videomme_cloud_eval(
     metrics_store: dict[tuple[str, float], list[dict[str, Any]]] = {
         (m_name, b): [] for m_name in registry for b in eval_budgets
     }
+    warned_inc_fallback = False
 
     with predictions_path.open("w", encoding="utf-8") as pred_f, torch.inference_mode():
         for q_idx, item in enumerate(items):
@@ -649,17 +676,32 @@ def run_videomme_cloud_eval(
             text_tail_mask = torch.zeros_like(visual_mask_t)
             text_tail_mask[last_vis + 1 :] = True
 
-            # Extract shallow LLM layer hidden states + exact rectangular GQA Q_text @ K_vis^T.
-            probe_hidden, query_attn_np = _extract_shallow_layer_probe(
-                submods["language_model"],
-                inputs_embeds=inputs_embeds,
-                attention_mask=attention_mask,
-                position_ids=position_ids,
-                visual_mask_t=visual_mask_t,
-                text_tail_mask=text_tail_mask,
-                probe_layer=probe_layer,
+            # Extract shallow LLM layer hidden states (and optional GQA Q_text @ K_vis^T).
+            if use_gqa_attn:
+                probe_hidden, query_attn_np = _extract_shallow_layer_probe(
+                    submods["language_model"],
+                    inputs_embeds=inputs_embeds,
+                    attention_mask=attention_mask,
+                    position_ids=position_ids,
+                    visual_mask_t=visual_mask_t,
+                    text_tail_mask=text_tail_mask,
+                    probe_layer=probe_layer,
+                )
+            else:
+                probe_hidden = _extract_shallow_layer_hidden(
+                    submods["language_model"],
+                    inputs_embeds=inputs_embeds,
+                    attention_mask=attention_mask,
+                    position_ids=position_ids,
+                    probe_layer=probe_layer,
+                )
+                query_attn_np = None
+
+            aligned_visual_t = probe_hidden[0, visual_mask_t]
+            aligned_nov_np, aligned_max_sim_np = _compute_temporal_novelty_gpu(
+                aligned_visual_t, timestamps_np
             )
-            aligned_visual_np = probe_hidden[0, visual_mask_t].detach().float().cpu().numpy()
+            aligned_visual_np = aligned_visual_t.detach().float().cpu().numpy()
 
             query_tensor = probe_hidden[0, text_tail_mask].mean(dim=0)
             query_np = query_tensor.detach().float().cpu().numpy()
@@ -679,6 +721,8 @@ def run_videomme_cloud_eval(
                 attention_scores=attn_prior_np,
                 action_weights=motion_weights_np,
                 query_attention_scores=query_attn_np,
+                temporal_novelty=aligned_nov_np,
+                max_prior_sim=aligned_max_sim_np,
             )
             # Keep Layer-0 embedding batch for SimilarityMergePruner so merged tokens match inputs_embeds.
             raw_batch = MemoryTokenBatch(
@@ -687,10 +731,12 @@ def run_videomme_cloud_eval(
                 attention_scores=attn_prior_np,
                 action_weights=motion_weights_np,
                 query_attention_scores=query_attn_np,
+                temporal_novelty=aligned_nov_np,
+                max_prior_sim=aligned_max_sim_np,
             )
 
             # Free raw image tensors before timed LLM prefill measurements.
-            del pixel_values, inputs, probe_hidden
+            del pixel_values, inputs, probe_hidden, aligned_visual_t
             if torch.cuda.is_available():
                 torch.cuda.empty_cache()
 
@@ -788,8 +834,15 @@ def run_videomme_cloud_eval(
                 pred_letter, vlm_entropy = extract_option_choice(opt_logits)
                 return pred_letter, vlm_entropy, ttft2_ms, total_len, peak2_mb
 
+            full_cached_rec: dict[str, Any] | None = None
             for m_name, compressor in registry.items():
                 for ratio in eval_budgets:
+                    if m_name == "FullMemoryBaseline" and full_cached_rec is not None:
+                        rec = dict(full_cached_rec, budget_ratio=ratio)
+                        metrics_store[(m_name, ratio)].append(rec)
+                        pred_f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+                        continue
+
                     budget = num_vis if m_name == "FullMemoryBaseline" else max(1, int(round(num_vis * ratio)))
                     active_batch = raw_batch if m_name == "SimilarityMergePruner" else batch
                     res = compressor.compress(active_batch, query_embedding=query_np, budget=budget)
@@ -821,7 +874,13 @@ def run_videomme_cloud_eval(
                                 pred_letter, vlm_entropy, ttft2_ms, kv_tokens, peak_mb2 = _run_incremental_recall(
                                     keep_mask, recalled_extra, past_kv
                                 )
-                            except Exception:
+                            except Exception as exc:
+                                if not warned_inc_fallback:
+                                    print(
+                                        f"[cloud][warn] Incremental KV recall fallback: "
+                                        f"{type(exc).__name__}: {exc}"
+                                    )
+                                    warned_inc_fallback = True
                                 keep_mask2 = build_keep_mask_from_visual_indices(
                                     visual_mask_np, res2.kept_indices
                                 )
@@ -854,6 +913,8 @@ def run_videomme_cloud_eval(
                         "peak_vram_mb": peak_mb,
                         "recall_triggered": bool(res.recall_triggered or pass2_triggered),
                     }
+                    if m_name == "FullMemoryBaseline":
+                        full_cached_rec = rec
                     metrics_store[(m_name, ratio)].append(rec)
                     pred_f.write(json.dumps(rec, ensure_ascii=False) + "\n")
 

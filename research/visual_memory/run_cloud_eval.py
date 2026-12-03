@@ -377,6 +377,7 @@ def run_cloud_eval(args: argparse.Namespace) -> None:
         method_names=method_names,
         dtype_name=args.dtype,
         probe_layer=int(args.probe_layer),
+        use_gqa_attn=bool(args.use_gqa_attn),
     )
     print(
         f"[cloud] Completed {summary['num_questions']} questions across "
@@ -399,6 +400,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--max-samples", type=int, default=None)
     parser.add_argument("--dtype", choices=["bfloat16", "float16", "float32"], default="bfloat16")
     parser.add_argument("--probe-layer", type=int, default=2, help="Shallow LLM layer for cross-modal alignment")
+    parser.add_argument("--use-gqa-attn", action="store_true", help="Use pre-RoPE GQA Q@K instead of residual cosine")
     return parser.parse_args(argv)
 
 
