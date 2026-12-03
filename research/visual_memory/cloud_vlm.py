@@ -612,6 +612,12 @@ def run_videomme_cloud_eval(
     eval_budgets = sorted({*budget_ratios, primary_ratio})
     predictions_path = out_dir / "predictions.jsonl"
 
+    try:
+        lm_fwd_params = inspect.signature(submods["language_model"].forward).parameters
+        cache_kwarg_name = "cache" if "cache" in lm_fwd_params else "past_key_values"
+    except (TypeError, ValueError):
+        cache_kwarg_name = "past_key_values"
+
     # Collect per-(method, budget) raw measurements
     metrics_store: dict[tuple[str, float], list[dict[str, Any]]] = {
         (m_name, b): [] for m_name in registry for b in eval_budgets
@@ -780,7 +786,10 @@ def run_videomme_cloud_eval(
                     for letter, tok_id in option_token_ids.items()
                 }
                 pred_letter, vlm_entropy = extract_option_choice(opt_logits)
-                return pred_letter, vlm_entropy, ttft_ms, int(comp_embeds.shape[1]), peak_mb, lm_out.past_key_values
+                kv_cache_out = getattr(lm_out, "past_key_values", None)
+                if kv_cache_out is None:
+                    kv_cache_out = getattr(lm_out, "cache", None)
+                return pred_letter, vlm_entropy, ttft_ms, int(comp_embeds.shape[1]), peak_mb, kv_cache_out
 
             def _run_incremental_recall(
                 pass1_keep_mask: np.ndarray,
@@ -815,14 +824,15 @@ def run_videomme_cloud_eval(
                     torch.cuda.reset_peak_memory_stats()
                     torch.cuda.synchronize()
                 t0 = time.perf_counter()
-                lm_out = submods["language_model"](
-                    inputs_embeds=delta_embeds,
-                    attention_mask=inc_attn,
-                    position_ids=delta_pos,
-                    past_key_values=past_kv,
-                    cache_position=cache_pos,
-                    use_cache=True,
-                )
+                lm_kwargs = {
+                    "inputs_embeds": delta_embeds,
+                    "attention_mask": inc_attn,
+                    "position_ids": delta_pos,
+                    cache_kwarg_name: past_kv,
+                    "cache_position": cache_pos,
+                    "use_cache": True,
+                }
+                lm_out = submods["language_model"](**lm_kwargs)
                 last_hidden = lm_out.last_hidden_state[:, -1:, :]
                 logits = submods["lm_head"](last_hidden)[0, 0]
                 if torch.cuda.is_available():
@@ -989,6 +999,19 @@ def run_videomme_cloud_eval(
                 ),
             }
 
+    durations_present = sorted({str(it.get("duration", "unknown")).lower() for it in items})
+    by_duration: dict[str, dict[str, Any]] = {}
+    for dur in durations_present:
+        dur_methods: dict[str, float] = {}
+        n_dur = 0
+        for m_name in registry:
+            drecs = [r for r in metrics_store[(m_name, primary_ratio)] if str(r.get("duration", "")).lower() == dur]
+            if drecs:
+                n_dur = len(drecs)
+                dur_methods[m_name] = float(np.mean([r["correct"] for r in drecs]))
+        if dur_methods:
+            by_duration[dur] = {"num_questions": n_dur, "accuracy": dur_methods}
+
     summary = {
         "mode": "cloud",
         "model": model_name,
@@ -998,6 +1021,7 @@ def run_videomme_cloud_eval(
         "primary_budget_ratio": primary_ratio,
         "budget_ratios": list(budget_ratios),
         "methods": pareto_records,
+        "by_duration": by_duration,
         "paired_statistics": stats_comparisons,
     }
     (out_dir / "summary.json").write_text(
@@ -1043,6 +1067,21 @@ def run_videomme_cloud_eval(
                 f"| `{cname}` | {bs['mean_delta']:+.3f} | "
                 f"[{bs['ci_low']:+.3f}, {bs['ci_high']:+.3f}] | {mc['p_value']:.4f} |"
             )
+
+    if len(by_duration) > 1:
+        dur_headers = [f"{d} (n={by_duration[d]['num_questions']})" for d in by_duration]
+        md_lines.extend(
+            [
+                "",
+                "## 3. Accuracy by Video Duration (Primary Budget)",
+                "",
+                "| Method | " + " | ".join(dur_headers) + " |",
+                "|---|" + "|".join(["---:"] * len(dur_headers)) + "|",
+            ]
+        )
+        for m_name in registry:
+            vals = [f"{by_duration[d]['accuracy'].get(m_name, 0.0):.3f}" for d in by_duration]
+            md_lines.append(f"| `{m_name}` | " + " | ".join(vals) + " |")
 
     (out_dir / "RESULTS.md").write_text("\n".join(md_lines) + "\n", encoding="utf-8")
     return summary

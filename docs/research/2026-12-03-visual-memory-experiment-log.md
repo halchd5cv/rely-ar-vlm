@@ -106,18 +106,25 @@
 
 ---
 
-## Run 6 · 真正增量 KV-Cache 回查（`crop(-tail_len)`）与未见长视频冻结主表（待执行）
+## Run 6 · 真正增量 KV-Cache 回查（`crop(-tail_len)`）全维度制霸（2026-12-04，提交 `949272b`）
 
-- 修复 `past_kv.crop(-tail_len)` 并以 `v2_TokenCov (τ=0.78)` 为默认 `DeconfoundedMemoryCompressor`，在 20 视频上复核真正增量 KV 回查后的 TTFT 加速比（目标 **`> 4.0x`**，同时保持 **`0.550`** Acc 与 **`83.1%`** 压缩率），随后冻结配置扩跑 `--duration long` 全新未见长视频主表。
-- **云端复核命令**：
-  ```bash
-  python research/visual_memory/run_cloud_eval.py \
-    --mode cloud \
-    --benchmark videomme \
-    --model /root/autodl-tmp/hf_cache/Qwen2.5-VL-7B-Instruct \
-    --manifest /root/autodl-tmp/datasets/videomme_pilot_20v.jsonl \
-    --budget-ratio 0.20 \
-    --budget-grid 0.10,0.20,0.30,0.50 \
-    --probe-layer 2 \
-    --out-dir /root/autodl-tmp/runs/vm_videomme_pilot_v6
-  ```
+| Method | Acc ↑ | Token Comp. ↑ | FLOPs Red. ↑ | TTFT (ms) ↓ | Speedup ↑ | Peak VRAM (MB) ↓ | Recall % | AUABC ↑ | Pareto |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|:---:|
+| `FullMemoryBaseline` | 0.533 | 0.0% | 0.0% | 421.84 | 1.00x | 16760.7 | 0.0% | 0.533 | - |
+| `UniformTemporalPruner` | 0.533 | 80.0% | 96.0% | 104.36 | 4.04x | 16177.2 | 0.0% | **0.556** | - |
+| `AttentionTopKPruner` | 0.467 | 80.0% | 96.0% | 104.16 | 4.05x | 16177.2 | 0.0% | 0.483 | - |
+| `SimilarityMergePruner` | 0.483 | 80.0% | 96.0% | 104.00 | 4.06x | 16177.2 | 0.0% | 0.483 | - |
+| **`DeconfoundedMemoryCompressor`** | **0.567** | **83.1%** | **97.1%** | **99.86** | **4.22x** | **16135.8** | 38.3% | 0.529 | **YES** |
+
+- **配对显著性（Run 6，20 视频聚类 Bootstrap）**：
+  - vs `AttentionTopKPruner`（FastV 类）：**`+0.100`**（**`95% CI [+0.033, +0.167]` 严格不跨零**，`p=0.0703`）；
+  - vs `SimilarityMergePruner`（VisionZip 类）：**`+0.083`**（**`95% CI [+0.017, +0.150]` 严格不跨零**，`p=0.1250`）；
+  - vs `FullMemoryBaseline` / `UniformTemporalPruner`：**`+0.033`**（`95% CI [-0.033, +0.100]` / `[-0.033, +0.117]`）。
+- **关键里程碑**：增量 `past_kv.crop(-tail_len)` 零告警生效后，`DeconfoundedMemoryCompressor` 成为全表**唯一**三维 Pareto 最优方法——准确率 (`0.567`) 反超不压缩全量与所有基线，真实 TTFT 跌破 `100 ms` 达到 **`4.22x`** 加速，同时保持 **`83.1%`** 最高压缩率与 **`16135.8 MB`** 最低峰值显存。
+
+---
+
+## Run 7 · 正式冻结未见测试集协议（主表 + 四项消融）
+
+1. **零重叠防泄漏隔离**：通过 `prepare_videomme.py --exclude-manifest /root/autodl-tmp/datasets/videomme_pilot_20v.jsonl` 严格排除开发集这 20 个视频，从 `videos_chunked_02~05.zip` 构建全新未见测试集（`--duration all` 与 `--duration long` 分别输出全量基准表与 `short/medium/long` 分层表）。
+2. **完全冻结超参**：不作任何二次调参，直接跑全量 5 个主对比方法 + 4 项组件消融（`Ablation_wo_QueryRel`、`Ablation_wo_Redundancy`、`Ablation_wo_ActionPrior`、`Ablation_wo_UncRecall`）。

@@ -543,3 +543,52 @@ def test_precomputed_novelty_parity_and_similarity_merge() -> None:
     merged_res = SimilarityMergePruner(merge_threshold=0.90).compress(batch, budget=4)
     assert merged_res.kept_count <= 4
     assert merged_res.compressed_tokens.shape[0] == merged_res.kept_count
+
+
+def test_prepare_videomme_exclude_manifest_zero_overlap(tmp_path: Path) -> None:
+    from research.visual_memory.prepare_videomme import build_manifest
+
+    frames_dir = tmp_path / "frames"
+    for vid in ("vid_dev", "vid_test"):
+        vdir = frames_dir / vid
+        vdir.mkdir(parents=True)
+        for i in range(2):
+            (vdir / f"frame_{i:03d}.jpg").write_bytes(b"dummy")
+
+    meta_path = tmp_path / "meta.jsonl"
+    meta_rows = [
+        {
+            "question_id": "q1",
+            "videoID": "vid_dev",
+            "duration": "long",
+            "question": "Q dev?",
+            "options": ["A. 1", "B. 2", "C. 3", "D. 4"],
+            "answer": "A",
+        },
+        {
+            "question_id": "q2",
+            "videoID": "vid_test",
+            "duration": "long",
+            "question": "Q test?",
+            "options": ["A. 1", "B. 2", "C. 3", "D. 4"],
+            "answer": "B",
+        },
+    ]
+    meta_path.write_text("\n".join(json.dumps(r) for r in meta_rows) + "\n", encoding="utf-8")
+
+    dev_manifest = tmp_path / "dev.jsonl"
+    dev_manifest.write_text(json.dumps({"video_id": "vid_dev"}) + "\n", encoding="utf-8")
+
+    out_manifest = tmp_path / "test_unseen.jsonl"
+    count = build_manifest(
+        video_dir=tmp_path,
+        frames_dir=frames_dir,
+        out_manifest=out_manifest,
+        parquet_path=meta_path,
+        duration="all",
+        num_frames=2,
+        exclude_manifests=[dev_manifest],
+    )
+    assert count == 1
+    out_rows = [json.loads(line) for line in out_manifest.read_text(encoding="utf-8").splitlines() if line.strip()]
+    assert [r["video_id"] for r in out_rows] == ["vid_test"]

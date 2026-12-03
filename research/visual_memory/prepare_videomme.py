@@ -208,6 +208,25 @@ def _load_metadata_rows(parquet_path: Path | None, repo_id: str) -> Iterable[dic
         return pq.read_table(parquet_path).to_pylist()
 
 
+def _load_excluded_video_ids(exclude_manifests: Sequence[Path] | None) -> set[str]:
+    """Collects video_id set from one or more JSONL manifests for zero-overlap filtering."""
+    excluded: set[str] = set()
+    if not exclude_manifests:
+        return excluded
+    for mpath in exclude_manifests:
+        if not mpath.is_file():
+            raise FileNotFoundError(f"Exclude manifest not found: {mpath}")
+        with mpath.open("r", encoding="utf-8") as f:
+            for line in f:
+                if not line.strip():
+                    continue
+                row = json.loads(line)
+                vid = str(row.get("video_id") or row.get("videoID") or "").strip()
+                if vid:
+                    excluded.add(vid)
+    return excluded
+
+
 def build_manifest(
     video_dir: Path,
     frames_dir: Path,
@@ -218,10 +237,13 @@ def build_manifest(
     max_videos: int | None = None,
     num_frames: int = 64,
     frame_size: int = 280,
+    exclude_manifests: Sequence[Path] | None = None,
 ) -> int:
-    """Extracts frames for available videos and writes JSONL manifest."""
+    """Extracts frames for available videos and writes zero-overlap JSONL manifest."""
     rows = _load_metadata_rows(parquet_path, repo_id)
+    excluded_vids = _load_excluded_video_ids(exclude_manifests)
     selected_videos: dict[str, list[str]] = {}
+    excluded_seen: set[str] = set()
     records: list[dict[str, Any]] = []
     missing_videos = 0
 
@@ -232,20 +254,27 @@ def build_manifest(
         vid = str(raw.get("videoID") or raw.get("video_id") or "").strip()
         if not vid:
             continue
+        if vid in excluded_vids:
+            excluded_seen.add(vid)
+            continue
 
         if vid not in selected_videos:
             if max_videos is not None and len(selected_videos) >= max_videos:
                 continue
-            video_file = resolve_video_file(video_dir, vid)
-            if video_file is None:
-                missing_videos += 1
-                continue
-            selected_videos[vid] = extract_uniform_frames(
-                video_file,
-                frames_dir / vid,
-                num_frames=num_frames,
-                frame_size=frame_size,
-            )
+            expected_frames = [frames_dir / vid / f"frame_{i:03d}.jpg" for i in range(num_frames)]
+            if all(p.is_file() for p in expected_frames):
+                selected_videos[vid] = [str(p) for p in expected_frames]
+            else:
+                video_file = resolve_video_file(video_dir, vid)
+                if video_file is None:
+                    missing_videos += 1
+                    continue
+                selected_videos[vid] = extract_uniform_frames(
+                    video_file,
+                    frames_dir / vid,
+                    num_frames=num_frames,
+                    frame_size=frame_size,
+                )
 
         records.append(normalize_videomme_row(raw, selected_videos[vid]))
 
@@ -256,7 +285,8 @@ def build_manifest(
 
     print(
         f"[prepare_videomme] Wrote {len(records)} QA items across {len(selected_videos)} videos "
-        f"-> {out_manifest} (skipped missing videos: {missing_videos})"
+        f"-> {out_manifest} (excluded overlap videos: {len(excluded_seen)}, "
+        f"skipped missing videos: {missing_videos})"
     )
     return len(records)
 
@@ -272,11 +302,22 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--frame-size", type=int, default=280)
     parser.add_argument("--frames-dir", type=str, default="/root/autodl-tmp/datasets/videomme_frames")
     parser.add_argument("--out-manifest", type=str, default="/root/autodl-tmp/datasets/videomme_long.jsonl")
+    parser.add_argument(
+        "--exclude-manifest",
+        type=str,
+        default=None,
+        help="Comma-separated JSONL manifest paths whose video_ids must be excluded",
+    )
     return parser.parse_args(argv)
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
+    exclude_paths = (
+        [Path(x.strip()) for x in args.exclude_manifest.split(",") if x.strip()]
+        if args.exclude_manifest
+        else None
+    )
     build_manifest(
         video_dir=Path(args.video_dir),
         frames_dir=Path(args.frames_dir),
@@ -287,6 +328,7 @@ def main(argv: list[str] | None = None) -> int:
         max_videos=args.max_videos,
         num_frames=args.num_frames,
         frame_size=args.frame_size,
+        exclude_manifests=exclude_paths,
     )
     return 0
 
