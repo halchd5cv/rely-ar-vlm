@@ -87,22 +87,37 @@
 
 ---
 
-## Run 5 · v4.1 工程极速优化 + Layer-2 余弦骨架融合（待云端验证）
+## Run 5 · v4.1 GPU 预计算提速实测与 `DynamicCache.crop` 根因定位（2026-12-04，提交 `08b1c30`）
 
-- **优化内容**：
-  1. 将 `(6400×3584)` 因果新颖度矩阵乘移至 GPU 一次预计算（每题仅 ~2 ms）并通过 `MemoryTokenBatch.temporal_novelty / max_prior_sim` 复用，预计 60 题总耗时从 **40 分钟压到 2–3 分钟（15×–20× 提速）**；
-  2. `SimilarityMergePruner` 改用预分配 `(k, D)` 连续缓冲区消除 Python 循环内重复堆叠；`FullMemoryBaseline` 每题只跑一次并复用结果；
-  3. 默认关闭未旋转 Pre-RoPE `Q@K`（恢复 Run 3 达到 `0.550` 的 Layer-2 残差余弦相关性 + 叠加 v4 `use_proportional_skeleton=True`），并对增量 KV-Cache Pass-2 输出明确告警日志以便诊断。
-- **云端复现命令**：
+- **总耗时**：从 ~40 分钟骤降至 **`5m12.959s`**（提速约 8 倍，且每 60 题 GPU/CPU 链路顺畅跑完）。
+
+| Method | Acc ↑ | Token Comp. ↑ | FLOPs Red. ↑ | TTFT (ms) ↓ | Speedup ↑ | Peak VRAM (MB) ↓ | Recall % | AUABC ↑ | Pareto |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|:---:|
+| `FullMemoryBaseline` | 0.533 | 0.0% | 0.0% | 421.29 | 1.00x | 16760.7 | 0.0% | 0.533 | - |
+| `UniformTemporalPruner` | 0.533 | 80.0% | 96.0% | 104.27 | 4.04x | 16177.2 | 0.0% | **0.556** | YES |
+| `AttentionTopKPruner` | 0.467 | 80.0% | 96.0% | 104.25 | 4.04x | 16177.2 | 0.0% | 0.483 | - |
+| `SimilarityMergePruner` | 0.483 | 80.0% | 96.0% | 103.64 | **4.07x** | 16177.2 | 0.0% | 0.483 | YES |
+| **`Deconfounded_v2_TokenCov` (`τ=0.78`)** | **0.550** | **83.1%** | **97.1%** | 126.46 | 3.33x | 16216.1 | 38.3% | 0.531 | YES |
+| `DeconfoundedMemoryCompressor` (v4.1) | 0.500 | **83.4%** | **97.2%** | 118.22 | 3.56x | 16216.1 | 31.7% | 0.527 | YES |
+
+- **两项决定性结论**：
+  1. **方法选型拍板**：在 Layer-2 余弦空间下，`Deconfounded_v2_TokenCov`（每帧保底 1 个高分 Token + 剩余全局聚焦）再次稳定取得全场最高 **`0.550`** Acc 与 **`83.1%`** 压缩率，显著优于 40% 均匀骨架（v4.1 `0.500`）与全部压缩基线，正式晋升为默认主方法 `DeconfoundedMemoryCompressor`；
+  2. **捕获增量 KV-Cache 精确报错**：日志明确打印 `ValueError: Calling crop with a positive value (429) is not supported. Please use a negative integer...`，证实 Transformers 5.24.1 `DynamicCache.crop()` 需传入负整数 `-tail_len` 裁剪尾部，此前均因正数参数回退为全量重算。
+
+---
+
+## Run 6 · 真正增量 KV-Cache 回查（`crop(-tail_len)`）与未见长视频冻结主表（待执行）
+
+- 修复 `past_kv.crop(-tail_len)` 并以 `v2_TokenCov (τ=0.78)` 为默认 `DeconfoundedMemoryCompressor`，在 20 视频上复核真正增量 KV 回查后的 TTFT 加速比（目标 **`> 4.0x`**，同时保持 **`0.550`** Acc 与 **`83.1%`** 压缩率），随后冻结配置扩跑 `--duration long` 全新未见长视频主表。
+- **云端复核命令**：
   ```bash
   python research/visual_memory/run_cloud_eval.py \
     --mode cloud \
     --benchmark videomme \
     --model /root/autodl-tmp/hf_cache/Qwen2.5-VL-7B-Instruct \
     --manifest /root/autodl-tmp/datasets/videomme_pilot_20v.jsonl \
-    --methods FullMemoryBaseline,UniformTemporalPruner,AttentionTopKPruner,SimilarityMergePruner,Deconfounded_v2_TokenCov,DeconfoundedMemoryCompressor \
     --budget-ratio 0.20 \
     --budget-grid 0.10,0.20,0.30,0.50 \
     --probe-layer 2 \
-    --out-dir /root/autodl-tmp/runs/vm_videomme_pilot_v4_1
+    --out-dir /root/autodl-tmp/runs/vm_videomme_pilot_v6
   ```

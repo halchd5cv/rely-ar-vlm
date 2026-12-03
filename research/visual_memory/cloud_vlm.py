@@ -485,9 +485,11 @@ def _resolve_qwen_vl_submodules(model: Any) -> dict[str, Any]:
 
 def _build_cloud_registry(method_names: Sequence[str] | None) -> dict[str, Any]:
     """Builds baseline and ablation compressors requested for cloud evaluation."""
-    v4_kwargs = dict(
-        use_proportional_skeleton=True,
-        skeleton_budget_share=0.40,
+    best_kwargs = dict(
+        use_proportional_skeleton=False,
+        use_structured_frame_budget=False,
+        use_temporal_coverage=True,
+        min_tokens_per_frame=1,
         defer_recall_to_external=True,
         uncertainty_threshold=0.78,
     )
@@ -496,12 +498,10 @@ def _build_cloud_registry(method_names: Sequence[str] | None) -> dict[str, Any]:
         "UniformTemporalPruner": UniformTemporalPruner(),
         "AttentionTopKPruner": AttentionTopKPruner(),
         "SimilarityMergePruner": SimilarityMergePruner(merge_threshold=0.90),
-        "DeconfoundedMemoryCompressor": DeconfoundedMemoryCompressor(**v4_kwargs),
-        "Deconfounded_v2_TokenCov": DeconfoundedMemoryCompressor(
-            use_proportional_skeleton=False,
-            use_structured_frame_budget=False,
-            use_temporal_coverage=True,
-            min_tokens_per_frame=1,
+        "DeconfoundedMemoryCompressor": DeconfoundedMemoryCompressor(**best_kwargs),
+        "Deconfounded_v4_Proportional": DeconfoundedMemoryCompressor(
+            use_proportional_skeleton=True,
+            skeleton_budget_share=0.40,
             defer_recall_to_external=True,
             uncertainty_threshold=0.78,
         ),
@@ -511,10 +511,10 @@ def _build_cloud_registry(method_names: Sequence[str] | None) -> dict[str, Any]:
             use_temporal_coverage=False,
             defer_recall_to_external=False,
         ),
-        "Ablation_wo_QueryRel": DeconfoundedMemoryCompressor(use_query_relevance=False, **v4_kwargs),
-        "Ablation_wo_Redundancy": DeconfoundedMemoryCompressor(use_redundancy_suppression=False, **v4_kwargs),
-        "Ablation_wo_ActionPrior": DeconfoundedMemoryCompressor(use_action_grounding=False, **v4_kwargs),
-        "Ablation_wo_UncRecall": DeconfoundedMemoryCompressor(use_uncertainty_recall=False, **v4_kwargs),
+        "Ablation_wo_QueryRel": DeconfoundedMemoryCompressor(use_query_relevance=False, **best_kwargs),
+        "Ablation_wo_Redundancy": DeconfoundedMemoryCompressor(use_redundancy_suppression=False, **best_kwargs),
+        "Ablation_wo_ActionPrior": DeconfoundedMemoryCompressor(use_action_grounding=False, **best_kwargs),
+        "Ablation_wo_UncRecall": DeconfoundedMemoryCompressor(use_uncertainty_recall=False, **best_kwargs),
     }
     if not method_names:
         return {
@@ -789,10 +789,16 @@ def run_videomme_cloud_eval(
             ) -> tuple[str, float, float, int, float]:
                 """Reuses Pass-1 prefix+visual KV cache and incrementally runs recalled + tail tokens."""
                 prefix_vis_len = int(np.sum(pass1_keep_mask[: last_vis + 1]))
+                tail_len = int(np.sum(pass1_keep_mask[last_vis + 1 :]))
                 if past_kv is None or not hasattr(past_kv, "crop") or recalled_vis_indices.size == 0:
                     raise RuntimeError("Incremental KV crop unsupported")
 
-                past_kv.crop(prefix_vis_len)
+                if tail_len > 0:
+                    try:
+                        # Transformers 5.x DynamicCache expects negative count to trim tail tokens.
+                        past_kv.crop(-tail_len)
+                    except ValueError:
+                        past_kv.crop(prefix_vis_len)
                 delta_mask_np = np.zeros_like(pass1_keep_mask)
                 delta_mask_np[vis_pos[recalled_vis_indices]] = True
                 delta_mask_np[last_vis + 1 :] = True
