@@ -787,3 +787,40 @@ def test_extract_option_choice_rejects_nan_and_dry_run_respects_budget_grid(tmp_
     assert rc == 0
     summary = json.loads((out_dir / "summary.json").read_text(encoding="utf-8"))
     assert summary["budget_ratios"] == [0.1, 0.4]
+
+
+def test_zero_copy_precomputed_scores_exact_parity() -> None:
+    batch, query = _make_cluttered_batch()
+    comp = DeconfoundedMemoryCompressor(
+        use_temporal_coverage=True,
+        min_tokens_per_frame=1,
+        defer_recall_to_external=True,
+        uncertainty_threshold=0.78,
+    )
+    nov, max_sim = comp._compute_temporal_novelty(batch)
+
+    # Precompute 1D query cosine similarity exactly as GPU path does
+    v_norm = batch.tokens / np.maximum(np.linalg.norm(batch.tokens, axis=1, keepdims=True), 1e-8)
+    q_norm = query / max(float(np.linalg.norm(query)), 1e-8)
+    q_cos = np.dot(v_norm, q_norm).astype(np.float32)
+
+    dummy_batch = MemoryTokenBatch(
+        tokens=np.zeros((batch.tokens.shape[0], 1), dtype=np.float32),
+        timestamps=batch.timestamps,
+        attention_scores=batch.attention_scores,
+        action_weights=batch.action_weights,
+        query_attention_scores=q_cos,
+        temporal_novelty=nov,
+        max_prior_sim=max_sim,
+    )
+
+    res_full = comp.compress(batch, query_embedding=query, budget=4)
+    res_zero = comp.compress(dummy_batch, query_embedding=None, budget=4)
+    assert np.array_equal(res_full.kept_indices, res_zero.kept_indices)
+    assert np.allclose(res_full.scores, res_zero.scores)
+
+    # Pass-2 recall parity with external_uncertainty
+    res_full2 = comp.compress(batch, query_embedding=query, budget=4, external_uncertainty=0.95)
+    res_zero2 = comp.compress(dummy_batch, query_embedding=None, budget=4, external_uncertainty=0.95)
+    assert np.array_equal(res_full2.kept_indices, res_zero2.kept_indices)
+    assert res_full2.recall_triggered == res_zero2.recall_triggered == True

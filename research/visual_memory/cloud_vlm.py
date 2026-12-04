@@ -504,6 +504,43 @@ def _compute_temporal_novelty_gpu(vis_tensor: Any, timestamps_np: np.ndarray) ->
     return nov_np, max_np
 
 
+def _compute_frame_motion_weights_gpu(vis_tensor: Any, timestamps_np: np.ndarray) -> np.ndarray:
+    """Computes inter-frame motion weights on GPU matching `compute_frame_motion_weights`."""
+    import torch
+
+    n = int(vis_tensor.shape[0])
+    if n == 0:
+        return np.empty(0, dtype=np.float32)
+
+    vis_f = vis_tensor.float()
+    unit = vis_f / torch.clamp(torch.linalg.norm(vis_f, dim=1, keepdim=True), min=1e-8)
+    ts_t = torch.as_tensor(timestamps_np, device=vis_tensor.device, dtype=torch.float32)
+    unique_ts = torch.unique(ts_t)
+    weights = torch.ones(n, device=vis_tensor.device, dtype=torch.float32)
+    if unique_ts.numel() <= 1:
+        out = weights.cpu().numpy().astype(np.float32)
+        del vis_f, unit, ts_t, unique_ts, weights
+        return out
+
+    prev_idx = torch.nonzero(ts_t == unique_ts[0], as_tuple=False).squeeze(1)
+    weights[prev_idx] = 0.5
+    for t_val in unique_ts[1:]:
+        cur_idx = torch.nonzero(ts_t == t_val, as_tuple=False).squeeze(1)
+        if cur_idx.numel() == prev_idx.numel():
+            cos_sim = torch.sum(unit[cur_idx] * unit[prev_idx], dim=1)
+        else:
+            prev_mean = torch.mean(unit[prev_idx], dim=0)
+            prev_mean = prev_mean / torch.clamp(torch.linalg.norm(prev_mean), min=1e-8)
+            cos_sim = torch.matmul(unit[cur_idx], prev_mean)
+        motion = 1.0 - torch.clamp(cos_sim, -1.0, 1.0)
+        weights[cur_idx] = torch.clamp(motion * 0.5, 0.0, 1.0)
+        prev_idx = cur_idx
+
+    out = weights.cpu().numpy().astype(np.float32)
+    del vis_f, unit, ts_t, unique_ts, weights
+    return out
+
+
 def _resolve_qwen_vl_submodules(model: Any) -> dict[str, Any]:
     """Resolves visual tower, language model, lm_head, and rope helper across Transformers 4/5."""
     inner = getattr(model, "model", model)
@@ -811,9 +848,9 @@ def run_videomme_cloud_eval(
             )
 
             visual_mask_np = visual_mask_t.detach().cpu().numpy()
-            raw_visual_np = vis_feats.detach().float().cpu().numpy()
-            num_vis = int(raw_visual_np.shape[0])
+            num_vis = int(vis_feats.shape[0])
             full_seq_len = int(inputs_embeds.shape[1])
+            dummy_tokens_np = np.zeros((num_vis, 1), dtype=np.float32)
 
             grid_np = image_grid_thw.detach().cpu().numpy() if image_grid_thw is not None else None
             timestamps_np, ts_fallback = _infer_visual_timestamps_checked(
@@ -832,7 +869,7 @@ def run_videomme_cloud_eval(
             text_tail_mask[last_vis + 1 :] = True
 
             minimal_batch = MemoryTokenBatch(
-                tokens=raw_visual_np,
+                tokens=dummy_tokens_np,
                 timestamps=timestamps_np,
                 attention_scores=np.ones(num_vis, dtype=np.float32),
             )
@@ -843,6 +880,7 @@ def run_videomme_cloud_eval(
                 torch.cuda.empty_cache()
 
             probe_state: dict[str, Any] | None = None
+            raw_visual_np: np.ndarray | None = None
 
             def _ensure_probe_state() -> dict[str, Any]:
                 nonlocal probe_state
@@ -854,7 +892,7 @@ def run_videomme_cloud_eval(
                     torch.cuda.synchronize()
                 t_p0 = time.perf_counter()
 
-                motion_weights_np = compute_frame_motion_weights(raw_visual_np, timestamps_np)
+                motion_weights_np = _compute_frame_motion_weights_gpu(vis_feats, timestamps_np)
                 if use_gqa_attn:
                     probe_hidden, query_attn_np = _extract_shallow_layer_probe(
                         submods["language_model"],
@@ -879,18 +917,27 @@ def run_videomme_cloud_eval(
                 aligned_nov_np, aligned_max_sim_np = _compute_temporal_novelty_gpu(
                     aligned_visual_t, timestamps_np
                 )
-                aligned_visual_np = aligned_visual_t.detach().float().cpu().numpy()
 
-                query_tensor = probe_hidden[0, text_tail_mask].mean(dim=0)
-                query_np = query_tensor.detach().float().cpu().numpy()
+                vis_f = aligned_visual_t.float()
+                vis_unit_t = vis_f / torch.clamp(torch.linalg.norm(vis_f, dim=1, keepdim=True), min=1e-8)
 
-                anchor_tensor = probe_hidden[0, ~visual_mask_t].mean(dim=0)
-                anchor_np = anchor_tensor.detach().float().cpu().numpy()
-                vis_unit = aligned_visual_np / np.maximum(
-                    np.linalg.norm(aligned_visual_np, axis=1, keepdims=True), 1e-8
+                if query_attn_np is not None:
+                    query_rel_np = query_attn_np
+                else:
+                    q_t = probe_hidden[0, text_tail_mask].mean(dim=0).float()
+                    q_unit_t = q_t / torch.clamp(torch.linalg.norm(q_t), min=1e-8)
+                    query_rel_np = torch.matmul(vis_unit_t, q_unit_t).detach().cpu().numpy().astype(np.float32)
+
+                anc_t = probe_hidden[0, ~visual_mask_t].mean(dim=0).float()
+                anc_unit_t = anc_t / torch.clamp(torch.linalg.norm(anc_t), min=1e-8)
+                attn_prior_np = (
+                    (0.5 * (torch.matmul(vis_unit_t, anc_unit_t) + 1.0))
+                    .detach()
+                    .cpu()
+                    .numpy()
+                    .astype(np.float32)
                 )
-                anc_unit = anchor_np / max(float(np.linalg.norm(anchor_np)), 1e-8)
-                attn_prior_np = (0.5 * (np.dot(vis_unit, anc_unit) + 1.0)).astype(np.float32)
+                del aligned_visual_t, vis_f, vis_unit_t
 
                 if torch.cuda.is_available():
                     torch.cuda.synchronize()
@@ -901,34 +948,44 @@ def run_videomme_cloud_eval(
                     else 0.0
                 )
 
+                # Zero-copy batch: passes lightweight 1D GPU-precomputed score vectors instead of (N, D) floats.
                 batch = MemoryTokenBatch(
-                    tokens=aligned_visual_np,
+                    tokens=dummy_tokens_np,
                     timestamps=timestamps_np,
                     attention_scores=attn_prior_np,
                     action_weights=motion_weights_np,
-                    query_attention_scores=query_attn_np,
+                    query_attention_scores=query_rel_np,
                     temporal_novelty=aligned_nov_np,
                     max_prior_sim=aligned_max_sim_np,
                 )
-                raw_batch = MemoryTokenBatch(
-                    tokens=raw_visual_np,
-                    timestamps=timestamps_np,
-                    attention_scores=attn_prior_np,
-                    action_weights=motion_weights_np,
-                    query_attention_scores=query_attn_np,
-                    temporal_novelty=aligned_nov_np,
-                    max_prior_sim=aligned_max_sim_np,
-                )
-                del aligned_visual_t
                 probe_state = {
                     "probe_hidden": probe_hidden,
-                    "query_np": query_np,
                     "batch": batch,
-                    "raw_batch": raw_batch,
+                    "attn_prior_np": attn_prior_np,
+                    "motion_weights_np": motion_weights_np,
+                    "query_rel_np": query_rel_np,
+                    "aligned_nov_np": aligned_nov_np,
+                    "aligned_max_sim_np": aligned_max_sim_np,
                     "probe_ms": probe_ms,
                     "probe_peak_mb": probe_peak_mb,
                 }
                 return probe_state
+
+            def _get_raw_batch(pstate: dict[str, Any]) -> MemoryTokenBatch:
+                nonlocal raw_visual_np
+                if "raw_batch" not in pstate:
+                    if raw_visual_np is None:
+                        raw_visual_np = vis_feats.detach().float().cpu().numpy()
+                    pstate["raw_batch"] = MemoryTokenBatch(
+                        tokens=raw_visual_np,
+                        timestamps=timestamps_np,
+                        attention_scores=pstate["attn_prior_np"],
+                        action_weights=pstate["motion_weights_np"],
+                        query_attention_scores=pstate["query_rel_np"],
+                        temporal_novelty=pstate["aligned_nov_np"],
+                        max_prior_sim=pstate["aligned_max_sim_np"],
+                    )
+                return pstate["raw_batch"]
 
             def _score_logits(logits: Any) -> tuple[str, float, dict[str, float], bool]:
                 opt_logits = {
@@ -1208,13 +1265,11 @@ def run_videomme_cloud_eval(
 
                     if uses_probe:
                         pstate = _ensure_probe_state()
-                        active_batch = pstate["raw_batch"] if m_name == "SimilarityMergePruner" else pstate["batch"]
-                        query_arg = pstate["query_np"]
+                        active_batch = pstate["batch"]
                         probe_ms = pstate["probe_ms"]
                         probe_peak_mb = pstate["probe_peak_mb"]
                     else:
                         active_batch = minimal_batch
-                        query_arg = None
                         probe_ms = 0.0
                         probe_peak_mb = 0.0
 
@@ -1232,7 +1287,9 @@ def run_videomme_cloud_eval(
                         budget = max(1, int(round(num_vis * ratio)))
 
                     t_sel0 = time.perf_counter()
-                    res = compressor.compress(active_batch, query_embedding=query_arg, budget=budget)
+                    if m_name == "SimilarityMergePruner":
+                        active_batch = _get_raw_batch(pstate)
+                    res = compressor.compress(active_batch, query_embedding=None, budget=budget)
                     keep_mask = build_keep_mask_from_visual_indices(visual_mask_np, res.kept_indices)
                     override = res.compressed_tokens if m_name == "SimilarityMergePruner" else None
                     select_ms = (time.perf_counter() - t_sel0) * 1000.0
@@ -1273,7 +1330,7 @@ def run_videomme_cloud_eval(
                         t_sel2 = time.perf_counter()
                         res2 = compressor.compress(
                             active_batch,
-                            query_embedding=query_arg,
+                            query_embedding=None,
                             budget=budget,
                             external_uncertainty=ext_unc_arg,
                         )
@@ -1433,8 +1490,9 @@ def run_videomme_cloud_eval(
 
             if probe_state is not None:
                 del probe_state
-                if torch.cuda.is_available():
-                    torch.cuda.empty_cache()
+            del vis_feats, inputs_embeds, attention_mask, position_ids
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
 
             if (q_idx + 1) % 5 == 0 or q_idx + 1 == len(items):
                 print(f"[cloud] Processed {q_idx + 1}/{len(items)} questions")
