@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import random
 import shutil
 import subprocess
@@ -26,16 +27,72 @@ def _extract_video_id(row: dict[str, Any]) -> str:
     return str(row.get("videoID") or row.get("video_id") or "").strip()
 
 
+def _coerce_option_text(opt: Any) -> str:
+    """Converts a raw option entry to stripped text while mapping null/NaN to empty string."""
+    if opt is None:
+        return ""
+    if isinstance(opt, float) and math.isnan(opt):
+        return ""
+    if isinstance(opt, str):
+        return opt.strip()
+    return str(opt).strip()
+
+
 def _is_valid_qa_record(rec: dict[str, Any]) -> bool:
-    """Validates required Video-MME fields: non-empty IDs, 4 non-empty options, A-D answer."""
+    """Validates required Video-MME fields: non-empty IDs/question, 4 non-empty options, A-D answer."""
     if not rec.get("video_id") or not rec.get("question_id"):
+        return False
+    q_val = rec.get("question")
+    if not isinstance(q_val, str) or not q_val.strip():
         return False
     opts = rec.get("options")
     if not isinstance(opts, list) or len(opts) != 4:
         return False
-    if any(not str(opt).strip() for opt in opts):
+    if any(not isinstance(opt, str) or not opt.strip() for opt in opts):
         return False
     return rec.get("answer") in {"A", "B", "C", "D"}
+
+
+def validate_manifest_items(
+    items: Sequence[dict[str, Any]],
+    *,
+    require_frames: bool = False,
+) -> None:
+    """Validates loaded Video-MME manifest rows for uniqueness and schema integrity."""
+    if not items:
+        raise ValueError("Manifest contains 0 items")
+    seen_keys: set[tuple[str, str]] = set()
+    for idx, raw in enumerate(items):
+        opts_raw = raw.get("options")
+        opts_norm = (
+            [opt if isinstance(opt, str) else "" for opt in opts_raw]
+            if isinstance(opts_raw, list)
+            else opts_raw
+        )
+        rec = {
+            "video_id": _extract_video_id(raw),
+            "question_id": str(raw.get("question_id") or raw.get("id") or "").strip(),
+            "question": raw.get("question"),
+            "options": opts_norm,
+            "answer": str(raw.get("answer", "")).strip().upper(),
+        }
+        if not _is_valid_qa_record(rec):
+            raise ValueError(
+                f"Invalid QA item at index {idx} "
+                f"(video_id={rec['video_id']!r}, question_id={rec['question_id']!r})"
+            )
+        key = (rec["video_id"], rec["question_id"])
+        if key in seen_keys:
+            raise ValueError(
+                f"Duplicate QA key (video_id={key[0]!r}, question_id={key[1]!r}) at index {idx}"
+            )
+        seen_keys.add(key)
+        if require_frames:
+            fps = raw.get("frame_paths")
+            if not isinstance(fps, list) or not fps or any(not isinstance(p, str) or not p.strip() for p in fps):
+                raise ValueError(
+                    f"Missing or invalid frame_paths for (video_id={key[0]!r}, question_id={key[1]!r})"
+                )
 
 
 def _resize_long_edge(img: Image.Image, max_size: int) -> Image.Image:
@@ -200,9 +257,13 @@ def normalize_videomme_row(row: dict[str, Any], frame_paths: Sequence[str]) -> d
     if options_raw is None:
         options: list[str] = []
     elif isinstance(options_raw, str):
-        options = [str(x) for x in json.loads(options_raw)]
+        parsed = json.loads(options_raw)
+        options = [_coerce_option_text(x) for x in parsed] if isinstance(parsed, list) else []
     else:
-        options = [str(x) for x in list(options_raw)]
+        options = [_coerce_option_text(x) for x in list(options_raw)]
+
+    q_raw = row.get("question")
+    question_text = q_raw.strip() if isinstance(q_raw, str) else ""
 
     return {
         "question_id": question_id,
@@ -211,7 +272,7 @@ def normalize_videomme_row(row: dict[str, Any], frame_paths: Sequence[str]) -> d
         "domain": str(row.get("domain", "")),
         "sub_category": str(row.get("sub_category", "")),
         "task_type": str(row.get("task_type", "")),
-        "question": str(row.get("question", "")).strip(),
+        "question": question_text,
         "options": options,
         "answer": str(row.get("answer", "")).strip().upper(),
         "frame_paths": list(frame_paths),

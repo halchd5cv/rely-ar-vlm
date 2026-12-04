@@ -186,23 +186,25 @@
 
 ### 7C. Run 7 核心发现与反直觉机制诊断
 
-1. **显著超越两类主流特征剪枝基线**：`DeconfoundedMemoryCompressor` 相对 `AttentionTopKPruner`（`+7.3%`, `Perm p=0.0009`）和 `SimilarityMergePruner`（`+5.9%`, `Perm p=0.0158`，端到端快近 2×）均取得统计显著优势，验证“静态注意力锚点/纯视觉合并”在多事件视频下的脆弱性。
-2. **时空去冗余是核心增益来源**：移除 `RedundancySuppression`（`Ablation_wo_Redundancy`）导致全集下降 `-3.8%`（`0.531 -> 0.493`），长视频更是暴跌 **`-6.2%`**（`0.479 -> 0.417`），证实去冗余对防止长程静态背景挤占预算至关重要。
-3. **`AppendRecall` 近似有效且显著加速**：与严格因果前缀复用仅差 1/288 题（`0.535 vs 0.531`, `p=1.0000`），但端到端提速至 `2.94x`（`144.91 ms`）。
-4. **反直觉发现——选项污染（Option Confounding）**：`Ablation_wo_QueryRel` 达到 **`0.542`**（反超 `UniformTemporalPruner` 的 `0.538`，在 `medium` 视频上 `+6.5%`：`0.570 vs 0.505`）。根因在于 `text_tail` 池化把固定指令模板与 **4 个候选选项（含 3 个错误干扰项）** 混在一起求均值，污染了视觉查询相关性。
-5. **回查门控的长短时分化**：在长视频（`n=96`）上，不确定性门控（`0.479`）稳定优于无回查 `wo_UncRecall`（`0.448`, `+3.1%`）、`Fixed15`（`0.448`, `+3.1%`）与同预算 `RandomRecall`（`0.458`, `+2.1%`）；但在短视频（`n=99`）上首轮预留 25% 预算反而降低首轮充分性（`0.606 vs 0.636`）。
-6. **后续路线 1 迭代方向**：基于发现 4，在 ViT 端新增**零浅层探测（Zero-Probe）问题无关去冗余压缩**（彻底省去 ~57 ms LLM 探测，冲刺端到端 `~4.0x+`），并新增 `--question-only-query`（仅池化纯题干、剔除选项与模板）验证选项污染消融。
+1. **显著超越两类主流特征剪枝基线**：`DeconfoundedMemoryCompressor` 相对 `AttentionTopKPruner`（`+7.3` 个百分点, `Perm p=0.0009`）和 `SimilarityMergePruner`（`+5.9` 个百分点, `Perm p=0.0158`，Post-ViT 分段耗时快 `1.68x`：`277.27 / 165.07`，`AppendRecall` 为 `1.91x`）均取得统计显著优势，验证“静态注意力锚点/纯视觉合并”在多事件视频下的脆弱性。
+2. **时空去冗余是核心增益来源**：移除 `RedundancySuppression`（`Ablation_wo_Redundancy`）导致全集下降 `3.8` 个百分点（`0.531 -> 0.493`），长视频更是下降 **`6.2` 个百分点**（`0.479 -> 0.417`），证实去冗余对防止长程静态背景挤占预算至关重要。
+3. **`AppendRecall` 近似有效且加速**：与严格因果前缀复用仅差 1/288 题（`0.535 vs 0.531`，预测字母共 `8` 题不同，McNemar `p=1.0000`），Post-ViT 耗时降至 `144.91 ms`（`2.94x`）。
+4. **探索性发现——疑似选项污染（待控变量验证）**：`Ablation_wo_QueryRel` 在 Run 7B 达到 **`0.542`**（在 `medium` 视频上为 `0.570 vs 0.505`）。一种可能原因在于 `text_tail` 池化把固定指令模板与 **4 个候选选项（含 3 个错误干扰项）** 混在一起求均值，可能污染了视觉查询相关性；该归因仍需在固定裁剪层和显著性锚点后单变量验证。
+5. **回查门控的长短时分化（探索性）**：在长视频（`n=96`）上，不确定性门控（`0.479`）高于无回查 `wo_UncRecall`（`0.448`）、`Fixed15`（`0.448`）与未配平触发率的 `RandomRecall`（`0.458`, 实际触发 `41.3%`）；但在短视频（`n=99`）上首轮预留 25% 预算得分更低（`0.606 vs 0.636`）。
+6. **后续路线 1 迭代方向**：基于发现 4，在 ViT 端新增**零浅层探测（Zero-Probe）问题无关去冗余压缩**（省去 ~57 ms LLM 探测），并新增 `--question-only-query`（仅池化纯题干、剔除选项与模板）用于探索选项污染假设。
 
 ---
 
-## Run 8 · 零探测 ViT 去冗余单遍压缩（96 独立未见视频 / 288 题，2026-12-04）
+## Run 8 · 同批 96 视频上的零探测 ViT 去冗余探索（288 题，2026-12-04）
 
-- **开发集验证与选型**（`videomme_pilot_20v.jsonl`，60 题）：`Deconfounded_ZeroProbe_SinglePass` 在无任何 LLM 浅层探测与问题文本的条件下取得 `0.550`（`33/60`），超过 `FullMemoryBaseline`（`0.533`）与 `UniformTemporalPruner`（`0.533`），端到端 `117.67 ms`（`3.59x`）；而 `--question-only-query` 在开发集上与原版持平（`0.533 / 0.567`）。
-- **独立未见集评测**（同一份 `videomme_unseen_all.jsonl`，`manifest_sha256=4e7af268a988`，`96` 视频 / `288` 题，`[0.1, 0.2, 0.3, 0.5]` 四档预算；原始预测归档 `research/results/visual_memory_pilot_archive/predictions(8).jsonl` & `predictions (9).jsonl`）：
+> **方法范围与确认边界**：本轮利用了 Run 7 消融反馈（`Ablation_wo_QueryRel`），属于**在既有 96 视频测试集上的后续探索**，仍需在完全未参与 Run 7/8 决策的新视频上冻结复测确认。下文计时为**视觉编码后分段计时（Post-ViT：`probe_ms + select_ms + decoder_ms`，不含读帧、图文处理与 ViT 视觉编码）**。
+
+- **开发集验证与选型**（`videomme_pilot_20v.jsonl`，60 题）：`Deconfounded_ZeroProbe_SinglePass` 在无任何 LLM 浅层探测与问题文本的条件下取得 `0.550`（`33/60`），高于 `FullMemoryBaseline`（`0.533`）与 `UniformTemporalPruner`（`0.533`），Post-ViT 耗时 `117.67 ms`（`3.59x`）；而 `--question-only-query` 在开发集上与原版持平（`0.533 / 0.567`）。
+- **同清单对照评测**（同一份 `videomme_unseen_all.jsonl`，`manifest_sha256=4e7af268a988`，`96` 视频 / `288` 题，`[0.1, 0.2, 0.3, 0.5]` 四档预算；原始预测归档 `research/results/visual_memory_pilot_archive/predictions(8).jsonl` & `predictions (9).jsonl`）：
 
 ### 8A. Run 7 + Run 8 同清单全景主表（`20%` 主预算 + 四档预算准确率）
 
-| Method | 10% | 20% (主) | 30% | 50% | AUABC ↑ | Vis. Del. | Total KV Sav. | E2E (ms) ↓ | E2E Spd ↑ | Peak VRAM (MB) | `long` (96) | `medium` (93) | `short` (99) |
+| Method | 10% | 20% (主) | 30% | 50% | AUABC ↑ | Vis. Del. | Total KV Sav. | Post-ViT (ms) ↓ | Post-ViT Spd ↑ | Peak VRAM (MB) | `long` (96) | `medium` (93) | `short` (99) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | `FullMemoryBaseline` | 0.611 | 0.611 | 0.611 | 0.611 | - | 0.0% | 0.0% | 425.43 | 1.00x | 17032.8 | 0.542 | 0.591 | 0.697 |
 | `AttentionTopKPruner` | 0.413 | 0.458 | 0.486 | 0.545 | 0.485 | 80.0% | 75.5% | 149.04 | 2.86x | 16737.0 | 0.448 | 0.419 | 0.505 |
@@ -212,21 +214,29 @@
 | `Deconfounded_AppendRecall` (L2) | 0.510 | 0.535 | 0.552 | 0.559 | 0.544 | **83.3%** | **78.6%** | 144.91 | 2.94x | 16737.0 | 0.479 | 0.505 | 0.616 |
 | **`Deconfounded_ZeroProbe_SinglePass`** | 0.510 | **0.552** | **0.580** | **0.608** | **0.571** | 80.0% | 75.5% | 115.15 | 3.69x | 16470.0 | 0.438 | **0.581** | **0.636** |
 
-*(注：Run 8 中 `FullMemoryBaseline` `E2E=425.43 ms` / `UniformTemporalPruner` `E2E=104.70 ms` 与 Run 7 误差 `< 0.2 ms`，准确率逐题完全一致。)*
+*(注：Run 8 中 `FullMemoryBaseline` `Post-ViT=425.43 ms` / `UniformTemporalPruner` `Post-ViT=104.70 ms` 与 Run 7 误差 `< 0.2 ms`，准确率逐题完全一致。)*
 
-### 8B. `Deconfounded_ZeroProbe_SinglePass` 96 独立视频簇精确配对检验（`20%` 主预算）
+### 8B. `Deconfounded_ZeroProbe_SinglePass` 96 独立视频簇配对检验（`20%` 主预算，10,000 次置换抽样 + 精确双侧 McNemar）
 
 | Comparison | Mean ΔAcc | 95% Bootstrap CI | Perm. p-value | McNemar (`n10/n01`, p) |
 |---|---:|---|---:|---:|
-| vs `FullMemoryBaseline` | `-0.059` | `[-0.101, -0.017]` | `0.0095` | `9 / 26`, `p=0.0060` |
+| vs `FullMemoryBaseline` | `-0.059` | `[-0.101, -0.017]` | `0.0096` | `9 / 26`, `p=0.0060` |
 | vs `UniformTemporalPruner` | `+0.014` | `[-0.031, +0.062]` | `0.6579` | `23 / 19`, `p=0.6440` |
-| vs `AttentionTopKPruner` | **`+0.094`** | **`[+0.045, +0.142]`** | **`0.0003`** | **`39 / 12`, `p=0.0002`** |
-| vs `SimilarityMergePruner` | **`+0.080`** | **`[+0.031, +0.128]`** | **`0.0039`** | **`36 / 13`, `p=0.0014`** |
-| vs `DeconfoundedMemoryCompressor` | `+0.021` | `[-0.021, +0.062]` | `0.4408` | `22 / 16`, `p=0.4177` |
+| vs `AttentionTopKPruner` | **`+0.094`** | **`[+0.045, +0.142]`** | **`0.0004`** | **`39 / 12`, `p=0.0002`** |
+| vs `SimilarityMergePruner` | **`+0.080`** | **`[+0.031, +0.128]`** | **`0.0040`** | **`36 / 13`, `p=0.0014`** |
+| vs `DeconfoundedMemoryCompressor` | `+0.021` | `[-0.021, +0.062]` | `0.4409` | `22 / 16`, `p=0.4177` |
 | vs `Deconfounded_AppendRecall` | `+0.017` | `[-0.028, +0.059]` | `0.5402` | `22 / 17`, `p=0.5224` |
 
-### 8C. 核心科研结论（可作为导师汇报核心依据）
+- **可复现重算命令**（已使用含观测 `+1` 校正的 10,000 次簇级置换检验重建上表）：
+  ```bash
+  python research/visual_memory/compare_runs.py \
+    --primary "research/results/visual_memory_pilot_archive/predictions (9).jsonl:Deconfounded_ZeroProbe_SinglePass" \
+    --baselines "research/results/visual_memory_pilot_archive/predictions (9).jsonl:FullMemoryBaseline,research/results/visual_memory_pilot_archive/predictions (9).jsonl:UniformTemporalPruner,research/results/visual_memory_pilot_archive/predictions(8).jsonl:AttentionTopKPruner,research/results/visual_memory_pilot_archive/predictions(8).jsonl:SimilarityMergePruner,research/results/visual_memory_pilot_archive/predictions(8).jsonl:DeconfoundedMemoryCompressor,research/results/visual_memory_pilot_archive/predictions(8).jsonl:Deconfounded_AppendRecall" \
+    --budget-ratio 0.2
+  ```
 
-1. **全预算曲线反超全部压缩基线**：`Deconfounded_ZeroProbe_SinglePass` 在 `10% / 20% / 30% / 50%` 四个预算点**全部高于** `UniformTemporalPruner`，`AUABC` 达到 **`0.571`**（领先 `Uniform` `+0.019`、`SimilarityMerge` `+0.078`、`AttentionTopK` `+0.086`）；在 `50%` 预算即达到 `0.608`（`175/288`，追平全量 `176/288` 的 `99.4%`）。
-2. **完全在线、无问题先验且更快**：无需等待用户提问、无需 LLM 浅层前向探测，端到端仅 **`115.15 ms`（`3.69x`）**，比 `AttentionTopK`（`149.04 ms`）与 `SimilarityMerge`（`277.27 ms`）更快且在 `20%` 预算显著领先 **`+9.4%`（`p=0.0003`）** 与 **`+8.0%`（`p=0.0039`）**。
-3. **长短时机制互补定律**：中短视频（`short 0.636 / medium 0.581`）下，无查询干扰的纯视觉时空去冗余最有效；而在 `long` 视频（30–60 分钟，`0.438`）下，纯视觉局部新颖度易漏远距证据，需要 **Layer-2 对齐 + 不确定性门控回查（`0.479`, `+4.1%`）** 来兜底。这一分化直接指明下一步架构方向：**以零探测 ViT 去冗余为主干、仅在高熵或长上下文条件下触发浅层回查的混合调度。**
+### 8C. 阶段总结与待验证假设
+
+1. **相对 `UniformTemporalPruner` 的点估计观察与置信边界**：`Deconfounded_ZeroProbe_SinglePass` 在 `10% / 20% / 30% / 50%` 四个预算点的点估计（`147 / 159 / 167 / 175`）均高于 `UniformTemporalPruner`（`146 / 155 / 158 / 171`），`AUABC` 为 `0.571` vs `0.552`（差 `+0.0191`, `95% CI [-0.0048, +0.0425]`, 尚跨零）；在 `50%` 预算答对 `175/288`（全量为 `176/288`，两者分别独对 `8` 题与 `9` 题，仅作答对数对照）。
+2. **可在完整视频编码后、问题到达前预计算**：无需等待问题文本或执行 LLM 浅层前向，Post-ViT 分段耗时为 **`115.15 ms`（`3.69x`）**，低于 `AttentionTopK`（`149.04 ms`）与 `SimilarityMerge`（`277.27 ms`），且在 `20%` 预算相对两者分别领先 **`+9.4` 个百分点（`p=0.0004`）** 与 **`+8.0` 个百分点（`p=0.0040`）**。注：当前显著性分数仍使用全片视觉均值与全片排名，真正逐帧有界在线更新留待后续验证。
+3. **长短时分化假设（待新集检验）**：在 `short / medium` 上 `ZeroProbe` 点估计达 `0.636 / 0.581`；而在 `long`（`n=96`）上为 `42/96`（`0.438`），低于 `Deconfounded_AppendRecall` 的 `46/96`（`0.479`, 96 簇差值 `95% CI [-11.46, +3.13]` 个百分点, `Perm p=0.4224`）与 `Uniform` 的 `47/96`（`0.490`）。“以零探测为主干、按需触发浅层回查”作为下一步假设，需在未参与决策的新视频上预先检验。

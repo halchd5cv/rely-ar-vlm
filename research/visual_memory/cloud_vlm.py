@@ -34,8 +34,82 @@ from research.visual_memory.metrics import (
     exact_mcnemar_pvalue,
     grouped_paired_bootstrap,
 )
+from research.visual_memory.prepare_videomme import validate_manifest_items
 
 OPTION_LETTERS = ("A", "B", "C", "D")
+
+
+def _validate_budgets(budget_ratios: Sequence[float], primary_ratio: float) -> None:
+    """Validates that all budget fractions are finite and strictly within (0, 1]."""
+    if not budget_ratios:
+        raise ValueError("budget_ratios must be non-empty")
+    for name, val in [*[(f"budget_ratios[{i}]", v) for i, v in enumerate(budget_ratios)], ("primary_ratio", primary_ratio)]:
+        fval = float(val)
+        if not math.isfinite(fval) or fval <= 0.0 or fval > 1.0:
+            raise ValueError(f"{name} must be finite and in (0, 1], got {val!r}")
+
+
+def _sanitize_json_value(obj: Any) -> Any:
+    """Recursively converts non-finite floats (NaN/Inf) to None for strict JSON output."""
+    if isinstance(obj, float):
+        return obj if math.isfinite(obj) else None
+    if isinstance(obj, dict):
+        return {k: _sanitize_json_value(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_sanitize_json_value(v) for v in obj]
+    return obj
+
+
+def _tensor_nbytes(t: Any) -> int:
+    """Returns byte footprint of a torch Tensor or numpy ndarray."""
+    if t is None:
+        return 0
+    if hasattr(t, "nbytes"):
+        return int(t.nbytes)
+    if hasattr(t, "numel") and hasattr(t, "element_size"):
+        return int(t.numel()) * int(t.element_size())
+    return 0
+
+
+def _measure_kv_cache_bytes(past_kv: Any) -> tuple[int, int]:
+    """Measures real allocated bytes and populated layer count of a KV cache."""
+    if past_kv is None:
+        return 0, 0
+
+    total_bytes = 0
+    populated_layers = 0
+
+    layers = getattr(past_kv, "layers", None)
+    if isinstance(layers, (list, tuple)):
+        for layer in layers:
+            k = getattr(layer, "keys", None)
+            v = getattr(layer, "values", None)
+            if k is None and isinstance(layer, (list, tuple)) and len(layer) >= 2:
+                k, v = layer[0], layer[1]
+            lb = _tensor_nbytes(k) + _tensor_nbytes(v)
+            if lb > 0:
+                total_bytes += lb
+                populated_layers += 1
+        return total_bytes, populated_layers
+
+    key_cache = getattr(past_kv, "key_cache", None)
+    val_cache = getattr(past_kv, "value_cache", None)
+    if isinstance(key_cache, (list, tuple)) and isinstance(val_cache, (list, tuple)):
+        for k, v in zip(key_cache, val_cache):
+            lb = _tensor_nbytes(k) + _tensor_nbytes(v)
+            if lb > 0:
+                total_bytes += lb
+                populated_layers += 1
+        return total_bytes, populated_layers
+
+    if isinstance(past_kv, (list, tuple)):
+        for entry in past_kv:
+            if isinstance(entry, (list, tuple)) and len(entry) >= 2:
+                lb = _tensor_nbytes(entry[0]) + _tensor_nbytes(entry[1])
+                if lb > 0:
+                    total_bytes += lb
+                    populated_layers += 1
+    return total_bytes, populated_layers
 
 
 def build_mcqa_prompt(question: str, options: Sequence[str]) -> str:
@@ -787,10 +861,12 @@ def run_videomme_cloud_eval(
             "Run `python research/visual_memory/prepare_videomme.py` first."
         )
 
+    _validate_budgets(budget_ratios, primary_ratio)
     out_dir.mkdir(parents=True, exist_ok=True)
     manifest_bytes = manifest_path.read_bytes()
     manifest_sha256 = hashlib.sha256(manifest_bytes).hexdigest()
     items = [json.loads(line) for line in manifest_bytes.decode("utf-8").splitlines() if line.strip()]
+    validate_manifest_items(items, require_frames=True)
     if max_samples is not None:
         items = items[: int(max_samples)]
     if not items:
@@ -855,6 +931,11 @@ def run_videomme_cloud_eval(
 
     with predictions_path.open("w", encoding="utf-8") as pred_f, torch.inference_mode():
         for q_idx, item in enumerate(items):
+            if torch.cuda.is_available():
+                torch.cuda.reset_peak_memory_stats()
+                torch.cuda.synchronize()
+            t_io0 = time.perf_counter()
+
             pil_frames = [Image.open(p).convert("RGB") for p in item["frame_paths"]]
             prompt_text = build_mcqa_prompt(item["question"], item["options"])
             content = [{"type": "image", "image": img} for img in pil_frames]
@@ -870,6 +951,11 @@ def run_videomme_cloud_eval(
                 padding=True,
                 return_tensors="pt",
             ).to(model.device)
+
+            if torch.cuda.is_available():
+                torch.cuda.synchronize()
+            io_prep_ms = (time.perf_counter() - t_io0) * 1000.0
+            t_vis0 = time.perf_counter()
 
             input_ids = inputs["input_ids"]
             attention_mask = inputs["attention_mask"]
@@ -896,6 +982,15 @@ def run_videomme_cloud_eval(
                 image_grid_thw=image_grid_thw,
                 mm_token_type_ids=mm_token_type_ids,
                 visual_mask=visual_mask_t,
+            )
+
+            if torch.cuda.is_available():
+                torch.cuda.synchronize()
+            vision_encode_ms = (time.perf_counter() - t_vis0) * 1000.0
+            prep_peak_vram_mb = (
+                float(torch.cuda.max_memory_allocated() / (1024.0 * 1024.0))
+                if torch.cuda.is_available()
+                else 0.0
             )
 
             visual_mask_np = visual_mask_t.detach().cpu().numpy()
@@ -1407,6 +1502,7 @@ def run_videomme_cloud_eval(
                     if m_name == "SimilarityMergePruner":
                         active_batch = _get_raw_batch(pstate)
                     res = compressor.compress(active_batch, query_embedding=None, budget=budget)
+                    pass1_internal_recall = bool(res.recall_triggered)
                     keep_mask = build_keep_mask_from_visual_indices(visual_mask_np, res.kept_indices)
                     override = res.compressed_tokens if m_name == "SimilarityMergePruner" else None
                     select_ms = vit_score_ms + (time.perf_counter() - t_sel0) * 1000.0
@@ -1431,6 +1527,7 @@ def run_videomme_cloud_eval(
                     pass2_added_count = 0
                     pass2_triggered = False
                     recall_path = "none"
+                    fallback_kv_measured: tuple[int, int] | None = None
 
                     should_trigger_pass2 = False
                     ext_unc_arg = pass1_entropy
@@ -1492,6 +1589,7 @@ def run_videomme_cloud_eval(
                                         past_kv2,
                                         _,
                                     ) = _run_prefill(keep_mask2, use_in_flight=use_inf2)
+                                    fallback_kv_measured = _measure_kv_cache_bytes(past_kv2)
                                     del past_kv2
                                     recall_path = "exact_full_recompute"
                             else:
@@ -1534,6 +1632,7 @@ def run_videomme_cloud_eval(
                                             past_kv2,
                                             _,
                                         ) = _run_prefill(keep_mask2, use_in_flight=use_inf2)
+                                        fallback_kv_measured = _measure_kv_cache_bytes(past_kv2)
                                         del past_kv2
                                         recall_path = "exact_full_recompute"
                                 else:
@@ -1548,18 +1647,26 @@ def run_videomme_cloud_eval(
                                         past_kv2,
                                         _,
                                     ) = _run_prefill(keep_mask2, use_in_flight=use_inf2)
+                                    fallback_kv_measured = _measure_kv_cache_bytes(past_kv2)
                                     del past_kv2
                                     recall_path = "exact_full_recompute"
 
                             dec_ms += dec2_ms
                             peak_mb = max(peak_mb, peak_mb2)
                             res = res2
+                    if fallback_kv_measured is not None:
+                        kv_bytes, kv_layers_populated = fallback_kv_measured
+                    else:
+                        kv_bytes, kv_layers_populated = _measure_kv_cache_bytes(past_kv)
                     del past_kv
 
                     if is_invalid:
                         invalid_logit_count += 1
-                    end_to_end_ms = probe_ms + select_ms + dec_ms
+                    post_vit_ms = probe_ms + select_ms + dec_ms
+                    cold_request_ms = io_prep_ms + vision_encode_ms + post_vit_ms
                     peak_vram_mb = max(probe_peak_mb, peak_mb) if (uses_probe or is_zero_probe) else peak_mb
+                    request_peak_vram_mb = max(prep_peak_vram_mb, peak_vram_mb)
+                    kv_mib = float(kv_bytes) / (1024.0 * 1024.0)
                     total_kv_saving = estimate_total_kv_saving(full_seq_len, kv_tokens)
                     correct = 0.0 if is_invalid else float(pred_letter == item["answer"])
 
@@ -1580,13 +1687,20 @@ def run_videomme_cloud_eval(
                         "vlm_entropy": vlm_entropy,
                         "recall_path": recall_path,
                         "pruning_mode": pruning_mode,
+                        "io_prep_ms": io_prep_ms,
+                        "vision_encode_ms": vision_encode_ms,
                         "probe_ms": probe_ms,
                         "select_ms": select_ms,
                         "decoder_ms": dec_ms,
-                        "end_to_end_ms": end_to_end_ms,
+                        "post_vit_ms": post_vit_ms,
+                        "end_to_end_ms": post_vit_ms,
+                        "cold_request_ms": cold_request_ms,
                         "ttft_ms": dec_ms,
                         "full_seq_len": full_seq_len,
                         "kv_tokens": kv_tokens,
+                        "kv_bytes": kv_bytes,
+                        "kv_mib": kv_mib,
+                        "kv_layers_populated": kv_layers_populated,
                         "total_kv_saving_ratio": total_kv_saving,
                         "kept_visual_tokens": res.kept_count,
                         "pass1_kept_count": pass1_kept_count,
@@ -1595,15 +1709,18 @@ def run_videomme_cloud_eval(
                         "compression_ratio": res.compression_ratio,
                         "kv_saving_ratio": total_kv_saving,
                         "peak_vram_mb": peak_vram_mb,
-                        "recall_triggered": bool(res.recall_triggered or pass2_triggered),
-                        "internal_recall_triggered": bool(res.recall_triggered),
+                        "request_peak_vram_mb": request_peak_vram_mb,
+                        "recall_triggered": bool(pass1_internal_recall or pass2_triggered),
+                        "internal_recall_triggered": pass1_internal_recall,
                         "external_pass2_triggered": bool(pass2_triggered),
                         "timestamp_fallback": ts_fallback,
                     }
                     if m_name == "FullMemoryBaseline":
                         full_cached_rec = rec
                     metrics_store[(m_name, ratio)].append(rec)
-                    pred_f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+                    pred_f.write(
+                        json.dumps(_sanitize_json_value(rec), ensure_ascii=False, allow_nan=False) + "\n"
+                    )
 
             if probe_state is not None:
                 del probe_state
@@ -1627,11 +1744,16 @@ def run_videomme_cloud_eval(
         if ("FullMemoryBaseline", primary_ratio) in metrics_store
         else float(max(np.mean([r["decoder_ms"] for r in metrics_store[(m, primary_ratio)]]) for m in registry))
     )
+    full_cold = (
+        float(np.mean([r["cold_request_ms"] for r in metrics_store[("FullMemoryBaseline", primary_ratio)]]))
+        if ("FullMemoryBaseline", primary_ratio) in metrics_store
+        else float(max(np.mean([r["cold_request_ms"] for r in metrics_store[(m, primary_ratio)]]) for m in registry))
+    )
 
     primary_records: list[dict[str, Any]] = []
     by_budget: dict[str, dict[str, float]] = {}
     for b in eval_budgets:
-        by_budget[f"{b:.2f}"] = {
+        by_budget[f"{b:g}"] = {
             m_name: float(np.mean([r["correct"] for r in metrics_store[(m_name, b)]]))
             for m_name in registry
         }
@@ -1647,7 +1769,10 @@ def run_videomme_cloud_eval(
                 [float(np.mean([r["correct"] for r in metrics_store[(m_name, b)]])) for b in budget_ratios],
             )
         mean_dec = float(np.mean([r["decoder_ms"] for r in recs]))
-        mean_e2e = float(np.mean([r["end_to_end_ms"] for r in recs]))
+        e2e_arr = np.array([r["end_to_end_ms"] for r in recs], dtype=np.float64)
+        cold_arr = np.array([r["cold_request_ms"] for r in recs], dtype=np.float64)
+        mean_e2e = float(np.mean(e2e_arr))
+        mean_cold = float(np.mean(cold_arr))
         primary_records.append(
             {
                 "method": m_name,
@@ -1656,6 +1781,7 @@ def run_videomme_cloud_eval(
                 "compression_ratio": float(np.mean([r["compression_ratio"] for r in recs])),
                 "total_kv_saving_ratio": float(np.mean([r["total_kv_saving_ratio"] for r in recs])),
                 "kv_saving_ratio": float(np.mean([r["total_kv_saving_ratio"] for r in recs])),
+                "mean_kv_mib": float(np.mean([r["kv_mib"] for r in recs])),
                 "prefill_flops_reduction": float(
                     np.mean(
                         [
@@ -1669,9 +1795,16 @@ def run_videomme_cloud_eval(
                 "decoder_ms": mean_dec,
                 "dec_speedup": float(full_dec / max(mean_dec, 1e-6)),
                 "end_to_end_ms": mean_e2e,
+                "post_vit_p50_ms": float(np.percentile(e2e_arr, 50)),
+                "post_vit_p95_ms": float(np.percentile(e2e_arr, 95)),
+                "cold_request_ms": mean_cold,
+                "cold_p50_ms": float(np.percentile(cold_arr, 50)),
+                "cold_p95_ms": float(np.percentile(cold_arr, 95)),
+                "cold_speedup": float(full_cold / max(mean_cold, 1e-6)),
                 "ttft_ms": mean_dec,
                 "speedup": float(full_e2e / max(mean_e2e, 1e-6)),
                 "peak_vram_mb": float(np.max([r["peak_vram_mb"] for r in recs])),
+                "request_peak_vram_mb": float(np.max([r["request_peak_vram_mb"] for r in recs])),
                 "auabc": auabc,
                 "recall_trigger_rate": float(np.mean([r["recall_triggered"] for r in recs])),
             }
@@ -1728,7 +1861,7 @@ def run_videomme_cloud_eval(
         "paired_statistics": stats_comparisons,
     }
     (out_dir / "summary.json").write_text(
-        json.dumps(summary, indent=2, ensure_ascii=False),
+        json.dumps(_sanitize_json_value(summary), indent=2, ensure_ascii=False, allow_nan=False),
         encoding="utf-8",
     )
 
@@ -1739,18 +1872,19 @@ def run_videomme_cloud_eval(
         f"- Questions: `{len(items)}` across `{summary['num_videos']}` independent videos (`manifest_sha256={manifest_sha256[:12]}`)",
         f"- Primary Budget Ratio: `{primary_ratio:.0%}` (AUABC grid: `{list(budget_ratios)}`)",
         "",
-        "## 1. Main Comparison (3D Pareto: Accuracy × Vis. Del. × End-to-End Speedup)",
+        "## 1. Main Comparison (3D Pareto: Accuracy × Vis. Del. × Post-ViT Speedup)",
         "",
-        "| Method | Acc ↑ | Vis. Del. ↑ | Total KV Sav. ↑ | Dec. (ms) ↓ | E2E (ms) ↓ | E2E Spd ↑ | Peak VRAM (MB) ↓ | Recall % | AUABC ↑ | Pareto |",
-        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|:---:|",
+        "| Method | Acc ↑ | Vis. Del. ↑ | Total KV Sav. ↑ | KV (MiB) ↓ | Dec. (ms) ↓ | Post-ViT (ms) ↓ | Post-ViT Spd ↑ | Cold (ms) ↓ | Cold Spd ↑ | Peak VRAM (MB) ↓ | Recall % | AUABC ↑ | Pareto |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|:---:|",
     ]
     for r in pareto_records:
         star = "YES" if r["is_pareto_optimal"] else "-"
         auabc_str = "-" if r["auabc"] is None else f"{r['auabc']:.3f}"
         md_lines.append(
             f"| `{r['method']}` | {r['accuracy']:.3f} | {r['compression_ratio']:.1%} | "
-            f"{r['total_kv_saving_ratio']:.1%} | {r['decoder_ms']:.2f} | "
-            f"{r['end_to_end_ms']:.2f} | {r['speedup']:.2f}x | {r['peak_vram_mb']:.1f} | "
+            f"{r['total_kv_saving_ratio']:.1%} | {r['mean_kv_mib']:.2f} | {r['decoder_ms']:.2f} | "
+            f"{r['end_to_end_ms']:.2f} | {r['speedup']:.2f}x | {r['cold_request_ms']:.2f} | "
+            f"{r['cold_speedup']:.2f}x | {r['request_peak_vram_mb']:.1f} | "
             f"{r['recall_trigger_rate']:.1%} | {auabc_str} | {star} |"
         )
 

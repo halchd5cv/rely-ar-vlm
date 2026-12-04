@@ -131,10 +131,13 @@ def grouped_paired_bootstrap(
             [[1.0 if (mask >> bit) & 1 else -1.0 for bit in range(m)] for mask in range(1 << m)],
             dtype=np.float64,
         )
+        perm_deltas = (signs @ group_delta_sums) / max(total_count, 1.0)
+        p_two_sided = float(np.mean(np.abs(perm_deltas) >= abs(observed_delta) - 1e-12))
     else:
         signs = rng.choice([-1.0, 1.0], size=(10000, m))
-    perm_deltas = (signs @ group_delta_sums) / max(total_count, 1.0)
-    p_two_sided = float(np.mean(np.abs(perm_deltas) >= abs(observed_delta) - 1e-12))
+        perm_deltas = (signs @ group_delta_sums) / max(total_count, 1.0)
+        exceed = int(np.sum(np.abs(perm_deltas) >= abs(observed_delta) - 1e-12))
+        p_two_sided = float((exceed + 1) / (perm_deltas.size + 1))
 
     return {
         "n_items": float(g.size),

@@ -861,3 +861,180 @@ def test_zero_probe_registry_and_question_only_mask() -> None:
     # Fallback to full tail if question subsequence not found
     fb_mask = extract_question_only_mask_np(token_ids, [99, 100], last_vis=1)
     assert np.flatnonzero(fb_mask).tolist() == [2, 3, 4, 5, 6, 7, 8]
+
+
+def test_prepare_videomme_rejects_empty_question_null_option_and_validates_loaded_manifest(tmp_path: Path) -> None:
+    import pytest
+    from PIL import Image
+    from research.visual_memory.prepare_videomme import (
+        build_manifest,
+        normalize_videomme_row,
+        validate_manifest_items,
+    )
+
+    # Null option must coerce to "", not "None"
+    norm = normalize_videomme_row(
+        {
+            "question_id": "q_null",
+            "videoID": "v1",
+            "question": "   ",
+            "options": ["A. 1", None, "C. 3", "D. 4"],
+            "answer": "A",
+        },
+        frame_paths=["f0.jpg"],
+    )
+    assert norm["options"] == ["A. 1", "", "C. 3", "D. 4"]
+    assert norm["question"] == ""
+
+    video_dir = tmp_path / "videos"
+    video_dir.mkdir()
+    frames_dir = tmp_path / "frames"
+    (video_dir / "v_ok.mp4").write_bytes(b"mp4")
+    fdir = frames_dir / "v_ok_f2_s32"
+    fdir.mkdir(parents=True)
+    for i in range(2):
+        Image.new("RGB", (32, 32)).save(fdir / f"frame_{i:03d}.jpg")
+
+    meta_path = tmp_path / "meta.jsonl"
+    rows = [
+        {"question_id": "q_empty_q", "videoID": "v_ok", "duration": "short", "question": "  ", "options": ["A. 1", "B. 2", "C. 3", "D. 4"], "answer": "A"},
+        {"question_id": "q_null_opt", "videoID": "v_ok", "duration": "short", "question": "Valid?", "options": ["A. 1", None, "C. 3", "D. 4"], "answer": "A"},
+        {"question_id": "q_good", "videoID": "v_ok", "duration": "short", "question": "Good?", "options": ["A. 1", "B. 2", "C. 3", "D. 4"], "answer": "B"},
+    ]
+    meta_path.write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+    out_manifest = tmp_path / "out.jsonl"
+    assert build_manifest(video_dir=video_dir, frames_dir=frames_dir, out_manifest=out_manifest, parquet_path=meta_path, duration="all", num_frames=2, frame_size=32) == 1
+
+    # Load-side validator rejects duplicate keys, missing frames, empty questions, and null options
+    valid_item = json.loads(out_manifest.read_text(encoding="utf-8").strip())
+    validate_manifest_items([valid_item], require_frames=True)
+    with pytest.raises(ValueError, match="Duplicate QA key"):
+        validate_manifest_items([valid_item, valid_item], require_frames=True)
+    with pytest.raises(ValueError, match="Invalid QA item"):
+        validate_manifest_items([dict(valid_item, options=["A. 1", None, "C. 3", "D. 4"])], require_frames=True)
+    with pytest.raises(ValueError, match="frame_paths"):
+        validate_manifest_items([dict(valid_item, frame_paths=[])], require_frames=True)
+
+
+def test_cloud_vlm_json_sanitization_budget_keys_and_pass1_internal_flag() -> None:
+    import pytest
+    from research.visual_memory.cloud_vlm import _sanitize_json_value, _validate_budgets
+
+    sanitized = _sanitize_json_value({"a": float("nan"), "nested": [1.0, float("inf")]})
+    assert sanitized == {"a": None, "nested": [1.0, None]}
+    dumped = json.dumps(sanitized, allow_nan=False)
+    assert "NaN" not in dumped and "Infinity" not in dumped
+
+    _validate_budgets((0.201, 0.204), 0.201)
+    assert f"{0.201:g}" != f"{0.204:g}"
+    with pytest.raises(ValueError):
+        _validate_budgets((0.0, 0.2), 0.2)
+    with pytest.raises(ValueError):
+        _validate_budgets((0.2, 1.2), 0.2)
+
+    # Verify external Pass-2 recall leaves Pass-1 internal flag False when defer_recall_to_external=True
+    batch, query = _make_cluttered_batch()
+    comp = DeconfoundedMemoryCompressor(defer_recall_to_external=True, uncertainty_threshold=0.78)
+    res1 = comp.compress(batch, query_embedding=query, budget=4)
+    pass1_internal = bool(res1.recall_triggered)
+    res2 = comp.compress(batch, query_embedding=query, budget=4, external_uncertainty=0.95)
+    assert pass1_internal is False
+    assert res2.recall_triggered is True
+
+
+def test_monte_carlo_permutation_pvalue_nonzero_and_dryrun_full_auabc_none(tmp_path: Path) -> None:
+    # m=20 (>16) all-positive groups must return (0 + 1) / (10000 + 1) > 0, never 0.0
+    g = list(range(20))
+    res20 = grouped_paired_bootstrap(g, [1] * 20, [0] * 20, n_boot=200, seed=42)
+    assert res20["p_value"] > 0.0
+    assert abs(res20["p_value"] - (1.0 / 10001.0)) < 1e-6
+
+    out_dir = tmp_path / "dry_full_auabc"
+    rc = run_eval_main(["--mode", "dry-run", "--out-dir", str(out_dir), "--num-episodes", "10"])
+    assert rc == 0
+    summary = json.loads((out_dir / "summary.json").read_text(encoding="utf-8"))
+    by_m = {m["method"]: m for m in summary["methods"]}
+    assert by_m["FullMemoryBaseline"]["auabc"] is None
+    assert "`FullMemoryBaseline`" in (out_dir / "RESULTS.md").read_text(encoding="utf-8")
+
+
+def test_compare_runs_order_invariance_and_strict_integrity_checks(tmp_path: Path) -> None:
+    import pytest
+    from research.visual_memory.compare_runs import compare_prediction_files
+
+    rows_a = [
+        {"video_id": "v1", "question_id": "q1", "method": "MethodA", "budget_ratio": 0.2, "answer": "A", "correct": 1.0},
+        {"video_id": "v1", "question_id": "q2", "method": "MethodA", "budget_ratio": 0.2, "answer": "B", "correct": 1.0},
+        {"video_id": "v2", "question_id": "q3", "method": "MethodA", "budget_ratio": 0.2, "answer": "C", "correct": 0.0},
+    ]
+    rows_b = [
+        {"video_id": "v2", "question_id": "q3", "method": "MethodB", "budget_ratio": 0.2, "answer": "C", "correct": 0.0},
+        {"video_id": "v1", "question_id": "q1", "method": "MethodB", "budget_ratio": 0.2, "answer": "A", "correct": 0.0},
+        {"video_id": "v1", "question_id": "q2", "method": "MethodB", "budget_ratio": 0.2, "answer": "B", "correct": 1.0},
+    ]
+    pa = tmp_path / "a.jsonl"
+    pb = tmp_path / "b.jsonl"
+    pa.write_text("\n".join(json.dumps(r) for r in rows_a) + "\n", encoding="utf-8")
+    pb.write_text("\n".join(json.dumps(r) for r in rows_b) + "\n", encoding="utf-8")
+
+    rep = compare_prediction_files(pa, "MethodA", [(pb, "MethodB")], budget_ratio=0.2)
+    comp = rep["comparisons"]["MethodA_vs_MethodB"]
+    assert comp["mcnemar"]["n10_a_only"] == 1.0
+    assert comp["mcnemar"]["n01_b_only"] == 0.0
+
+    # Missing question raises ValueError (no silent intersection)
+    pb_missing = tmp_path / "b_missing.jsonl"
+    pb_missing.write_text("\n".join(json.dumps(r) for r in rows_b[:-1]) + "\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="Question key mismatch"):
+        compare_prediction_files(pa, "MethodA", [(pb_missing, "MethodB")], budget_ratio=0.2)
+
+    # Answer mismatch raises ValueError
+    rows_bad_ans = [dict(r) for r in rows_b]
+    rows_bad_ans[0]["answer"] = "D"
+    pb_bad = tmp_path / "b_bad.jsonl"
+    pb_bad.write_text("\n".join(json.dumps(r) for r in rows_bad_ans) + "\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="Ground-truth answer mismatch"):
+        compare_prediction_files(pa, "MethodA", [(pb_bad, "MethodB")], budget_ratio=0.2)
+
+
+def test_measure_kv_cache_bytes_handles_v4_v5_and_tuple_caches() -> None:
+    from types import SimpleNamespace
+    from research.visual_memory.cloud_vlm import _measure_kv_cache_bytes
+
+    assert _measure_kv_cache_bytes(None) == (0, 0)
+
+    # Transformers 5.x style: DynamicCache.layers with .keys and .values (some empty shallow layers)
+    k_arr = np.zeros((1, 4, 10, 8), dtype=np.float32)  # 1280 bytes
+    v_arr = np.zeros((1, 4, 10, 8), dtype=np.float32)  # 1280 bytes
+    v5_cache = SimpleNamespace(
+        layers=[
+            SimpleNamespace(keys=None, values=None),
+            SimpleNamespace(keys=k_arr, values=v_arr),
+            SimpleNamespace(keys=k_arr, values=v_arr),
+        ]
+    )
+    assert _measure_kv_cache_bytes(v5_cache) == (5120, 2)
+
+    # Transformers 4.x style: .key_cache / .value_cache lists
+    v4_cache = SimpleNamespace(key_cache=[k_arr], value_cache=[v_arr])
+    assert _measure_kv_cache_bytes(v4_cache) == (2560, 1)
+
+    # Legacy tuple-of-tuples
+    assert _measure_kv_cache_bytes(((k_arr, v_arr), (k_arr, v_arr))) == (5120, 2)
+
+
+def test_verify_gpu_parity_summary_aggregation() -> None:
+    from research.visual_memory.verify_gpu_parity import summarize_parity_records
+
+    recs = [
+        {"comparison": "l2_inflight_prefix_vs_recompute", "max_abs_diff": 0.01, "mean_abs_diff": 0.005, "answer_match": True},
+        {"comparison": "l2_inflight_prefix_vs_recompute", "max_abs_diff": 0.03, "mean_abs_diff": 0.015, "answer_match": True},
+        {"comparison": "l2_append_vs_recompute", "max_abs_diff": 0.40, "mean_abs_diff": 0.20, "answer_match": False},
+    ]
+    agg = summarize_parity_records(recs, atol=0.05)
+    by_c = {r["comparison"]: r for r in agg["comparisons"]}
+    assert by_c["l2_inflight_prefix_vs_recompute"]["max_abs_diff"] == 0.03
+    assert by_c["l2_inflight_prefix_vs_recompute"]["within_atol_rate"] == 1.0
+    assert by_c["l2_inflight_prefix_vs_recompute"]["answer_match_rate"] == 1.0
+    assert by_c["l2_append_vs_recompute"]["within_atol_rate"] == 0.0
+    assert "`l2_inflight_prefix_vs_recompute`" in agg["markdown"]

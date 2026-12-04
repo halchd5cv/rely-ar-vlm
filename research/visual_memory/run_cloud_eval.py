@@ -254,10 +254,14 @@ def run_dry_run(
             recall_flags.append(res.recall_triggered)
 
         primary_outcomes[name] = srs
-        auabc = compute_auabc(
-            list(budget_ratios),
-            [float(np.mean(per_method_curves[name][r])) for r in budget_ratios],
-        )
+        auabc: float | None
+        if name == "FullMemoryBaseline":
+            auabc = None
+        else:
+            auabc = compute_auabc(
+                list(budget_ratios),
+                [float(np.mean(per_method_curves[name][r])) for r in budget_ratios],
+            )
         mean_comp = float(np.mean(comp_ratios))
         # Effective speedup model: quadratic prefill + linear decode savings bounded cleanly.
         kept_frac = max(1.0 - mean_comp, 0.05)
@@ -323,10 +327,11 @@ def run_dry_run(
     ]
     for r in pareto_records:
         star = "YES" if r["is_pareto_optimal"] else "-"
+        auabc_str = "-" if r["auabc"] is None else f"{r['auabc']:.3f}"
         md_lines.append(
             f"| `{r['method']}` | {r['accuracy']:.3f} | {r['evidence_recall']:.3f} | "
             f"{r['compression_ratio']:.1%} | {r['prefill_flops_reduction']:.1%} | "
-            f"{r['speedup']:.2f}x | {r['auabc']:.3f} | {star} |"
+            f"{r['speedup']:.2f}x | {auabc_str} | {star} |"
         )
 
     md_lines.extend(
