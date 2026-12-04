@@ -1,0 +1,81 @@
+{
+  "task": "visual_dep",
+  "model": "/root/autodl-tmp/hf_cache/Qwen2.5-VL-7B-Instruct",
+  "dtype": "bfloat16",
+  "num_questions": 60,
+  "num_videos": 20,
+  "conditions": [
+    {
+      "condition": "normal",
+      "num_questions": 60,
+      "correct": 32,
+      "accuracy": 0.5333333333333333,
+      "flip_rate_vs_normal": 0.0,
+      "bootstrap_vs_normal": null,
+      "mcnemar_vs_normal": null
+    },
+    {
+      "condition": "text_only",
+      "num_questions": 60,
+      "correct": 25,
+      "accuracy": 0.4166666666666667,
+      "flip_rate_vs_normal": 0.38333333333333336,
+      "bootstrap_vs_normal": {
+        "n_items": 60.0,
+        "n_groups": 20.0,
+        "mean_delta": -0.11666666666666667,
+        "ci_low": -0.25,
+        "ci_high": 0.016666666666666666,
+        "p_value": 0.1461853814618538
+      },
+      "mcnemar_vs_normal": {
+        "n10_a_only": 4.0,
+        "n01_b_only": 11.0,
+        "discordant": 15.0,
+        "p_value": 0.11846923828124999
+      }
+    },
+    {
+      "condition": "mismatched_video",
+      "num_questions": 60,
+      "correct": 25,
+      "accuracy": 0.4166666666666667,
+      "flip_rate_vs_normal": 0.5,
+      "bootstrap_vs_normal": {
+        "n_items": 60.0,
+        "n_groups": 20.0,
+        "mean_delta": -0.11666666666666667,
+        "ci_low": -0.21666666666666667,
+        "ci_high": -0.016666666666666666,
+        "p_value": 0.0928907109289071
+      },
+      "mcnemar_vs_normal": {
+        "n10_a_only": 6.0,
+        "n01_b_only": 13.0,
+        "discordant": 19.0,
+        "p_value": 0.1670684814453125
+      }
+    },
+    {
+      "condition": "shuffled_frames",
+      "num_questions": 60,
+      "correct": 34,
+      "accuracy": 0.5666666666666667,
+      "flip_rate_vs_normal": 0.13333333333333333,
+      "bootstrap_vs_normal": {
+        "n_items": 60.0,
+        "n_groups": 20.0,
+        "mean_delta": 0.03333333333333333,
+        "ci_low": -0.03333333333333333,
+        "ci_high": 0.1,
+        "p_value": 0.6295370462953704
+      },
+      "mcnemar_vs_normal": {
+        "n10_a_only": 3.0,
+        "n01_b_only": 1.0,
+        "discordant": 4.0,
+        "p_value": 0.625
+      }
+    }
+  ]
+}

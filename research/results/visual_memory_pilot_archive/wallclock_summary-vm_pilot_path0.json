@@ -1,0 +1,61 @@
+{
+  "task": "wallclock",
+  "model": "/root/autodl-tmp/hf_cache/Qwen2.5-VL-7B-Instruct",
+  "dtype": "bfloat16",
+  "budget_ratio": 0.2,
+  "num_questions": 60,
+  "methods": [
+    {
+      "method": "FullMemoryBaseline",
+      "accuracy": 0.5333333333333333,
+      "cold_count": 20,
+      "cold_mean_ms": 879.8551595769823,
+      "cold_p50_ms": 877.4445448070765,
+      "cold_p95_ms": 927.1799742244185,
+      "warm_count": 40,
+      "warm_mean_ms": 430.21648772992194,
+      "warm_p50_ms": 431.2910307198763,
+      "warm_p95_ms": 449.294600635767,
+      "peak_allocated_mib": 17094.87353515625
+    },
+    {
+      "method": "UniformTemporalPruner",
+      "accuracy": 0.5333333333333333,
+      "cold_count": 20,
+      "cold_mean_ms": 553.3435366116464,
+      "cold_p50_ms": 556.2191251665354,
+      "cold_p95_ms": 566.3099664263427,
+      "warm_count": 40,
+      "warm_mean_ms": 112.71243896335363,
+      "warm_p50_ms": 111.90000828355551,
+      "warm_p95_ms": 121.09040524810553,
+      "peak_allocated_mib": 17097.62353515625
+    },
+    {
+      "method": "Deconfounded_ZeroProbe_SinglePass",
+      "accuracy": 0.55,
+      "cold_count": 20,
+      "cold_mean_ms": 570.8185743540525,
+      "cold_p50_ms": 558.6354844272137,
+      "cold_p95_ms": 694.8328511789441,
+      "warm_count": 40,
+      "warm_mean_ms": 122.06684458069503,
+      "warm_p50_ms": 121.50729168206453,
+      "warm_p95_ms": 130.1888158544898,
+      "peak_allocated_mib": 17097.62353515625
+    },
+    {
+      "method": "DeconfoundedMemoryCompressor",
+      "accuracy": 0.5333333333333333,
+      "cold_count": 20,
+      "cold_mean_ms": 619.3410131148994,
+      "cold_p50_ms": 584.9227271974087,
+      "cold_p95_ms": 679.8730368725957,
+      "warm_count": 40,
+      "warm_mean_ms": 167.74459616281092,
+      "warm_p50_ms": 140.4407499358058,
+      "warm_p95_ms": 234.9288090132177,
+      "peak_allocated_mib": 17094.40478515625
+    }
+  ]
+}

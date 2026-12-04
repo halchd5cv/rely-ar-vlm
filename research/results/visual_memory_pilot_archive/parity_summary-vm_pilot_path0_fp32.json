@@ -1,0 +1,61 @@
+{
+  "model": "/root/autodl-tmp/hf_cache/Qwen2.5-VL-7B-Instruct",
+  "dtype": "float32",
+  "torch_version": "2.12.1+cu130",
+  "transformers_version": "5.24.1",
+  "attn_implementation": "sdpa",
+  "probe_layer": 2,
+  "num_questions": 6,
+  "stratified": true,
+  "duration_counts": {
+    "short": 2,
+    "medium": 2,
+    "long": 2
+  },
+  "atol": 0.001,
+  "passed": true,
+  "skipped_recall": [],
+  "budget_ratio": 0.2,
+  "comparisons": [
+    {
+      "expected_count": 6,
+      "status": "passed",
+      "comparison": "native_vs_custom_full",
+      "count": 6,
+      "max_abs_diff": 4.38690185546875e-05,
+      "mean_abs_diff": 1.6927719116210938e-05,
+      "answer_match_rate": 1.0,
+      "within_atol_rate": 1.0
+    },
+    {
+      "expected_count": 6,
+      "status": "passed",
+      "comparison": "l0_prefix_vs_recompute",
+      "count": 6,
+      "max_abs_diff": 1.52587890625e-05,
+      "mean_abs_diff": 6.1194101969401044e-06,
+      "answer_match_rate": 1.0,
+      "within_atol_rate": 1.0
+    },
+    {
+      "expected_count": 6,
+      "status": "passed",
+      "comparison": "l2_inflight_prefix_vs_recompute",
+      "count": 6,
+      "max_abs_diff": 1.9073486328125e-05,
+      "mean_abs_diff": 6.993611653645833e-06,
+      "answer_match_rate": 1.0,
+      "within_atol_rate": 1.0
+    },
+    {
+      "expected_count": 6,
+      "status": "approximation",
+      "comparison": "l2_append_vs_recompute",
+      "count": 6,
+      "max_abs_diff": 0.7129974365234375,
+      "mean_abs_diff": 0.15810736020406088,
+      "answer_match_rate": 0.8333333333333334,
+      "within_atol_rate": 0.0
+    }
+  ]
+}
