@@ -19,3 +19,7 @@
 - **创新与大改动建分支**：
   - 日常小修小补、文档微调或局部缺陷修复可在当前分支直接提交；
   - **进行较大规模的功能开发、架构重构，或富有创新性的算法/实验性修改时，必须先创建独立的 Git 分支**（如 `feat/...`、`exp/...`、`research/...`），在该分支上迭代验证并保留清晰提交记录。
+- **本机 Git 与云端同步环境约定**（避免重复排查）：
+  - 本机未将 `git` 加入系统 `PATH`，须直接调用 PortableGit：`D:\Users\Redmi\AppData\Local\Programs\WorkBuddy\resources\vendor\PortableGit\cmd\git.exe`（在沙箱外执行，即 `BypassSandbox: true`）。
+  - 仓库位于 OneDrive 目录下，提交时应加 `-c gc.auto=0` 避免自动 `gc`/worktree 清理触发文件占用锁；远程仓库为 `origin`（`https://github.com/halchd5cv/rely-ar-vlm.git`）。
+  - AutoDL 云端默认路径：仓库 `/root/autodl-tmp/rely-ar-vlm`、模型 `/root/autodl-tmp/hf_cache/Qwen2.5-VL-7B-Instruct`、数据 `/root/autodl-tmp/datasets`；云端拉取前如遇干跑产物冲突，先执行 `git checkout -- research/results/visual_memory_dryrun/` 再 `git pull --ff-only`。

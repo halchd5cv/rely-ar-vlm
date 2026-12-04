@@ -20,7 +20,7 @@
       "speedup": 1.0,
       "auabc": 1.0,
       "recall_trigger_rate": 0.0,
-      "compressor_overhead_ms": 0.024796663395439584,
+      "compressor_overhead_ms": 0.023019998722399276,
       "is_pareto_optimal": false
     },
     {
@@ -34,7 +34,7 @@
       "speedup": 2.509803921568627,
       "auabc": 0.825,
       "recall_trigger_rate": 0.0,
-      "compressor_overhead_ms": 0.03925333633863678,
+      "compressor_overhead_ms": 0.02614333158514152,
       "is_pareto_optimal": false
     },
     {
@@ -48,7 +48,7 @@
       "speedup": 2.509803921568627,
       "auabc": 0.08333333333333333,
       "recall_trigger_rate": 0.0,
-      "compressor_overhead_ms": 0.05588999677759906,
+      "compressor_overhead_ms": 0.02057666618687411,
       "is_pareto_optimal": false
     },
     {
@@ -62,7 +62,7 @@
       "speedup": 2.509803921568627,
       "auabc": 1.0,
       "recall_trigger_rate": 0.0,
-      "compressor_overhead_ms": 2.830283331180302,
+      "compressor_overhead_ms": 0.9225033330343043,
       "is_pareto_optimal": false
     },
     {
@@ -76,7 +76,7 @@
       "speedup": 2.75268817204301,
       "auabc": 1.0,
       "recall_trigger_rate": 0.0,
-      "compressor_overhead_ms": 0.58266666601412,
+      "compressor_overhead_ms": 0.7226833316963166,
       "is_pareto_optimal": true
     },
     {
@@ -90,7 +90,7 @@
       "speedup": 2.509803921568627,
       "auabc": 1.0,
       "recall_trigger_rate": 1.0,
-      "compressor_overhead_ms": 0.5151066686570024,
+      "compressor_overhead_ms": 0.6070966648015504,
       "is_pareto_optimal": false
     },
     {
@@ -104,7 +104,7 @@
       "speedup": 2.743837084673096,
       "auabc": 1.0,
       "recall_trigger_rate": 0.03333333333333333,
-      "compressor_overhead_ms": 0.2772400010144338,
+      "compressor_overhead_ms": 0.21417999523691833,
       "is_pareto_optimal": false
     },
     {
@@ -118,7 +118,7 @@
       "speedup": 2.75268817204301,
       "auabc": 1.0,
       "recall_trigger_rate": 0.0,
-      "compressor_overhead_ms": 0.464236664508159,
+      "compressor_overhead_ms": 0.6655633352541676,
       "is_pareto_optimal": true
     },
     {
@@ -132,7 +132,7 @@
       "speedup": 2.509803921568627,
       "auabc": 1.0,
       "recall_trigger_rate": 0.0,
-      "compressor_overhead_ms": 0.470906665820318,
+      "compressor_overhead_ms": 0.49279666563961655,
       "is_pareto_optimal": false
     }
   ],
