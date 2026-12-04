@@ -1,0 +1,44 @@
+{
+  "model": "/root/autodl-tmp/hf_cache/Qwen2.5-VL-7B-Instruct",
+  "dtype": "bfloat16",
+  "torch_version": "2.12.1+cu130",
+  "transformers_version": "5.24.1",
+  "attn_implementation": "sdpa",
+  "probe_layer": 2,
+  "num_questions": 15,
+  "atol": 0.05,
+  "comparisons": [
+    {
+      "comparison": "native_vs_custom_full",
+      "count": 15,
+      "max_abs_diff": 0.0,
+      "mean_abs_diff": 0.0,
+      "answer_match_rate": 1.0,
+      "within_atol_rate": 1.0
+    },
+    {
+      "comparison": "l0_prefix_vs_recompute",
+      "count": 15,
+      "max_abs_diff": 0.25,
+      "mean_abs_diff": 0.10416666666666667,
+      "answer_match_rate": 1.0,
+      "within_atol_rate": 0.06666666666666667
+    },
+    {
+      "comparison": "l2_inflight_prefix_vs_recompute",
+      "count": 15,
+      "max_abs_diff": 0.25,
+      "mean_abs_diff": 0.07708333333333334,
+      "answer_match_rate": 1.0,
+      "within_atol_rate": 0.2
+    },
+    {
+      "comparison": "l2_append_vs_recompute",
+      "count": 15,
+      "max_abs_diff": 0.625,
+      "mean_abs_diff": 0.16875,
+      "answer_match_rate": 0.9333333333333333,
+      "within_atol_rate": 0.0
+    }
+  ]
+}

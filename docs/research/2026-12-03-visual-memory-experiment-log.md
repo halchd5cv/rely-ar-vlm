@@ -200,7 +200,7 @@
 > **方法范围与确认边界**：本轮利用了 Run 7 消融反馈（`Ablation_wo_QueryRel`），属于**在既有 96 视频测试集上的后续探索**，仍需在完全未参与 Run 7/8 决策的新视频上冻结复测确认。下文计时为**视觉编码后分段计时（Post-ViT：`probe_ms + select_ms + decoder_ms`，不含读帧、图文处理与 ViT 视觉编码）**。
 
 - **开发集验证与选型**（`videomme_pilot_20v.jsonl`，60 题）：`Deconfounded_ZeroProbe_SinglePass` 在无任何 LLM 浅层探测与问题文本的条件下取得 `0.550`（`33/60`），高于 `FullMemoryBaseline`（`0.533`）与 `UniformTemporalPruner`（`0.533`），Post-ViT 耗时 `117.67 ms`（`3.59x`）；而 `--question-only-query` 在开发集上与原版持平（`0.533 / 0.567`）。
-- **同清单对照评测**（同一份 `videomme_unseen_all.jsonl`，`manifest_sha256=4e7af268a988`，`96` 视频 / `288` 题，`[0.1, 0.2, 0.3, 0.5]` 四档预算；原始预测归档 `research/results/visual_memory_pilot_archive/predictions(8).jsonl` & `predictions (9).jsonl`）：
+- **同清单对照评测**（同一份 `videomme_unseen_all.jsonl`，`manifest_sha256=4e7af268a988`，`96` 视频 / `288` 题，`[0.1, 0.2, 0.3, 0.5]` 四档预算；原始预测归档 `research/results/visual_memory_pilot_archive/predictions-vm_run7_unseen_main.jsonl` & `predictions-vm_run8_unseen_zeroprobe.jsonl`）：
 
 ### 8A. Run 7 + Run 8 同清单全景主表（`20%` 主预算 + 四档预算准确率）
 
@@ -230,8 +230,8 @@
 - **可复现重算命令**（已使用含观测 `+1` 校正的 10,000 次簇级置换检验重建上表）：
   ```bash
   python research/visual_memory/compare_runs.py \
-    --primary "research/results/visual_memory_pilot_archive/predictions (9).jsonl:Deconfounded_ZeroProbe_SinglePass" \
-    --baselines "research/results/visual_memory_pilot_archive/predictions (9).jsonl:FullMemoryBaseline,research/results/visual_memory_pilot_archive/predictions (9).jsonl:UniformTemporalPruner,research/results/visual_memory_pilot_archive/predictions(8).jsonl:AttentionTopKPruner,research/results/visual_memory_pilot_archive/predictions(8).jsonl:SimilarityMergePruner,research/results/visual_memory_pilot_archive/predictions(8).jsonl:DeconfoundedMemoryCompressor,research/results/visual_memory_pilot_archive/predictions(8).jsonl:Deconfounded_AppendRecall" \
+    --primary "research/results/visual_memory_pilot_archive/predictions-vm_run8_unseen_zeroprobe.jsonl:Deconfounded_ZeroProbe_SinglePass" \
+    --baselines "research/results/visual_memory_pilot_archive/predictions-vm_run8_unseen_zeroprobe.jsonl:FullMemoryBaseline,research/results/visual_memory_pilot_archive/predictions-vm_run8_unseen_zeroprobe.jsonl:UniformTemporalPruner,research/results/visual_memory_pilot_archive/predictions-vm_run7_unseen_main.jsonl:AttentionTopKPruner,research/results/visual_memory_pilot_archive/predictions-vm_run7_unseen_main.jsonl:SimilarityMergePruner,research/results/visual_memory_pilot_archive/predictions-vm_run7_unseen_main.jsonl:DeconfoundedMemoryCompressor,research/results/visual_memory_pilot_archive/predictions-vm_run7_unseen_main.jsonl:Deconfounded_AppendRecall" \
     --budget-ratio 0.2
   ```
 
@@ -240,3 +240,48 @@
 1. **相对 `UniformTemporalPruner` 的点估计观察与置信边界**：`Deconfounded_ZeroProbe_SinglePass` 在 `10% / 20% / 30% / 50%` 四个预算点的点估计（`147 / 159 / 167 / 175`）均高于 `UniformTemporalPruner`（`146 / 155 / 158 / 171`），`AUABC` 为 `0.571` vs `0.552`（差 `+0.0191`, `95% CI [-0.0048, +0.0425]`, 尚跨零）；在 `50%` 预算答对 `175/288`（全量为 `176/288`，两者分别独对 `8` 题与 `9` 题，仅作答对数对照）。
 2. **可在完整视频编码后、问题到达前预计算**：无需等待问题文本或执行 LLM 浅层前向，Post-ViT 分段耗时为 **`115.15 ms`（`3.69x`）**，低于 `AttentionTopK`（`149.04 ms`）与 `SimilarityMerge`（`277.27 ms`），且在 `20%` 预算相对两者分别领先 **`+9.4` 个百分点（`p=0.0004`）** 与 **`+8.0` 个百分点（`p=0.0040`）**。注：当前显著性分数仍使用全片视觉均值与全片排名，真正逐帧有界在线更新留待后续验证。
 3. **长短时分化假设（待新集检验）**：在 `short / medium` 上 `ZeroProbe` 点估计达 `0.636 / 0.581`；而在 `long`（`n=96`）上为 `42/96`（`0.438`），低于 `Deconfounded_AppendRecall` 的 `46/96`（`0.479`, 96 簇差值 `95% CI [-11.46, +3.13]` 个百分点, `Perm p=0.4224`）与 `Uniform` 的 `47/96`（`0.490`）。“以零探测为主干、按需触发浅层回查”作为下一步假设，需在未参与决策的新视频上预先检验。
+
+---
+
+## Run 9 · 实机数值等价、完整冷热耗时与实存 KV 字节验收（2026-12-04）
+
+为闭环 `纠错记录.md` 中 `#01 / #03 / #04 / #05 / #06` 五项实机验证要求，在 `Qwen2.5-VL-7B-Instruct`（`bfloat16`, `torch=2.12.1+cu130`, `transformers=5.24.1`, `attn=sdpa`）上于开发集完成独立数值对照与全请求插桩评测。
+
+### 9A. GPU Logits 数值等价验收（`verify_gpu_parity.py`，15 题，强制触发多 Token 后缀回查）
+
+| Comparison | Samples | Max \|ΔLogit\| ↓ | Mean \|ΔLogit\| ↓ | Answer Match ↑ | Within `atol=0.05` | 验收结论 |
+|---|---:|---:|---:|---:|---:|---|
+| `native_vs_custom_full` | 15 | **`0.000000`** | **`0.000000`** | **`100.0%`** | **`100.0%`** | 自建全量管线与原生 `model(**inputs)` 逐比特等价 |
+| `l0_prefix_vs_recompute` | 15 | `0.250000` | `0.104167` | **`100.0%`** | `6.7%` | Layer-0 严格前缀复用与原序重算 15/15 答案完全一致（`bfloat16` ULP 级差异） |
+| `l2_inflight_prefix_vs_recompute` | 15 | `0.250000` | **`0.077083`** | **`100.0%`** | `20.0%` | Layer-2 层内严格前缀复用与同层原序重算 15/15 答案完全一致 |
+| `l2_append_vs_recompute` | 15 | `0.625000` | `0.168750` | `93.3%` | `0.0%` | 末尾追加近似存在可量化 logits 漂移（1/15 翻转），按独立近似变体报告 |
+
+### 9B. 完整请求冷/热耗时、实存 KV 字节与触发计数（`vm_pilot_v9_fullcost`，20 视频 / 60 题，`budget=0.2`）
+
+- **前置固定开销**（均值）：读帧 + Processor `io_prep_ms = 75.1 ms`，ViT 视觉编码 `vision_encode_ms = 391.3 ms`（合计 `466.4 ms`，同视频多问可缓存复用）。
+- **单题冷/热对比表**（归档 `research/results/visual_memory_pilot_archive/RESULTS-vm_pilot_v9_fullcost.md` / `summary-vm_pilot_v9_fullcost.json` / `predictions-vm_pilot_v9_fullcost.jsonl`）：
+
+| Method | Acc | 实测 KV (MiB) | 有缓存层数 | Post-ViT (ms / P50 / P95) | Post-ViT Spd | Cold (ms / P50 / P95) | Cold Spd | 请求峰值显存 (MB) | `int / ext` 触发 |
+|---|---:|---:|---:|---|---:|---|---:|---:|---:|
+| `FullMemoryBaseline` | 0.533 | `220.75` | 28 | `428.15` (`429.17` / `445.75`) | `1.00x` | `894.55` (`882.79` / `1014.90`) | `1.00x` | `16788.6` | `0 / 0` |
+| `UniformTemporalPruner` | 0.533 | `54.15` | 28 | `103.44` (`102.80` / `110.85`) | `4.14x` | `569.84` (`556.24` / `687.58`) | `1.57x` | `16725.0` | `0 / 0` |
+| `Deconfounded_ZeroProbe_SinglePass` | **0.550** | `54.15` | 28 | `112.02` (`111.65` / `119.17`) | `3.82x` | `578.43` (`565.26` / `696.53`) | `1.55x` | `16725.0` | `0 / 0` |
+| `DeconfoundedMemoryCompressor` (L2) | 0.533 | **`42.28`** | **25** | `165.85` (`130.80` / `230.18`) | `2.58x` | `632.26` (`588.17` / `816.82`) | `1.41x` | `16725.0` | **`0 / 21`** |
+| `Deconfounded_AppendRecall` (L2) | **0.567** | **`42.28`** | **25** | `143.75` (`131.66` / `166.21`) | `2.98x` | `610.16` (`586.43` / `747.89`) | `1.47x` | `16725.0` | **`0 / 21`** |
+
+*(注：`L2` 方法仅在深层 `3..27` 共 25 层建立 KV 缓存；`#03` 触发计数修复后，60 题严格输出 `internal_recall_triggered = 0`、`external_pass2_triggered = 21`，无重复计数。)*
+
+### 9C. 本地完整归档索引（`research/results/visual_memory_pilot_archive/`）
+
+| 归档文件 | 对应实验 / 清单 | 条数 & 核验结论 |
+|---|---|---|
+| `videomme_pilot_20v.jsonl` | 20 视频开发集清单 | 60 题 / 20 视频（每视频 3 题） |
+| `videomme_unseen_all.jsonl` | 96 未见视频独立测试集清单（`sha256=4e7af268a988`） | 288 题 / 96 视频（与 pilot 交集为 0） |
+| `predictions-vm_pilot_run1_v1.jsonl` ~ `run6_inc_kv.jsonl` | Run 1–6 开发集逐题记录 | 1,200~1,440 行/轮，正误与汇总表全对齐 |
+| `predictions-vm_pilot_v7_inflight.jsonl` / `v7_zerocopy.jsonl` | Layer-2 剪枝与零拷贝提速验证 | 各 1,440 行，零拷贝前后 0/1,440 差异 |
+| `predictions-vm_pilot_v8_zeroprobe.jsonl` | 零探测开发集 4 档预算验证 | 1,200 行，`ZeroProbe_SinglePass` 20% 达 33/60 |
+| `predictions-vm_run7_unseen_main.jsonl` | Run 7A 独立未见集 6 方法 × 4 预算主对比 | 6,912 行，表 7A/8A 全对齐 |
+| `predictions-vm_run7_unseen_ablation.jsonl` | Run 7B 独立未见集 9 方法 20% 配平消融 | 2,592 行，表 7B 全对齐 |
+| `predictions-vm_run8_unseen_zeroprobe.jsonl` | Run 8 同清单零探测 3 方法 × 4 预算对照 | 3,456 行，表 8A/8B 全对齐 |
+| `PARITY-vm_pilot_v9.md` / `parity_summary-vm_pilot_v9.json` / `parity_details-vm_pilot_v9.jsonl` | Run 9A 实机 GPU Logits 数值等价验证 | 15 题 × 4 对照，native 误差 `0.000000` |
+| `RESULTS-vm_pilot_v9_fullcost.md` / `summary-vm_pilot_v9_fullcost.json` / `predictions-vm_pilot_v9_fullcost.jsonl` | Run 9B 完整请求冷/热耗时与实存 KV 字节 | 300 行（5 方法 × 60 题），全字段闭合 |
