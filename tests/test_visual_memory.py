@@ -1166,3 +1166,77 @@ def test_verify_gpu_parity_summary_aggregation() -> None:
     agg_fail_nan = summarize_parity_records(fail_nan, atol=0.05, expected_count=1)
     assert agg_fail_nan["passed"] is False
     assert {r["comparison"]: r["status"] for r in agg_fail_nan["comparisons"]}["native_vs_custom_full"] == "failed"
+
+
+def test_verify_gpu_parity_stratified_selection() -> None:
+    from research.visual_memory.verify_gpu_parity import _select_stratified_items
+
+    items = [
+        {"question_id": f"s{i}", "duration": "short"} for i in range(5)
+    ] + [
+        {"question_id": f"m{i}", "duration": "medium"} for i in range(4)
+    ] + [
+        {"question_id": f"l{i}", "duration": "long"} for i in range(3)
+    ]
+    picked = _select_stratified_items(items, 9)
+    assert [x["question_id"] for x in picked] == ["s0", "m0", "l0", "s1", "m1", "l1", "s2", "m2", "l2"]
+    assert _select_stratified_items(items, 0) == []
+
+
+def test_path0_gate_audit_synthetic_and_cli(tmp_path: Path) -> None:
+    from research.visual_memory.run_path0_diagnostics import main as path0_main
+
+    main_rows = []
+    abl_rows = []
+    # 4 questions across 2 videos: 2 triggered (1 W->R, 1 R->W), 2 non-triggered
+    specs = [
+        ("v1", "q1", "A", "B", "A", 0.85, True, 0, 1),   # W->R
+        ("v1", "q2", "B", "B", "C", 0.92, True, 1, 0),   # R->W
+        ("v2", "q3", "C", "C", "C", 0.30, False, 1, 1),  # non-trig ok
+        ("v2", "q4", "D", "A", "A", 0.60, False, 0, 0),  # non-trig wrong
+    ]
+    for vid, qid, ans, p1, p2, ent, trig, p1_ok, p2_ok in specs:
+        main_rows.append(
+            {
+                "video_id": vid, "question_id": qid, "method": "DeconfoundedMemoryCompressor",
+                "budget_ratio": 0.2, "answer": ans, "pass1_pred": p1, "pred": p2,
+                "correct": p2_ok, "pass1_entropy": ent, "external_pass2_triggered": trig,
+            }
+        )
+        main_rows.append(
+            {
+                "video_id": vid, "question_id": qid, "method": "Deconfounded_AppendRecall",
+                "budget_ratio": 0.2, "answer": ans, "pass1_pred": p1, "pred": p2,
+                "correct": p2_ok, "pass1_entropy": ent, "external_pass2_triggered": trig,
+            }
+        )
+        for m in ("Ablation_wo_UncRecall", "Ablation_Fixed15", "Ablation_RandomRecall"):
+            abl_rows.append(
+                {
+                    "video_id": vid, "question_id": qid, "method": m,
+                    "budget_ratio": 0.2, "answer": ans, "pass1_pred": p1, "pred": p1,
+                    "correct": p1_ok, "pass1_entropy": ent, "external_pass2_triggered": False,
+                }
+            )
+
+    p_main = tmp_path / "main.jsonl"
+    p_abl = tmp_path / "abl.jsonl"
+    p_main.write_text("\n".join(json.dumps(r) for r in main_rows) + "\n", encoding="utf-8")
+    p_abl.write_text("\n".join(json.dumps(r) for r in abl_rows) + "\n", encoding="utf-8")
+
+    out_dir = tmp_path / "gate_out"
+    rc = path0_main([
+        "--tasks", "gate_audit",
+        "--run7-main", str(p_main),
+        "--run7-ablation", str(p_abl),
+        "--out-dir", str(out_dir),
+        "--n-seeds", "5",
+    ])
+    assert rc == 0
+    report = json.loads((out_dir / "gate_audit.json").read_text(encoding="utf-8"))
+    assert report["strict_l2"]["triggered"] == 2
+    assert report["strict_l2"]["wrong_to_right"] == 1
+    assert report["strict_l2"]["right_to_wrong"] == 1
+    assert report["strict_l2"]["net_gain"] == 0
+    assert report["matched_k_random_simulation"]["matched_k"] == 2
+    assert (out_dir / "GATE_AUDIT.md").is_file()

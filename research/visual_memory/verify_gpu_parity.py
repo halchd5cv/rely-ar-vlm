@@ -51,6 +51,34 @@ PARITY_COMPARISONS = (
 )
 
 
+def _select_stratified_items(items: Sequence[dict[str, Any]], max_samples: int) -> list[dict[str, Any]]:
+    """Selects up to `max_samples` items by round-robin across short/medium/long durations."""
+    if max_samples <= 0:
+        return []
+    buckets: dict[str, list[dict[str, Any]]] = {}
+    for item in items:
+        dur = str(item.get("duration", "unknown")).strip().lower()
+        buckets.setdefault(dur, []).append(item)
+    dur_order = [d for d in ("short", "medium", "long") if d in buckets]
+    dur_order.extend(sorted(d for d in buckets if d not in dur_order))
+
+    selected: list[dict[str, Any]] = []
+    pos = {d: 0 for d in dur_order}
+    while len(selected) < max_samples:
+        progressed = False
+        for d in dur_order:
+            idx = pos[d]
+            if idx < len(buckets[d]):
+                selected.append(buckets[d][idx])
+                pos[d] = idx + 1
+                progressed = True
+                if len(selected) >= max_samples:
+                    break
+        if not progressed:
+            break
+    return selected
+
+
 def summarize_parity_records(
     records: Sequence[dict[str, Any]],
     *,
@@ -151,6 +179,8 @@ def run_gpu_parity_check(
     dtype_name: str = "bfloat16",
     probe_layer: int = 2,
     atol: float = 0.05,
+    stratified: bool = False,
+    attn_implementation: str | None = None,
 ) -> dict[str, Any]:
     """Runs real GPU logits parity verification across native, Layer-0, and Layer-2 paths."""
     try:
@@ -168,7 +198,7 @@ def run_gpu_parity_check(
     items = validate_manifest_items(items, require_frames=True)
     if max_samples < 1 or not 0 < budget_ratio <= 1 or not np.isfinite(atol) or atol < 0:
         raise ValueError("Expected positive max_samples, budget in (0, 1], and finite nonnegative atol")
-    items = items[: int(max_samples)]
+    items = _select_stratified_items(items, int(max_samples)) if stratified else items[: int(max_samples)]
 
     dtype_map = {"bfloat16": torch.bfloat16, "float16": torch.float16, "float32": torch.float32}
     torch_dtype = dtype_map.get(dtype_name, torch.bfloat16)
@@ -183,7 +213,10 @@ def run_gpu_parity_check(
         model_cls = Qwen2_5_VLForConditionalGeneration
 
     processor = AutoProcessor.from_pretrained(model_name)
-    model = model_cls.from_pretrained(model_name, dtype=torch_dtype, device_map="auto")
+    load_kwargs: dict[str, Any] = {"dtype": torch_dtype, "device_map": "auto"}
+    if attn_implementation:
+        load_kwargs["attn_implementation"] = attn_implementation
+    model = model_cls.from_pretrained(model_name, **load_kwargs)
     model.eval()
     submods = _resolve_qwen_vl_submodules(model)
     tokenizer = processor.tokenizer
@@ -483,6 +516,10 @@ def run_gpu_parity_check(
 
     agg = summarize_parity_records(all_records, atol=atol, expected_count=len(items))
     lm_cfg = getattr(submods["language_model"], "config", None)
+    duration_counts: dict[str, int] = {}
+    for it in items:
+        d = str(it.get("duration", "unknown")).strip().lower()
+        duration_counts[d] = duration_counts.get(d, 0) + 1
     summary = {
         "model": model_name,
         "dtype": dtype_name,
@@ -491,6 +528,8 @@ def run_gpu_parity_check(
         "attn_implementation": getattr(lm_cfg, "_attn_implementation", "unknown") if lm_cfg is not None else "unknown",
         "probe_layer": probe_layer,
         "num_questions": len(items),
+        "stratified": stratified,
+        "duration_counts": duration_counts,
         "atol": float(atol),
         "passed": agg["passed"],
         "skipped_recall": skipped,
@@ -506,7 +545,7 @@ def run_gpu_parity_check(
             "# GPU Logits Parity Report",
             "",
             f"- Model: `{model_name}` (`{dtype_name}`), `torch={torch.__version__}`, `transformers={transformers.__version__}`, `attn={summary['attn_implementation']}`",
-            f"- Questions checked: `{len(items)}`, `probe_layer={probe_layer}`, `atol={atol}`",
+            f"- Questions checked: `{len(items)}` (`stratified={stratified}`, `durations={duration_counts}`), `probe_layer={probe_layer}`, `atol={atol}`",
             "",
             agg["markdown"],
             "",
@@ -525,6 +564,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--budget-ratio", type=float, default=0.20)
     parser.add_argument("--dtype", choices=["bfloat16", "float16", "float32"], default="bfloat16")
     parser.add_argument("--probe-layer", type=int, default=2)
+    parser.add_argument("--stratified", action="store_true", help="Sample round-robin across short/medium/long durations")
+    parser.add_argument("--attn-implementation", choices=["sdpa", "eager", "flash_attention_2"], default=None)
     parser.add_argument("--check", action="store_true", help="Exit with failure on incomplete or failed parity checks")
     parser.add_argument("--atol", type=float, default=0.05)
     return parser.parse_args(argv)
@@ -541,6 +582,8 @@ def main(argv: list[str] | None = None) -> int:
         dtype_name=args.dtype,
         probe_layer=int(args.probe_layer),
         atol=float(args.atol),
+        stratified=bool(args.stratified),
+        attn_implementation=args.attn_implementation,
     )
     print(f"[parity] Completed {summary['num_questions']} questions -> {Path(args.out_dir) / 'PARITY.md'}")
     return int(args.check and not summary["passed"])
