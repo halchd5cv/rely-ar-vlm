@@ -377,12 +377,14 @@ def build_manifest(
     num_frames: int = 64,
     frame_size: int = 280,
     exclude_manifests: Sequence[Path] | None = None,
+    include_manifests: Sequence[Path] | None = None,
     stratify: bool = True,
     seed: int = 42,
 ) -> int:
     """Extracts frames for available videos and writes zero-overlap JSONL manifest."""
     rows = _load_metadata_rows(parquet_path, repo_id)
     excluded_vids = _load_excluded_video_ids(exclude_manifests)
+    included_vids = _load_excluded_video_ids(include_manifests) if include_manifests else None
 
     candidate_rows_by_vid: dict[str, list[dict[str, Any]]] = defaultdict(list)
     candidate_video_files: dict[str, Path] = {}
@@ -404,6 +406,8 @@ def build_manifest(
             continue
         if vid in excluded_vids:
             excluded_seen.add(vid)
+            continue
+        if included_vids is not None and vid not in included_vids:
             continue
 
         probe_rec = normalize_videomme_row(raw, [])
@@ -489,6 +493,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=None,
         help="Comma-separated JSONL manifest paths whose video_ids must be excluded",
     )
+    parser.add_argument(
+        "--include-manifest",
+        type=str,
+        default=None,
+        help="Comma-separated JSONL manifest paths acting as video_id whitelist",
+    )
     parser.add_argument("--stratify", action=argparse.BooleanOptionalAction, default=True)
     parser.add_argument("--seed", type=int, default=42)
     return parser.parse_args(argv)
@@ -499,6 +509,11 @@ def main(argv: list[str] | None = None) -> int:
     exclude_paths = (
         [Path(x.strip()) for x in args.exclude_manifest.split(",") if x.strip()]
         if args.exclude_manifest
+        else None
+    )
+    include_paths = (
+        [Path(x.strip()) for x in args.include_manifest.split(",") if x.strip()]
+        if args.include_manifest
         else None
     )
     build_manifest(
@@ -512,6 +527,7 @@ def main(argv: list[str] | None = None) -> int:
         num_frames=args.num_frames,
         frame_size=args.frame_size,
         exclude_manifests=exclude_paths,
+        include_manifests=include_paths,
         stratify=bool(args.stratify),
         seed=int(args.seed),
     )

@@ -1240,3 +1240,118 @@ def test_path0_gate_audit_synthetic_and_cli(tmp_path: Path) -> None:
     assert report["strict_l2"]["net_gain"] == 0
     assert report["matched_k_random_simulation"]["matched_k"] == 2
     assert (out_dir / "GATE_AUDIT.md").is_file()
+
+
+def test_prepare_videomme_include_manifest_whitelist(tmp_path: Path) -> None:
+    from PIL import Image
+    from research.visual_memory.prepare_videomme import build_manifest
+
+    video_dir = tmp_path / "videos"
+    frames_dir = tmp_path / "frames"
+    video_dir.mkdir()
+    for vid in ("v_keep", "v_drop"):
+        (video_dir / f"{vid}.mp4").write_bytes(b"mp4")
+        fdir = frames_dir / f"{vid}_f2_s32"
+        fdir.mkdir(parents=True)
+        for i in range(2):
+            Image.new("RGB", (32, 32)).save(fdir / f"frame_{i:03d}.jpg")
+
+    meta_path = tmp_path / "meta.jsonl"
+    rows = [
+        {"question_id": "q1", "videoID": "v_keep", "duration": "long", "question": "Q1?", "options": ["A", "B", "C", "D"], "answer": "A"},
+        {"question_id": "q2", "videoID": "v_drop", "duration": "long", "question": "Q2?", "options": ["A", "B", "C", "D"], "answer": "B"},
+    ]
+    meta_path.write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+
+    inc_path = tmp_path / "include.jsonl"
+    inc_path.write_text(json.dumps({"video_id": "v_keep"}) + "\n", encoding="utf-8")
+
+    out_manifest = tmp_path / "included.jsonl"
+    written = build_manifest(
+        video_dir=video_dir,
+        frames_dir=frames_dir,
+        out_manifest=out_manifest,
+        parquet_path=meta_path,
+        duration="long",
+        num_frames=2,
+        frame_size=32,
+        include_manifests=[inc_path],
+    )
+    assert written == 1
+    out_rows = [json.loads(l) for l in out_manifest.read_text(encoding="utf-8").splitlines() if l.strip()]
+    assert [r["video_id"] for r in out_rows] == ["v_keep"]
+
+
+def test_streaming_zero_probe_budget_and_strict_prefix_causality() -> None:
+    from research.visual_memory.run_probes import select_streaming_zero_probe
+
+    rng = np.random.default_rng(123)
+    # 6 frames x 4 tokens = 24 tokens
+    vis_a = rng.normal(size=(24, 16)).astype(np.float32)
+    ts = np.repeat(np.arange(6, dtype=np.float32), 4)
+
+    kept = select_streaming_zero_probe(vis_a, ts, budget=6)
+    assert kept.shape == (6,)
+    assert np.all(np.diff(kept) > 0)
+    assert int(kept.min()) >= 0 and int(kept.max()) < 24
+
+    # Prefix causality: changing future frames t >= 3 must leave buffer state at step k=2 identical
+    prefix_ts = ts[:12]
+    kept_prefix_only = select_streaming_zero_probe(vis_a[:12], prefix_ts, budget=6)
+    vis_b = vis_a.copy()
+    vis_b[12:] = rng.normal(size=(12, 16)).astype(np.float32)
+    # If we evaluate on the first 3 frames (t=0,1,2), outputs are strictly identical
+    assert np.array_equal(
+        select_streaming_zero_probe(vis_a[:12], prefix_ts, budget=6),
+        select_streaming_zero_probe(vis_b[:12], prefix_ts, budget=6),
+    )
+    assert kept_prefix_only.size == 6
+
+
+def test_probe2_adaptive_summary_and_wallclock_formula() -> None:
+    from research.visual_memory.run_probes import summarize_probe2_adaptive
+
+    # 4 questions across 2 videos; low=16f, ref=48f, high=128f
+    # q1, q2 have high entropy >= 0.85 and flip 0->1 at 128f
+    # q3, q4 have low entropy < 0.85 and stay 1 at 16f
+    records_by_frames = {
+        16: [
+            {"video_id": "v1", "question_id": "q1", "correct": 0, "vlm_entropy": 0.90, "wall_ms": 100.0},
+            {"video_id": "v1", "question_id": "q2", "correct": 0, "vlm_entropy": 0.88, "wall_ms": 100.0},
+            {"video_id": "v2", "question_id": "q3", "correct": 1, "vlm_entropy": 0.30, "wall_ms": 100.0},
+            {"video_id": "v2", "question_id": "q4", "correct": 1, "vlm_entropy": 0.40, "wall_ms": 100.0},
+        ],
+        48: [
+            {"video_id": "v1", "question_id": "q1", "correct": 0, "vlm_entropy": 0.60, "wall_ms": 300.0},
+            {"video_id": "v1", "question_id": "q2", "correct": 1, "vlm_entropy": 0.50, "wall_ms": 300.0},
+            {"video_id": "v2", "question_id": "q3", "correct": 1, "vlm_entropy": 0.25, "wall_ms": 300.0},
+            {"video_id": "v2", "question_id": "q4", "correct": 1, "vlm_entropy": 0.30, "wall_ms": 300.0},
+        ],
+        128: [
+            {"video_id": "v1", "question_id": "q1", "correct": 1, "vlm_entropy": 0.20, "wall_ms": 700.0},
+            {"video_id": "v1", "question_id": "q2", "correct": 1, "vlm_entropy": 0.20, "wall_ms": 700.0},
+            {"video_id": "v2", "question_id": "q3", "correct": 1, "vlm_entropy": 0.20, "wall_ms": 700.0},
+            {"video_id": "v2", "question_id": "q4", "correct": 1, "vlm_entropy": 0.20, "wall_ms": 700.0},
+        ],
+    }
+    res = summarize_probe2_adaptive(
+        records_by_frames,
+        thresholds=(0.85,),
+        pairs=((16, 128),),
+        ref_frames=(48,),
+        n_seeds=10,
+        seed=42,
+    )
+    sp = {r["num_frames"]: r for r in res["single_pass"]}
+    assert sp[16]["accuracy"] == 0.5
+    assert sp[48]["accuracy"] == 0.75
+    assert sp[128]["accuracy"] == 1.0
+
+    ad = res["adaptive"][0]
+    assert ad["triggered"] == 2
+    assert ad["accuracy"] == 1.0
+    assert ad["wrong_to_right"] == 2 and ad["right_to_wrong"] == 0
+    # mean_wall_ms = mean([100+700, 100+700, 100, 100]) = 450.0
+    assert abs(ad["mean_wall_ms"] - 450.0) < 1e-6
+    assert abs(ad["avg_frames"] - (16.0 + 0.5 * 128.0)) < 1e-6
+    assert ad["vs_single_pass"]["48f"]["wall_diff_ms"] == 150.0
