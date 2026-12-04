@@ -1,0 +1,270 @@
+{
+  "task": "probe2_resolution",
+  "num_questions": 96,
+  "num_videos": 32,
+  "single_pass": [
+    {
+      "frame_size": 280,
+      "num_questions": 96,
+      "correct": 51,
+      "accuracy": 0.53125,
+      "mean_wall_ms": 452.20998554335284,
+      "mean_visual_tokens": 1900.0
+    },
+    {
+      "frame_size": 392,
+      "num_questions": 96,
+      "correct": 51,
+      "accuracy": 0.53125,
+      "mean_wall_ms": 846.1806546741476,
+      "mean_visual_tokens": 3556.0
+    },
+    {
+      "frame_size": 560,
+      "num_questions": 96,
+      "correct": 49,
+      "accuracy": 0.5104166666666666,
+      "mean_wall_ms": 1577.5137010690135,
+      "mean_visual_tokens": 7020.0
+    }
+  ],
+  "adaptive": [
+    {
+      "route": "280px->560px",
+      "low_res": 280,
+      "high_res": 560,
+      "threshold": 0.7,
+      "triggered": 36,
+      "trigger_rate": 0.375,
+      "mean_wall_ms": 1045.1470342619966,
+      "mean_total_vis_tokens": 4526.666666666667,
+      "correct": 50,
+      "accuracy": 0.5208333333333334,
+      "wrong_to_right": 2,
+      "right_to_wrong": 3,
+      "net_gain_vs_low": -1,
+      "matched_k_rand_mean_acc": 0.5227083333333333,
+      "matched_k_rand_std_acc": 0.016495211847347976,
+      "vs_single_pass": {
+        "392px": {
+          "ref_acc": 0.53125,
+          "ref_wall_ms": 846.1806546741476,
+          "wall_diff_ms": 198.96637958784902,
+          "bootstrap": {
+            "n_items": 96.0,
+            "n_groups": 32.0,
+            "mean_delta": -0.010416666666666666,
+            "ci_low": -0.07291666666666667,
+            "ci_high": 0.052083333333333336,
+            "p_value": 1.0
+          },
+          "mcnemar": {
+            "n10_a_only": 4.0,
+            "n01_b_only": 5.0,
+            "discordant": 9.0,
+            "p_value": 1.0
+          }
+        },
+        "560px": {
+          "ref_acc": 0.5104166666666666,
+          "ref_wall_ms": 1577.5137010690135,
+          "wall_diff_ms": -532.3666668070168,
+          "bootstrap": {
+            "n_items": 96.0,
+            "n_groups": 32.0,
+            "mean_delta": 0.010416666666666666,
+            "ci_low": -0.020833333333333332,
+            "ci_high": 0.052083333333333336,
+            "p_value": 1.0
+          },
+          "mcnemar": {
+            "n10_a_only": 3.0,
+            "n01_b_only": 2.0,
+            "discordant": 5.0,
+            "p_value": 1.0
+          }
+        }
+      }
+    },
+    {
+      "route": "280px->560px",
+      "low_res": 280,
+      "high_res": 560,
+      "threshold": 0.78,
+      "triggered": 26,
+      "trigger_rate": 0.2708333333333333,
+      "mean_wall_ms": 877.7364375613009,
+      "mean_total_vis_tokens": 3793.3333333333335,
+      "correct": 50,
+      "accuracy": 0.5208333333333334,
+      "wrong_to_right": 1,
+      "right_to_wrong": 2,
+      "net_gain_vs_low": -1,
+      "matched_k_rand_mean_acc": 0.5266666666666666,
+      "matched_k_rand_std_acc": 0.015046225071056494,
+      "vs_single_pass": {
+        "392px": {
+          "ref_acc": 0.53125,
+          "ref_wall_ms": 846.1806546741476,
+          "wall_diff_ms": 31.555782887153327,
+          "bootstrap": {
+            "n_items": 96.0,
+            "n_groups": 32.0,
+            "mean_delta": -0.010416666666666666,
+            "ci_low": -0.08333333333333333,
+            "ci_high": 0.052083333333333336,
+            "p_value": 1.0
+          },
+          "mcnemar": {
+            "n10_a_only": 5.0,
+            "n01_b_only": 6.0,
+            "discordant": 11.0,
+            "p_value": 1.0
+          }
+        },
+        "560px": {
+          "ref_acc": 0.5104166666666666,
+          "ref_wall_ms": 1577.5137010690135,
+          "wall_diff_ms": -699.7772635077125,
+          "bootstrap": {
+            "n_items": 96.0,
+            "n_groups": 32.0,
+            "mean_delta": 0.010416666666666666,
+            "ci_low": -0.03125,
+            "ci_high": 0.052083333333333336,
+            "p_value": 1.0
+          },
+          "mcnemar": {
+            "n10_a_only": 4.0,
+            "n01_b_only": 3.0,
+            "discordant": 7.0,
+            "p_value": 1.0
+          }
+        }
+      }
+    },
+    {
+      "route": "280px->560px",
+      "low_res": 280,
+      "high_res": 560,
+      "threshold": 0.85,
+      "triggered": 22,
+      "trigger_rate": 0.22916666666666666,
+      "mean_wall_ms": 812.5051248547001,
+      "mean_total_vis_tokens": 3500.0,
+      "correct": 51,
+      "accuracy": 0.53125,
+      "wrong_to_right": 1,
+      "right_to_wrong": 1,
+      "net_gain_vs_low": 0,
+      "matched_k_rand_mean_acc": 0.5233333333333333,
+      "matched_k_rand_std_acc": 0.015528870961320192,
+      "vs_single_pass": {
+        "392px": {
+          "ref_acc": 0.53125,
+          "ref_wall_ms": 846.1806546741476,
+          "wall_diff_ms": -33.67552981944755,
+          "bootstrap": {
+            "n_items": 96.0,
+            "n_groups": 32.0,
+            "mean_delta": 0.0,
+            "ci_low": -0.0625,
+            "ci_high": 0.0625,
+            "p_value": 1.0
+          },
+          "mcnemar": {
+            "n10_a_only": 5.0,
+            "n01_b_only": 5.0,
+            "discordant": 10.0,
+            "p_value": 1.0
+          }
+        },
+        "560px": {
+          "ref_acc": 0.5104166666666666,
+          "ref_wall_ms": 1577.5137010690135,
+          "wall_diff_ms": -765.0085762143134,
+          "bootstrap": {
+            "n_items": 96.0,
+            "n_groups": 32.0,
+            "mean_delta": 0.020833333333333332,
+            "ci_low": -0.020833333333333332,
+            "ci_high": 0.07291666666666667,
+            "p_value": 0.6925307469253075
+          },
+          "mcnemar": {
+            "n10_a_only": 5.0,
+            "n01_b_only": 3.0,
+            "discordant": 8.0,
+            "p_value": 0.7265625
+          }
+        }
+      }
+    },
+    {
+      "route": "280px->560px",
+      "low_res": 280,
+      "high_res": 560,
+      "threshold": 0.9,
+      "triggered": 14,
+      "trigger_rate": 0.14583333333333334,
+      "mean_wall_ms": 679.8521347615557,
+      "mean_total_vis_tokens": 2920.0,
+      "correct": 50,
+      "accuracy": 0.5208333333333334,
+      "wrong_to_right": 0,
+      "right_to_wrong": 1,
+      "net_gain_vs_low": -1,
+      "matched_k_rand_mean_acc": 0.5291666666666667,
+      "matched_k_rand_std_acc": 0.011410886614690956,
+      "vs_single_pass": {
+        "392px": {
+          "ref_acc": 0.53125,
+          "ref_wall_ms": 846.1806546741476,
+          "wall_diff_ms": -166.3285199125919,
+          "bootstrap": {
+            "n_items": 96.0,
+            "n_groups": 32.0,
+            "mean_delta": -0.010416666666666666,
+            "ci_low": -0.07291666666666667,
+            "ci_high": 0.052083333333333336,
+            "p_value": 1.0
+          },
+          "mcnemar": {
+            "n10_a_only": 4.0,
+            "n01_b_only": 5.0,
+            "discordant": 9.0,
+            "p_value": 1.0
+          }
+        },
+        "560px": {
+          "ref_acc": 0.5104166666666666,
+          "ref_wall_ms": 1577.5137010690135,
+          "wall_diff_ms": -897.6615663074577,
+          "bootstrap": {
+            "n_items": 96.0,
+            "n_groups": 32.0,
+            "mean_delta": 0.010416666666666666,
+            "ci_low": -0.041666666666666664,
+            "ci_high": 0.0625,
+            "p_value": 1.0
+          },
+          "mcnemar": {
+            "n10_a_only": 5.0,
+            "n01_b_only": 4.0,
+            "discordant": 9.0,
+            "p_value": 1.0
+          }
+        }
+      }
+    }
+  ],
+  "markdown": "# Probe 2 (Resolution): Confidence-Calibrated Resolution Escalation vs Single-Pass\n\n## 1. Single-Pass Resolution Ladder\n\n| Long-Edge (px) | Correct / Total | Acc | Mean Cold Wall-Clock (ms) | Mean Vis. Tokens |\n|---:|---:|---:|---:|---:|\n| 280 | 51 / 96 | 0.531 | 452.21 | 1900.0 |\n| 392 | 51 / 96 | 0.531 | 846.18 | 3556.0 |\n| 560 | 49 / 96 | 0.510 | 1577.51 | 7020.0 |\n\n## 2. Adaptive Entropy-Gated Escalation (`280px -> 560px`)\n\n| Route | Thr | Trig | Avg Wall (ms) | Avg Vis. Tok | Gate Acc | Rand Mean±Std | W->R / R->W | vs Single-Pass Ref |\n|---|---:|---:|---:|---:|---:|---|---:|---|\n| `280px->560px` | 0.70 | 36/96 | 1045.1 | 4527 | 0.521 | 0.523±0.016 | 2 / 3 | 392px: -0.010 (p=1.000, Δt=+199ms); 560px: +0.010 (p=1.000, Δt=-532ms) |\n| `280px->560px` | 0.78 | 26/96 | 877.7 | 3793 | 0.521 | 0.527±0.015 | 1 / 2 | 392px: -0.010 (p=1.000, Δt=+32ms); 560px: +0.010 (p=1.000, Δt=-700ms) |\n| `280px->560px` | 0.85 | 22/96 | 812.5 | 3500 | 0.531 | 0.523±0.016 | 1 / 1 | 392px: +0.000 (p=1.000, Δt=-34ms); 560px: +0.021 (p=0.693, Δt=-765ms) |\n| `280px->560px` | 0.90 | 14/96 | 679.9 | 2920 | 0.521 | 0.529±0.011 | 0 / 1 | 392px: -0.010 (p=1.000, Δt=-166ms); 560px: +0.010 (p=1.000, Δt=-898ms) |\n",
+  "model": "/root/autodl-tmp/hf_cache/Qwen2.5-VL-7B-Instruct",
+  "dtype": "bfloat16",
+  "res_grid": [
+    280,
+    392,
+    560
+  ],
+  "num_frames": 32
+}
