@@ -280,6 +280,38 @@ def select_streaming_zero_probe(
     return np.sort(buf_indices.astype(np.int64))
 
 
+def _paired_probe_rows(groups):
+    """Index complete prediction groups, failing before a comparison loses questions."""
+    indexed = {}
+    reference = None
+    for group, rows in groups.items():
+        by_key = {}
+        for row in rows:
+            key = (row["video_id"], row["question_id"])
+            if not all(isinstance(v, str) and v.strip() for v in key) or key in by_key:
+                raise ValueError(f"{group}: invalid or duplicate question key {key}")
+            answer, pred = row.get("answer"), row.get("pred")
+            if answer not in ("A", "B", "C", "D") or pred not in ("A", "B", "C", "D", "INVALID"):
+                raise ValueError(f"{group}: invalid answer or prediction at {key}")
+            if row.get("correct") != int(answer == pred):
+                raise ValueError(f"{group}: incorrect stored score at {key}")
+            by_key[key] = row
+        if not by_key:
+            raise ValueError(f"Missing predictions for {group}")
+        if reference is None:
+            reference = by_key
+        elif by_key.keys() != reference.keys():
+            raise ValueError(f"{group}: mismatched question keys {sorted(by_key.keys() ^ reference.keys())[:5]}")
+        else:
+            for key, row in by_key.items():
+                if row["answer"] != reference[key]["answer"]:
+                    raise ValueError(f"{group}: conflicting answer at {key}")
+        indexed[group] = by_key
+    if not indexed:
+        raise ValueError("No prediction groups")
+    return indexed
+
+
 def summarize_probe1_results(
     records: Sequence[dict[str, Any]],
     *,
@@ -288,22 +320,20 @@ def summarize_probe1_results(
     seed: int = 42,
 ) -> dict[str, Any]:
     """Aggregates Probe 1 predictions by budget and computes paired stats vs baselines."""
-    by_budget_method: dict[tuple[float, str], dict[tuple[str, str], dict[str, Any]]] = {}
-    for rec in records:
-        b = float(rec["budget_ratio"])
-        m = str(rec["method"])
-        k = (str(rec["video_id"]), str(rec["question_id"]))
-        by_budget_method.setdefault((b, m), {})[k] = rec
-
-    methods = sorted({str(r["method"]) for r in records})
+    methods = ("UniformTemporalPruner", "StreamingZeroProbe", "FastV")
+    groups = {(float(b), method): [] for b in budgets for method in methods}
+    for row in records:
+        group = (float(row["budget_ratio"]), row["method"])
+        if group not in groups:
+            raise ValueError(f"Unexpected budget/method {group}")
+        groups[group].append(row)
+    by_budget_method = _paired_probe_rows(groups)
     per_budget_rows: list[dict[str, Any]] = []
     comparisons: list[dict[str, Any]] = []
 
     for b in budgets:
         for m in methods:
-            mp = by_budget_method.get((float(b), m), {})
-            if not mp:
-                continue
+            mp = by_budget_method[(float(b), m)]
             vals = list(mp.values())
             per_budget_rows.append(
                 {
@@ -315,20 +345,18 @@ def summarize_probe1_results(
                     "mean_wall_ms": float(np.mean([r["wall_ms"] for r in vals])),
                     "mean_kept_tokens": float(np.mean([r["kept_visual_tokens"] for r in vals])),
                     "mean_kv_mib": float(np.mean([r["kv_mib"] for r in vals])),
+                    "fastv_fallback_count": sum(r["fastv_attn_fallback"] for r in vals)
+                    if m == "FastV" and all("fastv_attn_fallback" in r for r in vals) else None,
                 }
             )
 
-        ours_map = by_budget_method.get((float(b), "StreamingZeroProbe"), {})
-        if not ours_map:
-            continue
+        ours_map = by_budget_method[(float(b), "StreamingZeroProbe")]
         sorted_keys = sorted(ours_map.keys())
         group_ids = [k[0] for k in sorted_keys]
         ours_scores = [float(ours_map[k]["correct"]) for k in sorted_keys]
 
         for base_m in ("UniformTemporalPruner", "FastV"):
-            base_map = by_budget_method.get((float(b), base_m), {})
-            if set(base_map.keys()) != set(sorted_keys):
-                continue
+            base_map = by_budget_method[(float(b), base_m)]
             base_scores = [float(base_map[k]["correct"]) for k in sorted_keys]
             bs = grouped_paired_bootstrap(group_ids, ours_scores, base_scores, n_boot=n_boot, seed=seed)
             mc = exact_mcnemar_pvalue([x > 0.5 for x in ours_scores], [x > 0.5 for x in base_scores])
@@ -397,13 +425,13 @@ def run_probe1(
     import torch
     from PIL import Image
 
-    for b in budget_grid:
-        if not 0.0 < float(b) <= 1.0:
-            raise ValueError(f"Invalid budget in budget_grid: {b}")
-
+    if not budget_grid or len(set(budget_grid)) != len(budget_grid) or any(not np.isfinite(x) or not 0 < x <= 1 for x in budget_grid):
+        raise ValueError(f"Invalid budget_grid: {budget_grid}")
     raw_items = [json.loads(l) for l in manifest_path.read_text(encoding="utf-8").splitlines() if l.strip()]
     items = validate_manifest_items(raw_items, require_frames=True)
     if max_samples is not None:
+        if max_samples < 1:
+            raise ValueError("max_samples must be positive")
         items = items[: int(max_samples)]
 
     processor, model, submods, option_token_ids, image_token_id, spatial_merge_size = _load_qwen_model(
@@ -457,7 +485,9 @@ def run_probe1(
             visual_mask_np = visual_mask_t.detach().cpu().numpy()
             num_vis = int(vis_feats.shape[0])
             grid_np = image_grid_thw.detach().cpu().numpy() if image_grid_thw is not None else None
-            timestamps_np, _ = _infer_visual_timestamps_checked(num_vis, grid_np, spatial_merge_size)
+            timestamps_np, fallback = _infer_visual_timestamps_checked(num_vis, grid_np, spatial_merge_size)
+            if fallback:
+                raise ValueError(f"Frame grid does not match visual tokens at {item['question_id']}")
             dummy_batch = MemoryTokenBatch(
                 tokens=np.zeros((num_vis, 1), dtype=np.float32),
                 timestamps=timestamps_np,
@@ -637,19 +667,14 @@ def summarize_probe2_adaptive(
     *,
     thresholds: Sequence[float] = (0.70, 0.78, 0.85, 0.90),
     pairs: Sequence[tuple[int, int]] = ((16, 128), (32, 128), (16, 64)),
-    ref_frames: Sequence[int] = (48, 64),
+    ref_frames: Sequence[int] = (32, 48, 64),
     n_seeds: int = 50,
     seed: int = 42,
 ) -> dict[str, Any]:
     """Computes single-pass frame ladder and adaptive entropy-gated re-sampling stats."""
     frame_counts = sorted(records_by_frames.keys())
-    maps: dict[int, dict[tuple[str, str], dict[str, Any]]] = {}
-    for f in frame_counts:
-        maps[f] = {(str(r["video_id"]), str(r["question_id"])): r for r in records_by_frames[f]}
-
-    common_keys = sorted(set.intersection(*(set(maps[f].keys()) for f in frame_counts)))
-    if not common_keys:
-        raise ValueError("No common question keys across frame counts in Probe 2")
+    maps = _paired_probe_rows(records_by_frames)
+    common_keys = sorted(next(iter(maps.values())))
     group_ids = [k[0] for k in common_keys]
     n_q = len(common_keys)
 
@@ -788,12 +813,13 @@ def run_probe2(
     import torch
     from PIL import Image
 
-    if any(int(f) < 1 for f in frame_grid):
-        raise ValueError(f"All frame counts in frame_grid must be >= 1, got {frame_grid}")
-
+    if not frame_grid or len(set(frame_grid)) != len(frame_grid) or any(x < 1 for x in frame_grid):
+        raise ValueError(f"Invalid frame_grid: {frame_grid}")
     raw_items = [json.loads(l) for l in manifest_path.read_text(encoding="utf-8").splitlines() if l.strip()]
     items = validate_manifest_items(raw_items, require_frames=True)
     if max_samples is not None:
+        if max_samples < 1:
+            raise ValueError("max_samples must be positive")
         items = items[: int(max_samples)]
 
     processor, model, _, option_token_ids, _, _ = _load_qwen_model(model_name, dtype_name, attn_implementation)
@@ -806,7 +832,9 @@ def run_probe2(
             f_int = int(f_cnt)
             for q_idx, item in enumerate(items):
                 paths = item["frame_paths"]
-                if f_int >= len(paths):
+                if f_int > len(paths):
+                    raise ValueError(f"{item['question_id']}: requested {f_int} frames, found {len(paths)}")
+                if f_int == len(paths):
                     sub_paths = paths
                 else:
                     idx = np.linspace(0, len(paths) - 1, f_int, dtype=int)
@@ -871,13 +899,8 @@ def summarize_probe2_resolution(
 ) -> dict[str, Any]:
     """Computes single-pass resolution ladder and adaptive low->high resolution escalation stats."""
     res_list = sorted(records_by_res.keys())
-    maps: dict[int, dict[tuple[str, str], dict[str, Any]]] = {
-        r: {(str(rec["video_id"]), str(rec["question_id"])): rec for rec in records_by_res[r]}
-        for r in res_list
-    }
-    common_keys = sorted(set.intersection(*(set(maps[r].keys()) for r in res_list)))
-    if not common_keys:
-        raise ValueError("No common question keys across resolutions in Probe 2")
+    maps = _paired_probe_rows(records_by_res)
+    common_keys = sorted(next(iter(maps.values())))
     group_ids = [k[0] for k in common_keys]
     n_q = len(common_keys)
 
@@ -1023,12 +1046,14 @@ def run_probe2_resolution(
     from PIL import Image
 
     res_sorted = sorted(int(r) for r in res_grid)
-    if len(res_sorted) < 2 or any(r < 16 for r in res_sorted):
+    if num_frames < 1 or len(res_sorted) < 2 or len(set(res_sorted)) != len(res_sorted) or min(res_sorted) < 16:
         raise ValueError(f"Expected >= 2 valid resolutions in res_grid, got {res_grid}")
 
     raw_items = [json.loads(l) for l in manifest_path.read_text(encoding="utf-8").splitlines() if l.strip()]
     items = validate_manifest_items(raw_items, require_frames=True)
     if max_samples is not None:
+        if max_samples < 1:
+            raise ValueError("max_samples must be positive")
         items = items[: int(max_samples)]
 
     low_paths_by_key: dict[tuple[str, str], list[str]] = {}
@@ -1036,6 +1061,14 @@ def run_probe2_resolution(
         low_raw = [json.loads(l) for l in low_manifest_path.read_text(encoding="utf-8").splitlines() if l.strip()]
         low_items = validate_manifest_items(low_raw, require_frames=True)
         low_paths_by_key = {(it["video_id"], it["question_id"]): it["frame_paths"] for it in low_items}
+        for item in items:
+            key = (item["video_id"], item["question_id"])
+            if key not in low_paths_by_key:
+                raise ValueError(f"Low-resolution manifest missing {key}")
+        low_answers = {(r["video_id"], r["question_id"]): r["answer"] for r in low_items}
+        if any(low_answers[(r["video_id"], r["question_id"])] != r["answer"] for r in items):
+            raise ValueError("Low-resolution manifest has conflicting answers")
+
 
     processor, model, _, option_token_ids, image_token_id, _ = _load_qwen_model(
         model_name, dtype_name, attn_implementation
@@ -1050,7 +1083,9 @@ def run_probe2_resolution(
                 key = (item["video_id"], item["question_id"])
                 use_pre_low = res == res_sorted[0] and key in low_paths_by_key
                 paths = low_paths_by_key[key] if use_pre_low else item["frame_paths"]
-                if num_frames >= len(paths):
+                if num_frames > len(paths):
+                    raise ValueError(f"{key}: requested {num_frames} frames, found {len(paths)}")
+                if num_frames == len(paths):
                     sub_paths = paths
                 else:
                     idx = np.linspace(0, len(paths) - 1, num_frames, dtype=int)
@@ -1063,6 +1098,8 @@ def run_probe2_resolution(
                     Image.open(p).convert("RGB") if use_pre_low else _resize_long_edge(Image.open(p).convert("RGB"), res)
                     for p in sub_paths
                 ]
+                if any(max(img.size) != res for img in pil_frames):
+                    raise ValueError(f"{key}: input frames do not reach the requested {res}px long edge")
                 prompt_text = build_mcqa_prompt(item["question"], item["options"])
                 content = [{"type": "image", "image": img} for img in pil_frames]
                 content.append({"type": "text", "text": prompt_text})
@@ -1099,12 +1136,11 @@ def run_probe2_resolution(
                 if (q_idx + 1) % 10 == 0 or q_idx + 1 == len(items):
                     print(f"[probe2@{res}px] Processed {q_idx + 1}/{len(items)} questions")
 
-    mid_refs = tuple(r for r in res_sorted[1:])
     summary = summarize_probe2_resolution(
         records_by_res,
         low_res=res_sorted[0],
         high_res=res_sorted[-1],
-        ref_res=mid_refs,
+        ref_res=res_sorted,
     )
     summary.update({"model": model_name, "dtype": dtype_name, "res_grid": res_sorted, "num_frames": num_frames})
     (out_dir / "probe2_res_summary.json").write_text(

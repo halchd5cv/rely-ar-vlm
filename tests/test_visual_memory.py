@@ -1264,7 +1264,7 @@ def test_prepare_videomme_include_manifest_whitelist(tmp_path: Path) -> None:
     meta_path.write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
 
     inc_path = tmp_path / "include.jsonl"
-    inc_path.write_text(json.dumps({"video_id": "v_keep"}) + "\n", encoding="utf-8")
+    inc_path.write_text(json.dumps({"videoID": "v_keep", "video_id": "v_drop"}) + "\n", encoding="utf-8")
 
     out_manifest = tmp_path / "included.jsonl"
     written = build_manifest(
@@ -1295,16 +1295,29 @@ def test_streaming_zero_probe_budget_and_strict_prefix_causality() -> None:
     assert np.all(np.diff(kept) > 0)
     assert int(kept.min()) >= 0 and int(kept.max()) < 24
 
-    # Prefix causality: changing future frames t >= 3 must leave buffer state at step k=2 identical
-    prefix_ts = ts[:12]
-    kept_prefix_only = select_streaming_zero_probe(vis_a[:12], prefix_ts, budget=6)
+    # Compare actual intermediate buffers from complete runs with different suffixes.
+    from unittest.mock import patch
+    from research.visual_memory import run_probes
+
+    evict = run_probes._evict_streaming_buffer_np
+    def prefix_trace(features):
+        trace = []
+        def capture(indices, units, scores, frames, budget):
+            state = evict(indices, units, scores, frames, budget)
+            if frames.max() <= 2:
+                trace.append(tuple(arr.copy() for arr in state))
+            return state
+        with patch.object(run_probes, "_evict_streaming_buffer_np", capture):
+            select_streaming_zero_probe(features, ts, budget=6)
+        return trace
+
     vis_b = vis_a.copy()
     vis_b[12:] = rng.normal(size=(12, 16)).astype(np.float32)
-    assert np.array_equal(
-        select_streaming_zero_probe(vis_a[:12], prefix_ts, budget=6),
-        select_streaming_zero_probe(vis_b[:12], prefix_ts, budget=6),
-    )
-    assert kept_prefix_only.size == 6
+    original, perturbed = prefix_trace(vis_a), prefix_trace(vis_b)
+    assert len(original) == len(perturbed) == 2
+    for state_a, state_b in zip(original, perturbed):
+        for arr_a, arr_b in zip(state_a, state_b):
+            np.testing.assert_array_equal(arr_a, arr_b)
 
     # 10-frame identical static video (20 tokens/frame, budget=40): frame 0 must NOT hog half the buffer,
     # and every frame 0..9 must retain >= 1 anchor token.
@@ -1334,22 +1347,22 @@ def test_probe2_adaptive_summary_and_wallclock_formula() -> None:
     # q3, q4 have low entropy < 0.85 and stay 1 at 16f
     records_by_frames = {
         16: [
-            {"video_id": "v1", "question_id": "q1", "correct": 0, "vlm_entropy": 0.90, "wall_ms": 100.0},
-            {"video_id": "v1", "question_id": "q2", "correct": 0, "vlm_entropy": 0.88, "wall_ms": 100.0},
-            {"video_id": "v2", "question_id": "q3", "correct": 1, "vlm_entropy": 0.30, "wall_ms": 100.0},
-            {"video_id": "v2", "question_id": "q4", "correct": 1, "vlm_entropy": 0.40, "wall_ms": 100.0},
+            {"video_id": "v1", "question_id": "q1", "answer": "A", "pred": "B", "correct": 0, "vlm_entropy": 0.90, "wall_ms": 100.0},
+            {"video_id": "v1", "question_id": "q2", "answer": "A", "pred": "B", "correct": 0, "vlm_entropy": 0.88, "wall_ms": 100.0},
+            {"video_id": "v2", "question_id": "q3", "answer": "A", "pred": "A", "correct": 1, "vlm_entropy": 0.30, "wall_ms": 100.0},
+            {"video_id": "v2", "question_id": "q4", "answer": "A", "pred": "A", "correct": 1, "vlm_entropy": 0.40, "wall_ms": 100.0},
         ],
         48: [
-            {"video_id": "v1", "question_id": "q1", "correct": 0, "vlm_entropy": 0.60, "wall_ms": 300.0},
-            {"video_id": "v1", "question_id": "q2", "correct": 1, "vlm_entropy": 0.50, "wall_ms": 300.0},
-            {"video_id": "v2", "question_id": "q3", "correct": 1, "vlm_entropy": 0.25, "wall_ms": 300.0},
-            {"video_id": "v2", "question_id": "q4", "correct": 1, "vlm_entropy": 0.30, "wall_ms": 300.0},
+            {"video_id": "v1", "question_id": "q1", "answer": "A", "pred": "B", "correct": 0, "vlm_entropy": 0.60, "wall_ms": 300.0},
+            {"video_id": "v1", "question_id": "q2", "answer": "A", "pred": "A", "correct": 1, "vlm_entropy": 0.50, "wall_ms": 300.0},
+            {"video_id": "v2", "question_id": "q3", "answer": "A", "pred": "A", "correct": 1, "vlm_entropy": 0.25, "wall_ms": 300.0},
+            {"video_id": "v2", "question_id": "q4", "answer": "A", "pred": "A", "correct": 1, "vlm_entropy": 0.30, "wall_ms": 300.0},
         ],
         128: [
-            {"video_id": "v1", "question_id": "q1", "correct": 1, "vlm_entropy": 0.20, "wall_ms": 700.0},
-            {"video_id": "v1", "question_id": "q2", "correct": 1, "vlm_entropy": 0.20, "wall_ms": 700.0},
-            {"video_id": "v2", "question_id": "q3", "correct": 1, "vlm_entropy": 0.20, "wall_ms": 700.0},
-            {"video_id": "v2", "question_id": "q4", "correct": 1, "vlm_entropy": 0.20, "wall_ms": 700.0},
+            {"video_id": "v1", "question_id": "q1", "answer": "A", "pred": "A", "correct": 1, "vlm_entropy": 0.20, "wall_ms": 700.0},
+            {"video_id": "v1", "question_id": "q2", "answer": "A", "pred": "A", "correct": 1, "vlm_entropy": 0.20, "wall_ms": 700.0},
+            {"video_id": "v2", "question_id": "q3", "answer": "A", "pred": "A", "correct": 1, "vlm_entropy": 0.20, "wall_ms": 700.0},
+            {"video_id": "v2", "question_id": "q4", "answer": "A", "pred": "A", "correct": 1, "vlm_entropy": 0.20, "wall_ms": 700.0},
         ],
     }
     res = summarize_probe2_adaptive(
@@ -1380,22 +1393,22 @@ def test_probe2_resolution_summary_and_wallclock_formula() -> None:
 
     records_by_res = {
         280: [
-            {"video_id": "v1", "question_id": "q1", "correct": 0, "vlm_entropy": 0.90, "wall_ms": 200.0, "visual_tokens": 1920},
-            {"video_id": "v1", "question_id": "q2", "correct": 0, "vlm_entropy": 0.88, "wall_ms": 200.0, "visual_tokens": 1920},
-            {"video_id": "v2", "question_id": "q3", "correct": 1, "vlm_entropy": 0.30, "wall_ms": 200.0, "visual_tokens": 1920},
-            {"video_id": "v2", "question_id": "q4", "correct": 1, "vlm_entropy": 0.40, "wall_ms": 200.0, "visual_tokens": 1920},
+            {"video_id": "v1", "question_id": "q1", "answer": "A", "pred": "B", "correct": 0, "vlm_entropy": 0.90, "wall_ms": 200.0, "visual_tokens": 1920},
+            {"video_id": "v1", "question_id": "q2", "answer": "A", "pred": "B", "correct": 0, "vlm_entropy": 0.88, "wall_ms": 200.0, "visual_tokens": 1920},
+            {"video_id": "v2", "question_id": "q3", "answer": "A", "pred": "A", "correct": 1, "vlm_entropy": 0.30, "wall_ms": 200.0, "visual_tokens": 1920},
+            {"video_id": "v2", "question_id": "q4", "answer": "A", "pred": "A", "correct": 1, "vlm_entropy": 0.40, "wall_ms": 200.0, "visual_tokens": 1920},
         ],
         392: [
-            {"video_id": "v1", "question_id": "q1", "correct": 0, "vlm_entropy": 0.60, "wall_ms": 450.0, "visual_tokens": 3840},
-            {"video_id": "v1", "question_id": "q2", "correct": 1, "vlm_entropy": 0.50, "wall_ms": 450.0, "visual_tokens": 3840},
-            {"video_id": "v2", "question_id": "q3", "correct": 1, "vlm_entropy": 0.25, "wall_ms": 450.0, "visual_tokens": 3840},
-            {"video_id": "v2", "question_id": "q4", "correct": 1, "vlm_entropy": 0.30, "wall_ms": 450.0, "visual_tokens": 3840},
+            {"video_id": "v1", "question_id": "q1", "answer": "A", "pred": "B", "correct": 0, "vlm_entropy": 0.60, "wall_ms": 450.0, "visual_tokens": 3840},
+            {"video_id": "v1", "question_id": "q2", "answer": "A", "pred": "A", "correct": 1, "vlm_entropy": 0.50, "wall_ms": 450.0, "visual_tokens": 3840},
+            {"video_id": "v2", "question_id": "q3", "answer": "A", "pred": "A", "correct": 1, "vlm_entropy": 0.25, "wall_ms": 450.0, "visual_tokens": 3840},
+            {"video_id": "v2", "question_id": "q4", "answer": "A", "pred": "A", "correct": 1, "vlm_entropy": 0.30, "wall_ms": 450.0, "visual_tokens": 3840},
         ],
         560: [
-            {"video_id": "v1", "question_id": "q1", "correct": 1, "vlm_entropy": 0.20, "wall_ms": 900.0, "visual_tokens": 7680},
-            {"video_id": "v1", "question_id": "q2", "correct": 1, "vlm_entropy": 0.20, "wall_ms": 900.0, "visual_tokens": 7680},
-            {"video_id": "v2", "question_id": "q3", "correct": 1, "vlm_entropy": 0.20, "wall_ms": 900.0, "visual_tokens": 7680},
-            {"video_id": "v2", "question_id": "q4", "correct": 1, "vlm_entropy": 0.20, "wall_ms": 900.0, "visual_tokens": 7680},
+            {"video_id": "v1", "question_id": "q1", "answer": "A", "pred": "A", "correct": 1, "vlm_entropy": 0.20, "wall_ms": 900.0, "visual_tokens": 7680},
+            {"video_id": "v1", "question_id": "q2", "answer": "A", "pred": "A", "correct": 1, "vlm_entropy": 0.20, "wall_ms": 900.0, "visual_tokens": 7680},
+            {"video_id": "v2", "question_id": "q3", "answer": "A", "pred": "A", "correct": 1, "vlm_entropy": 0.20, "wall_ms": 900.0, "visual_tokens": 7680},
+            {"video_id": "v2", "question_id": "q4", "answer": "A", "pred": "A", "correct": 1, "vlm_entropy": 0.20, "wall_ms": 900.0, "visual_tokens": 7680},
         ],
     }
     res = summarize_probe2_resolution(
@@ -1422,3 +1435,20 @@ def test_probe2_resolution_summary_and_wallclock_formula() -> None:
     assert abs(ad["mean_total_vis_tokens"] - 5760.0) < 1e-6
     assert ad["vs_single_pass"]["392px"]["wall_diff_ms"] == 200.0
     assert ad["vs_single_pass"]["560px"]["wall_diff_ms"] == -250.0
+
+
+def test_probe_pair_integrity():
+    import pytest
+    from research.visual_memory.run_probes import summarize_probe2_adaptive
+
+    a = dict(video_id="v", question_id="q1", pred="A", answer="A", correct=1, wall_ms=1, vlm_entropy=0.2)
+    b = dict(a, question_id="q2")
+    for changed, message in [
+        ([a], "mismatched question"),
+        ([a, b, b], "duplicate"),
+        ([dict(a, pred="B"), b], "stored score"),
+        ([dict(a, answer="B", pred="B"), b], "conflicting answer"),
+    ]:
+        with pytest.raises(ValueError, match=message):
+            summarize_probe2_adaptive({16: [a, b], 32: changed})
+    assert summarize_probe2_adaptive({16: [a, b], 32: [b, a]}, pairs=())["num_questions"] == 2

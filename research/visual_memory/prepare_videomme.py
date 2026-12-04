@@ -309,7 +309,7 @@ def _load_metadata_rows(parquet_path: Path | None, repo_id: str) -> Iterable[dic
         return pq.read_table(parquet_path).to_pylist()
 
 
-def _load_excluded_video_ids(exclude_manifests: Sequence[Path] | None) -> set[str]:
+def _load_excluded_video_ids(exclude_manifests: Sequence[Path] | None, *, canonical_only: bool = False) -> set[str]:
     """Collects video_id set from one or more JSONL manifests for zero-overlap filtering."""
     excluded: set[str] = set()
     if not exclude_manifests:
@@ -322,6 +322,12 @@ def _load_excluded_video_ids(exclude_manifests: Sequence[Path] | None) -> set[st
                 if not line.strip():
                     continue
                 row = json.loads(line)
+                if canonical_only:
+                    vid = _extract_video_id(row)
+                    if not vid:
+                        raise ValueError(f"Missing video ID in inclusion manifest {mpath}")
+                    excluded.add(vid)
+                    continue
                 for key in ("videoID", "video_id"):
                     val = str(row.get(key) or "").strip()
                     if val:
@@ -384,7 +390,7 @@ def build_manifest(
     """Extracts frames for available videos and writes zero-overlap JSONL manifest."""
     rows = _load_metadata_rows(parquet_path, repo_id)
     excluded_vids = _load_excluded_video_ids(exclude_manifests)
-    included_vids = _load_excluded_video_ids(include_manifests) if include_manifests else None
+    included_vids = _load_excluded_video_ids(include_manifests, canonical_only=True) if include_manifests else None
 
     candidate_rows_by_vid: dict[str, list[dict[str, Any]]] = defaultdict(list)
     candidate_video_files: dict[str, Path] = {}

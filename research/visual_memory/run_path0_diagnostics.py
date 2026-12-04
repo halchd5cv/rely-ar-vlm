@@ -173,6 +173,9 @@ def run_gate_audit(
     ):
         if set(mp.keys()) != key_set:
             raise ValueError(f"Question key mismatch for {name}")
+        for key in sorted_keys:
+            if mp[key]["answer"] != strict_map[key]["answer"]:
+                raise ValueError(f"Conflicting answer for {name} at {key}")
 
     strict_summary = _summarize_gate_method(strict_map, sorted_keys)
     append_summary = _summarize_gate_method(append_map, sorted_keys)
