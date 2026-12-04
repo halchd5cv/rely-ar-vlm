@@ -1,0 +1,152 @@
+{
+  "task": "probe1",
+  "per_budget": [
+    {
+      "budget_ratio": 0.125,
+      "method": "FastV",
+      "num_questions": 96,
+      "correct": 45,
+      "accuracy": 0.46875,
+      "mean_wall_ms": 220.73809880142412,
+      "mean_kept_tokens": 950.0,
+      "mean_kv_mib": 64.26493326822917
+    },
+    {
+      "budget_ratio": 0.125,
+      "method": "StreamingZeroProbe",
+      "num_questions": 96,
+      "correct": 43,
+      "accuracy": 0.4479166666666667,
+      "mean_wall_ms": 709.9282840499654,
+      "mean_kept_tokens": 950.0,
+      "mean_kv_mib": 71.97672526041667
+    },
+    {
+      "budget_ratio": 0.125,
+      "method": "UniformTemporalPruner",
+      "num_questions": 96,
+      "correct": 40,
+      "accuracy": 0.4166666666666667,
+      "mean_wall_ms": 138.47508621014035,
+      "mean_kept_tokens": 950.0,
+      "mean_kv_mib": 71.97672526041667
+    },
+    {
+      "budget_ratio": 0.25,
+      "method": "FastV",
+      "num_questions": 96,
+      "correct": 50,
+      "accuracy": 0.5208333333333334,
+      "mean_wall_ms": 309.54065193266916,
+      "mean_kept_tokens": 1900.0,
+      "mean_kv_mib": 110.65165201822917
+    },
+    {
+      "budget_ratio": 0.25,
+      "method": "StreamingZeroProbe",
+      "num_questions": 96,
+      "correct": 45,
+      "accuracy": 0.46875,
+      "mean_wall_ms": 1092.0561186697644,
+      "mean_kept_tokens": 1900.0,
+      "mean_kv_mib": 123.92985026041667
+    },
+    {
+      "budget_ratio": 0.25,
+      "method": "UniformTemporalPruner",
+      "num_questions": 96,
+      "correct": 46,
+      "accuracy": 0.4791666666666667,
+      "mean_wall_ms": 238.0482410468782,
+      "mean_kept_tokens": 1900.0,
+      "mean_kv_mib": 123.92985026041667
+    }
+  ],
+  "comparisons": [
+    {
+      "budget_ratio": 0.125,
+      "comparison": "StreamingZeroProbe_vs_UniformTemporalPruner",
+      "ours_correct": 43,
+      "baseline_correct": 40,
+      "bootstrap": {
+        "n_items": 96.0,
+        "n_groups": 32.0,
+        "mean_delta": 0.03125,
+        "ci_low": -0.020833333333333332,
+        "ci_high": 0.08333333333333333,
+        "p_value": 0.45065493450654937
+      },
+      "mcnemar": {
+        "n10_a_only": 6.0,
+        "n01_b_only": 3.0,
+        "discordant": 9.0,
+        "p_value": 0.5078125
+      }
+    },
+    {
+      "budget_ratio": 0.125,
+      "comparison": "StreamingZeroProbe_vs_FastV",
+      "ours_correct": 43,
+      "baseline_correct": 45,
+      "bootstrap": {
+        "n_items": 96.0,
+        "n_groups": 32.0,
+        "mean_delta": -0.020833333333333332,
+        "ci_low": -0.10416666666666667,
+        "ci_high": 0.052083333333333336,
+        "p_value": 0.7977202279772023
+      },
+      "mcnemar": {
+        "n10_a_only": 6.0,
+        "n01_b_only": 8.0,
+        "discordant": 14.0,
+        "p_value": 0.79052734375
+      }
+    },
+    {
+      "budget_ratio": 0.25,
+      "comparison": "StreamingZeroProbe_vs_UniformTemporalPruner",
+      "ours_correct": 45,
+      "baseline_correct": 46,
+      "bootstrap": {
+        "n_items": 96.0,
+        "n_groups": 32.0,
+        "mean_delta": -0.010416666666666666,
+        "ci_low": -0.07291666666666667,
+        "ci_high": 0.052083333333333336,
+        "p_value": 1.0
+      },
+      "mcnemar": {
+        "n10_a_only": 4.0,
+        "n01_b_only": 5.0,
+        "discordant": 9.0,
+        "p_value": 1.0
+      }
+    },
+    {
+      "budget_ratio": 0.25,
+      "comparison": "StreamingZeroProbe_vs_FastV",
+      "ours_correct": 45,
+      "baseline_correct": 50,
+      "bootstrap": {
+        "n_items": 96.0,
+        "n_groups": 32.0,
+        "mean_delta": -0.052083333333333336,
+        "ci_low": -0.13541666666666666,
+        "ci_high": 0.020833333333333332,
+        "p_value": 0.30296970302969706
+      },
+      "mcnemar": {
+        "n10_a_only": 4.0,
+        "n01_b_only": 9.0,
+        "discordant": 13.0,
+        "p_value": 0.266845703125
+      }
+    }
+  ],
+  "markdown": "# Probe 1: High-Frame Strict-Causal StreamingZeroProbe vs Uniform & FastV\n\n| Budget | Method | Correct / Total | Acc | Mean Post-ViT (ms) | Kept Vis. Tokens | KV (MiB) |\n|---:|---|---:|---:|---:|---:|---:|\n| 12.5% | `FastV` | 45 / 96 | 0.469 | 220.74 | 950.0 | 64.26 |\n| 12.5% | `StreamingZeroProbe` | 43 / 96 | 0.448 | 709.93 | 950.0 | 71.98 |\n| 12.5% | `UniformTemporalPruner` | 40 / 96 | 0.417 | 138.48 | 950.0 | 71.98 |\n| 25.0% | `FastV` | 50 / 96 | 0.521 | 309.54 | 1900.0 | 110.65 |\n| 25.0% | `StreamingZeroProbe` | 45 / 96 | 0.469 | 1092.06 | 1900.0 | 123.93 |\n| 25.0% | `UniformTemporalPruner` | 46 / 96 | 0.479 | 238.05 | 1900.0 | 123.93 |\n\n## Paired Comparisons (`StreamingZeroProbe` vs Baselines)\n\n| Budget | Comparison | Mean ΔAcc | 95% Bootstrap CI | Perm. p | McNemar (`n10/n01`, p) |\n|---:|---|---:|---|---:|---:|\n| 12.5% | `StreamingZeroProbe_vs_UniformTemporalPruner` | +0.031 | [-0.021, +0.083] | 0.4507 | 6 / 3, p=0.5078 |\n| 12.5% | `StreamingZeroProbe_vs_FastV` | -0.021 | [-0.104, +0.052] | 0.7977 | 6 / 8, p=0.7905 |\n| 25.0% | `StreamingZeroProbe_vs_UniformTemporalPruner` | -0.010 | [-0.073, +0.052] | 1.0000 | 4 / 5, p=1.0000 |\n| 25.0% | `StreamingZeroProbe_vs_FastV` | -0.052 | [-0.135, +0.021] | 0.3030 | 4 / 9, p=0.2668 |\n",
+  "model": "/root/autodl-tmp/hf_cache/Qwen2.5-VL-7B-Instruct",
+  "dtype": "bfloat16",
+  "num_questions": 96,
+  "probe_layer": 2
+}
