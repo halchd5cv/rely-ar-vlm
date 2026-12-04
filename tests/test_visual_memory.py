@@ -550,7 +550,8 @@ def test_prepare_videomme_exclude_manifest_zero_overlap(tmp_path: Path) -> None:
 
     frames_dir = tmp_path / "frames"
     for vid in ("vid_dev", "vid_test"):
-        vdir = frames_dir / vid
+        (tmp_path / f"{vid}.mp4").write_bytes(b"dummy-video")
+        vdir = frames_dir / f"{vid}_f2_s280"
         vdir.mkdir(parents=True)
         for i in range(2):
             (vdir / f"frame_{i:03d}.jpg").write_bytes(b"dummy")
@@ -592,3 +593,197 @@ def test_prepare_videomme_exclude_manifest_zero_overlap(tmp_path: Path) -> None:
     assert count == 1
     out_rows = [json.loads(line) for line in out_manifest.read_text(encoding="utf-8").splitlines() if line.strip()]
     assert [r["video_id"] for r in out_rows] == ["vid_test"]
+
+
+def test_exact_recall_prefix_plan_preserves_causal_order() -> None:
+    from research.visual_memory.cloud_vlm import compute_exact_recall_prefix_plan
+
+    # Sequence len 10: [text0, vis0..vis5 (idx 1..6), text7, text8, text9]
+    # Pass1 kept vis [0, 3, 5] -> pos [1, 4, 6] + texts [0, 7, 8, 9]
+    p1 = np.array([True, True, False, False, True, False, True, True, True, True], dtype=bool)
+    # Pass2 recalls vis 1 (pos 2) -> pos [1, 2, 4, 6] + texts [0, 7, 8, 9]
+    p2 = np.array([True, True, True, False, True, False, True, True, True, True], dtype=bool)
+
+    shared_len, trim_len, suffix_mask = compute_exact_recall_prefix_plan(p1, p2)
+    # Common prefix before pos 2 is [pos 0, pos 1] -> length 2
+    assert shared_len == 2
+    # Pass1 had 7 tokens -> trim 5 suffix tokens ([4, 6, 7, 8, 9])
+    assert trim_len == 5
+    # Suffix runs [pos 2, pos 4, pos 6, pos 7, pos 8, pos 9] in exact original order
+    assert np.flatnonzero(suffix_mask).tolist() == [2, 4, 6, 7, 8, 9]
+
+
+def test_in_flight_layer_pruning_matches_expected_slice() -> None:
+    from research.visual_memory.cloud_vlm import _extract_shallow_layer_hidden, _run_layers_from_probe
+
+    class _DummyArr:
+        def __init__(self, arr: np.ndarray) -> None:
+            self.arr = arr
+            self.ndim = arr.ndim
+            self.shape = arr.shape
+
+        def __getitem__(self, item):
+            return _DummyArr(self.arr[item])
+
+        def detach(self):
+            return self
+
+    class _DummyLayer:
+        def __init__(self, idx: int, calls: list[tuple[int, int]]) -> None:
+            self.idx = idx
+            self.calls = calls
+            self.hooks: list = []
+
+        def register_forward_hook(self, fn):
+            self.hooks.append(fn)
+
+            class _Handle:
+                def __init__(self, hooks, fn):
+                    self.hooks = hooks
+                    self.fn = fn
+
+                def remove(self):
+                    if self.fn in self.hooks:
+                        self.hooks.remove(self.fn)
+
+            return _Handle(self.hooks, fn)
+
+        def __call__(self, x, position_ids=None, use_cache=True):
+            self.calls.append((self.idx, int(x.shape[1])))
+            out = _DummyArr(x.arr + float(self.idx + 1))
+            for h in list(self.hooks):
+                h(self, (x,), out)
+            return out
+
+    class _DummyLM:
+        def __init__(self) -> None:
+            self.calls: list[tuple[int, int]] = []
+            self.layers = [_DummyLayer(i, self.calls) for i in range(6)]
+
+        def __call__(self, inputs_embeds, attention_mask=None, position_ids=None, use_cache=False):
+            x = inputs_embeds
+            for layer in self.layers:
+                x = layer(x)
+            return x
+
+    lm = _DummyLM()
+    emb = _DummyArr(np.zeros((1, 8, 4), dtype=np.float32))
+    probe_h = _extract_shallow_layer_hidden(lm, emb, None, None, probe_layer=2)
+    assert lm.calls == [(0, 8), (1, 8), (2, 8)]
+
+    lm.calls.clear()
+    keep_mask = np.array([True, False, True, False, False, True, True, True])
+    sliced_h = probe_h[:, keep_mask, :]
+    sliced_pos = np.arange(8, dtype=np.int64)[None, keep_mask]
+
+    def _lm_head(h):
+        return h.arr
+
+    logits, _ = _run_layers_from_probe(lm, _lm_head, sliced_h, sliced_pos, start_layer=3, use_cache=False)
+    # Layers 3, 4, 5 ran strictly on sliced length 5; layers 0..2 were never re-executed.
+    assert lm.calls == [(3, 5), (4, 5), (5, 5)]
+    assert logits.shape == (4,)
+    assert np.allclose(logits, 1.0 + 2.0 + 3.0 + 4.0 + 5.0 + 6.0)
+
+
+def test_prepare_videomme_parquet_ndarray_cache_isolation_and_validation(tmp_path: Path) -> None:
+    import pandas as pd
+    from PIL import Image
+    from research.visual_memory.prepare_videomme import build_manifest, extract_uniform_frames
+
+    # 1. Cache isolation across (num_frames, frame_size)
+    cache_root = tmp_path / "cache_test"
+    for nf, sz in ((4, 32), (2, 16)):
+        sub = cache_root / f"f{nf}_s{sz}"
+        sub.mkdir(parents=True)
+        for i in range(nf):
+            Image.new("RGB", (sz, sz), color=(i * 40, 0, 0)).save(sub / f"frame_{i:03d}.jpg")
+    out_4 = extract_uniform_frames(tmp_path / "unused.mp4", cache_root, num_frames=4, frame_size=32)
+    out_2 = extract_uniform_frames(tmp_path / "unused.mp4", cache_root, num_frames=2, frame_size=16)
+    assert len(out_4) == 4 and len(out_2) == 2
+    assert Image.open(out_2[0]).size == (16, 16)
+
+    # 2. Parquet with np.ndarray options, dual ID exclusion, missing video, bad/dup QA, stratified sampling
+    video_dir = tmp_path / "videos"
+    video_dir.mkdir()
+    frames_dir = tmp_path / "frames"
+    for vid in ("v_excl", "v_s1", "v_s2", "v_l1"):
+        (video_dir / f"{vid}.mp4").write_bytes(b"mp4")
+        fdir = frames_dir / f"{vid}_f2_s32"
+        fdir.mkdir(parents=True)
+        for i in range(2):
+            Image.new("RGB", (32, 32)).save(fdir / f"frame_{i:03d}.jpg")
+    # Put orphan cache without video file in video_dir -> must be rejected
+    orphan_dir = frames_dir / "v_orphan_f2_s32"
+    orphan_dir.mkdir(parents=True)
+    for i in range(2):
+        Image.new("RGB", (32, 32)).save(orphan_dir / f"frame_{i:03d}.jpg")
+
+    df = pd.DataFrame(
+        [
+            {"videoID": "v_excl", "video_id": "alias_excl", "question_id": "q0", "duration": "short", "domain": "Knowledge", "question": "Q?", "options": np.array(["A. 1", "B. 2", "C. 3", "D. 4"]), "answer": "A"},
+            {"videoID": "v_orphan", "video_id": "v_orphan", "question_id": "q_orp", "duration": "short", "domain": "Knowledge", "question": "Q?", "options": np.array(["A. 1", "B. 2", "C. 3", "D. 4"]), "answer": "A"},
+            {"videoID": "v_s1", "video_id": "v_s1", "question_id": "q1", "duration": "short", "domain": "Knowledge", "question": "Q1?", "options": np.array(["A. 1", "B. 2", "C. 3", "D. 4"]), "answer": "B"},
+            {"videoID": "v_s1", "video_id": "v_s1", "question_id": "q1", "duration": "short", "domain": "Knowledge", "question": "Q1 dup?", "options": np.array(["A. 1", "B. 2", "C. 3", "D. 4"]), "answer": "B"},
+            {"videoID": "v_s1", "video_id": "v_s1", "question_id": "q_bad", "duration": "short", "domain": "Knowledge", "question": "Bad?", "options": np.array(["A. 1", "B. 2"]), "answer": "C"},
+            {"videoID": "v_s2", "video_id": "v_s2", "question_id": "q2", "duration": "short", "domain": "Knowledge", "question": "Q2?", "options": np.array(["A. 1", "B. 2", "C. 3", "D. 4"]), "answer": "C"},
+            {"videoID": "v_l1", "video_id": "v_l1", "question_id": "q3", "duration": "long", "domain": "Life Record", "question": "Q3?", "options": np.array(["A. 1", "B. 2", "C. 3", "D. 4"]), "answer": "D"},
+        ]
+    )
+    pq_path = tmp_path / "meta.parquet"
+    df.to_parquet(pq_path, index=False)
+
+    excl_manifest = tmp_path / "excl.jsonl"
+    excl_manifest.write_text(json.dumps({"video_id": "v_excl"}) + "\n", encoding="utf-8")
+
+    out_manifest = tmp_path / "out.jsonl"
+    count = build_manifest(
+        video_dir=video_dir,
+        frames_dir=frames_dir,
+        out_manifest=out_manifest,
+        parquet_path=pq_path,
+        duration="all",
+        max_videos=2,
+        num_frames=2,
+        frame_size=32,
+        exclude_manifests=[excl_manifest],
+        stratify=True,
+        seed=42,
+    )
+    assert count == 2
+    rows = [json.loads(l) for l in out_manifest.read_text(encoding="utf-8").splitlines() if l.strip()]
+    vids = {r["video_id"] for r in rows}
+    assert "v_excl" not in vids and "v_orphan" not in vids
+    assert "v_l1" in vids  # Stratified sampling preserves the long/Life Record bucket
+
+
+def test_grouped_paired_bootstrap_unequal_groups_and_sign_flip_pvalue() -> None:
+    # 3 independent groups all +1 -> exact 2-sided sign-flip p-value must be 2 / 2^3 = 0.25 (not 0.0)
+    res3 = grouped_paired_bootstrap([0, 1, 2], [1, 1, 1], [0, 0, 0], n_boot=500, seed=42)
+    assert abs(res3["p_value"] - 0.25) < 1e-6
+
+    # Unequal group sizes: group A has 3 items (+1), group B has 1 item (-1) -> observed mean_delta = +0.5
+    res_unequal = grouped_paired_bootstrap(
+        ["A", "A", "A", "B"],
+        [1, 1, 1, 0],
+        [0, 0, 0, 1],
+        n_boot=200,
+        seed=7,
+    )
+    assert abs(res_unequal["mean_delta"] - 0.5) < 1e-6
+
+
+def test_extract_option_choice_rejects_nan_and_dry_run_respects_budget_grid(tmp_path: Path) -> None:
+    import pytest
+    from research.visual_memory.cloud_vlm import extract_option_choice
+
+    with pytest.raises(ValueError, match="Non-finite"):
+        extract_option_choice({"A": float("nan"), "B": 1.0, "C": 0.5, "D": 0.2})
+
+    out_dir = tmp_path / "custom_grid"
+    rc = run_eval_main(
+        ["--mode", "dry-run", "--out-dir", str(out_dir), "--num-episodes", "10", "--budget-grid", "0.1,0.4"]
+    )
+    assert rc == 0
+    summary = json.loads((out_dir / "summary.json").read_text(encoding="utf-8"))
+    assert summary["budget_ratios"] == [0.1, 0.4]

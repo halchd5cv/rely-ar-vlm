@@ -10,12 +10,32 @@ from __future__ import annotations
 
 import argparse
 import json
+import random
 import shutil
 import subprocess
+import tempfile
+from collections import defaultdict
 from pathlib import Path
 from typing import Any, Iterable, Sequence
 
 from PIL import Image
+
+
+def _extract_video_id(row: dict[str, Any]) -> str:
+    """Extracts canonical video ID consistently across raw and normalized rows."""
+    return str(row.get("videoID") or row.get("video_id") or "").strip()
+
+
+def _is_valid_qa_record(rec: dict[str, Any]) -> bool:
+    """Validates required Video-MME fields: non-empty IDs, 4 non-empty options, A-D answer."""
+    if not rec.get("video_id") or not rec.get("question_id"):
+        return False
+    opts = rec.get("options")
+    if not isinstance(opts, list) or len(opts) != 4:
+        return False
+    if any(not str(opt).strip() for opt in opts):
+        return False
+    return rec.get("answer") in {"A", "B", "C", "D"}
 
 
 def _resize_long_edge(img: Image.Image, max_size: int) -> Image.Image:
@@ -54,11 +74,14 @@ def extract_uniform_frames(
 ) -> list[str]:
     """Extracts `num_frames` uniformly spaced RGB JPEGs from `video_path`.
 
-    Skips decoding if all expected frame JPEGs already exist for fast resume.
-    Tries `decord`, `av`, `cv2`, and `ffmpeg` CLI in order.
+    Caches under a ``(num_frames, frame_size)``-keyed directory so changing frame
+    count or resolution never reuses mismatched cached JPEGs.
+    Tries `decord`, streaming `av`, `cv2`, and isolated `ffmpeg` CLI in order.
     """
-    out_dir.mkdir(parents=True, exist_ok=True)
-    expected = [out_dir / f"frame_{i:03d}.jpg" for i in range(num_frames)]
+    cache_tag = f"f{num_frames}_s{frame_size}"
+    target_dir = out_dir if out_dir.name.endswith(f"_{cache_tag}") else out_dir / cache_tag
+    target_dir.mkdir(parents=True, exist_ok=True)
+    expected = [target_dir / f"frame_{i:03d}.jpg" for i in range(num_frames)]
     if all(p.is_file() for p in expected):
         return [str(p) for p in expected]
 
@@ -77,17 +100,32 @@ def extract_uniform_frames(
     except Exception:
         pil_frames = []
 
-    # 2. Try PyAV
+    # 2. Try PyAV (streaming: only retain sampled target frames to bound RAM)
     if not pil_frames:
         try:
             import av  # type: ignore
 
             with av.open(str(video_path)) as container:
-                decoded = [frame.to_image() for frame in container.decode(video=0)]
-            total = len(decoded)
-            if total > 0:
-                indices = [int(i * (total - 1) / max(num_frames - 1, 1)) for i in range(num_frames)]
-                pil_frames = [_resize_long_edge(decoded[idx], frame_size) for idx in indices]
+                stream = container.streams.video[0]
+                total = int(getattr(stream, "frames", 0) or 0)
+                if total > 0:
+                    indices = [int(i * (total - 1) / max(num_frames - 1, 1)) for i in range(num_frames)]
+                    needed = set(indices)
+                    max_needed = max(needed)
+                    decoded_map: dict[int, Image.Image] = {}
+                    for f_idx, frame in enumerate(container.decode(video=0)):
+                        if f_idx in needed:
+                            decoded_map[f_idx] = _resize_long_edge(frame.to_image(), frame_size)
+                        if f_idx >= max_needed and len(decoded_map) >= len(needed):
+                            break
+                    if decoded_map:
+                        avail = sorted(decoded_map)
+                        pil_frames = [
+                            decoded_map[idx]
+                            if idx in decoded_map
+                            else decoded_map[min(avail, key=lambda a: abs(a - idx))].copy()
+                            for idx in indices
+                        ]
         except Exception:
             pil_frames = []
 
@@ -111,30 +149,30 @@ def extract_uniform_frames(
         except Exception:
             pil_frames = []
 
-    # 4. Fallback to ffmpeg CLI
+    # 4. Fallback to isolated ffmpeg CLI with returncode check
     if not pil_frames and shutil.which("ffmpeg"):
-        tmp_pattern = str(out_dir / "ffmpeg_raw_%04d.jpg")
-        cmd = [
-            "ffmpeg",
-            "-y",
-            "-loglevel",
-            "error",
-            "-i",
-            str(video_path),
-            "-vf",
-            f"fps=1,scale='if(gt(iw,ih),{frame_size},-2)':'if(gt(iw,ih),-2,{frame_size})'",
-            tmp_pattern,
-        ]
-        subprocess.run(cmd, check=False)
-        raw_files = sorted(out_dir.glob("ffmpeg_raw_*.jpg"))
-        if raw_files:
-            total = len(raw_files)
-            indices = [int(i * (total - 1) / max(num_frames - 1, 1)) for i in range(num_frames)]
-            for idx in indices:
-                with Image.open(raw_files[idx]) as im:
-                    pil_frames.append(_resize_long_edge(im.convert("RGB"), frame_size))
-            for rf in raw_files:
-                rf.unlink(missing_ok=True)
+        with tempfile.TemporaryDirectory(dir=target_dir) as tmp_dir:
+            tmp_pattern = str(Path(tmp_dir) / "ffmpeg_raw_%04d.jpg")
+            cmd = [
+                "ffmpeg",
+                "-y",
+                "-loglevel",
+                "error",
+                "-i",
+                str(video_path),
+                "-vf",
+                f"fps=1,scale='if(gt(iw,ih),{frame_size},-2)':'if(gt(iw,ih),-2,{frame_size})'",
+                tmp_pattern,
+            ]
+            proc = subprocess.run(cmd, check=False)
+            if proc.returncode == 0:
+                raw_files = sorted(Path(tmp_dir).glob("ffmpeg_raw_*.jpg"))
+                if raw_files:
+                    total = len(raw_files)
+                    indices = [int(i * (total - 1) / max(num_frames - 1, 1)) for i in range(num_frames)]
+                    for idx in indices:
+                        with Image.open(raw_files[idx]) as im:
+                            pil_frames.append(_resize_long_edge(im.convert("RGB"), frame_size))
 
     if not pil_frames:
         raise RuntimeError(
@@ -156,11 +194,13 @@ def extract_uniform_frames(
 
 def normalize_videomme_row(row: dict[str, Any], frame_paths: Sequence[str]) -> dict[str, Any]:
     """Converts a raw Video-MME metadata row into standardized manifest schema."""
-    video_id = str(row.get("videoID") or row.get("video_id") or "").strip()
+    video_id = _extract_video_id(row)
     question_id = str(row.get("question_id") or row.get("id") or "").strip()
-    options_raw = row.get("options") or []
-    if isinstance(options_raw, str):
-        options = json.loads(options_raw)
+    options_raw = row.get("options")
+    if options_raw is None:
+        options: list[str] = []
+    elif isinstance(options_raw, str):
+        options = [str(x) for x in json.loads(options_raw)]
     else:
         options = [str(x) for x in list(options_raw)]
 
@@ -170,6 +210,7 @@ def normalize_videomme_row(row: dict[str, Any], frame_paths: Sequence[str]) -> d
         "duration": str(row.get("duration", "unknown")).lower(),
         "domain": str(row.get("domain", "")),
         "sub_category": str(row.get("sub_category", "")),
+        "task_type": str(row.get("task_type", "")),
         "question": str(row.get("question", "")).strip(),
         "options": options,
         "answer": str(row.get("answer", "")).strip().upper(),
@@ -221,10 +262,48 @@ def _load_excluded_video_ids(exclude_manifests: Sequence[Path] | None) -> set[st
                 if not line.strip():
                     continue
                 row = json.loads(line)
-                vid = str(row.get("video_id") or row.get("videoID") or "").strip()
-                if vid:
-                    excluded.add(vid)
+                for key in ("videoID", "video_id"):
+                    val = str(row.get(key) or "").strip()
+                    if val:
+                        excluded.add(val)
     return excluded
+
+
+def _stratified_sample_videos(
+    video_ids: list[str],
+    video_meta: dict[str, tuple[str, str]],
+    max_videos: int,
+    seed: int,
+) -> list[str]:
+    """Samples `max_videos` proportionally across (duration, domain) buckets."""
+    if len(video_ids) <= max_videos:
+        return video_ids
+    rng = random.Random(seed)
+    buckets: dict[tuple[str, str], list[str]] = defaultdict(list)
+    for vid in video_ids:
+        buckets[video_meta[vid]].append(vid)
+
+    keys = sorted(buckets.keys())
+    for k in keys:
+        rng.shuffle(buckets[k])
+
+    total = len(video_ids)
+    exact = {k: (len(buckets[k]) * max_videos) / total for k in keys}
+    alloc = {k: min(len(buckets[k]), int(exact[k])) for k in keys}
+    rem = max_videos - sum(alloc.values())
+    if rem > 0:
+        by_frac = sorted(keys, key=lambda k: (exact[k] - alloc[k], len(buckets[k])), reverse=True)
+        for k in by_frac:
+            if rem <= 0:
+                break
+            if alloc[k] < len(buckets[k]):
+                alloc[k] += 1
+                rem -= 1
+
+    chosen: list[str] = []
+    for k in keys:
+        chosen.extend(buckets[k][: alloc[k]])
+    return chosen
 
 
 def build_manifest(
@@ -238,45 +317,86 @@ def build_manifest(
     num_frames: int = 64,
     frame_size: int = 280,
     exclude_manifests: Sequence[Path] | None = None,
+    stratify: bool = True,
+    seed: int = 42,
 ) -> int:
     """Extracts frames for available videos and writes zero-overlap JSONL manifest."""
     rows = _load_metadata_rows(parquet_path, repo_id)
     excluded_vids = _load_excluded_video_ids(exclude_manifests)
-    selected_videos: dict[str, list[str]] = {}
+
+    candidate_rows_by_vid: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    candidate_video_files: dict[str, Path] = {}
+    video_meta: dict[str, tuple[str, str]] = {}
+    ordered_vids: list[str] = []
     excluded_seen: set[str] = set()
-    records: list[dict[str, Any]] = []
-    missing_videos = 0
+    missing_video_ids: set[str] = set()
+    seen_qids: set[tuple[str, str]] = set()
+    skipped_invalid = 0
+    skipped_duplicates = 0
 
     for raw in rows:
         dur = str(raw.get("duration", "")).lower()
         if duration != "all" and dur != duration.lower():
             continue
-        vid = str(raw.get("videoID") or raw.get("video_id") or "").strip()
+        vid = _extract_video_id(raw)
         if not vid:
+            skipped_invalid += 1
             continue
         if vid in excluded_vids:
             excluded_seen.add(vid)
             continue
 
-        if vid not in selected_videos:
-            if max_videos is not None and len(selected_videos) >= max_videos:
-                continue
-            expected_frames = [frames_dir / vid / f"frame_{i:03d}.jpg" for i in range(num_frames)]
-            if all(p.is_file() for p in expected_frames):
-                selected_videos[vid] = [str(p) for p in expected_frames]
-            else:
-                video_file = resolve_video_file(video_dir, vid)
-                if video_file is None:
-                    missing_videos += 1
-                    continue
-                selected_videos[vid] = extract_uniform_frames(
-                    video_file,
-                    frames_dir / vid,
-                    num_frames=num_frames,
-                    frame_size=frame_size,
-                )
+        probe_rec = normalize_videomme_row(raw, [])
+        if not _is_valid_qa_record(probe_rec):
+            skipped_invalid += 1
+            continue
+        qid_key = (vid, probe_rec["question_id"])
+        if qid_key in seen_qids:
+            skipped_duplicates += 1
+            continue
+        seen_qids.add(qid_key)
 
-        records.append(normalize_videomme_row(raw, selected_videos[vid]))
+        if vid not in candidate_video_files:
+            if vid in missing_video_ids:
+                continue
+            video_file = resolve_video_file(video_dir, vid)
+            if video_file is None:
+                missing_video_ids.add(vid)
+                continue
+            candidate_video_files[vid] = video_file
+            video_meta[vid] = (dur, str(raw.get("domain", "")))
+            ordered_vids.append(vid)
+
+        candidate_rows_by_vid[vid].append(raw)
+
+    chosen_vids = ordered_vids
+    if max_videos is not None and len(ordered_vids) > max_videos:
+        if stratify:
+            chosen_vids = _stratified_sample_videos(ordered_vids, video_meta, max_videos, seed)
+        else:
+            chosen_vids = ordered_vids[:max_videos]
+
+    selected_videos: dict[str, list[str]] = {}
+    records: list[dict[str, Any]] = []
+    cache_tag = f"f{num_frames}_s{frame_size}"
+    for vid in chosen_vids:
+        v_cache_dir = frames_dir / f"{vid}_{cache_tag}"
+        expected_frames = [v_cache_dir / f"frame_{i:03d}.jpg" for i in range(num_frames)]
+        if all(p.is_file() for p in expected_frames):
+            selected_videos[vid] = [str(p) for p in expected_frames]
+        else:
+            selected_videos[vid] = extract_uniform_frames(
+                candidate_video_files[vid],
+                v_cache_dir,
+                num_frames=num_frames,
+                frame_size=frame_size,
+            )
+        for raw in candidate_rows_by_vid[vid]:
+            records.append(normalize_videomme_row(raw, selected_videos[vid]))
+
+    assert set(selected_videos.keys()).isdisjoint(excluded_vids), (
+        "Overlap detected between selected videos and exclude_manifests"
+    )
 
     out_manifest.parent.mkdir(parents=True, exist_ok=True)
     with out_manifest.open("w", encoding="utf-8") as f:
@@ -286,7 +406,8 @@ def build_manifest(
     print(
         f"[prepare_videomme] Wrote {len(records)} QA items across {len(selected_videos)} videos "
         f"-> {out_manifest} (excluded overlap videos: {len(excluded_seen)}, "
-        f"skipped missing videos: {missing_videos})"
+        f"missing videos: {len(missing_video_ids)}, skipped invalid: {skipped_invalid}, "
+        f"skipped duplicates: {skipped_duplicates})"
     )
     return len(records)
 
@@ -308,6 +429,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=None,
         help="Comma-separated JSONL manifest paths whose video_ids must be excluded",
     )
+    parser.add_argument("--stratify", action=argparse.BooleanOptionalAction, default=True)
+    parser.add_argument("--seed", type=int, default=42)
     return parser.parse_args(argv)
 
 
@@ -329,6 +452,8 @@ def main(argv: list[str] | None = None) -> int:
         num_frames=args.num_frames,
         frame_size=args.frame_size,
         exclude_manifests=exclude_paths,
+        stratify=bool(args.stratify),
+        seed=int(args.seed),
     )
     return 0
 

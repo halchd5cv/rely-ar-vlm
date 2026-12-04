@@ -13,6 +13,7 @@ from .metrics import (
     compute_auabc,
     compute_pareto_summary,
     estimate_prefill_flops_reduction,
+    estimate_total_kv_saving,
     exact_mcnemar_pvalue,
     grouped_paired_bootstrap,
 )
@@ -28,6 +29,7 @@ __all__ = [
     "compute_auabc",
     "compute_pareto_summary",
     "estimate_prefill_flops_reduction",
+    "estimate_total_kv_saving",
     "exact_mcnemar_pvalue",
     "grouped_paired_bootstrap",
 ]

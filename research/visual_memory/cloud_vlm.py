@@ -8,6 +8,7 @@ lazily inside `run_videomme_cloud_eval`.
 
 from __future__ import annotations
 
+import hashlib
 import inspect
 import json
 import math
@@ -29,6 +30,7 @@ from research.visual_memory.metrics import (
     compute_auabc,
     compute_pareto_summary,
     estimate_prefill_flops_reduction,
+    estimate_total_kv_saving,
     exact_mcnemar_pvalue,
     grouped_paired_bootstrap,
 )
@@ -160,6 +162,8 @@ def extract_option_choice(option_logits: dict[str, float]) -> tuple[str, float]:
         raise ValueError("option_logits must be non-empty")
     letters = list(option_logits.keys())
     vals = np.array([float(option_logits[k]) for k in letters], dtype=np.float64)
+    if not np.all(np.isfinite(vals)):
+        raise ValueError(f"Non-finite option logits encountered: {option_logits}")
     best_idx = int(np.argmax(vals))
     if vals.size <= 1:
         return letters[best_idx], 0.0
@@ -172,19 +176,56 @@ def extract_option_choice(option_logits: dict[str, float]) -> tuple[str, float]:
     return letters[best_idx], entropy
 
 
+def compute_exact_recall_prefix_plan(
+    pass1_keep_mask: np.ndarray,
+    pass2_keep_mask: np.ndarray,
+) -> tuple[int, int, np.ndarray]:
+    """Computes common-prefix KV reuse plan preserving exact causal order.
+
+    Returns ``(shared_prefix_len, trim_len, suffix_mask)`` where ``shared_prefix_len``
+    is the number of kept tokens strictly before the earliest Pass-2 insertion,
+    ``trim_len`` is the Pass-1 suffix KV length to crop, and ``suffix_mask`` selects
+    all Pass-2 tokens from ``first_diff`` onward in their original sequence order.
+    """
+    p1 = np.asarray(pass1_keep_mask, dtype=bool)
+    p2 = np.asarray(pass2_keep_mask, dtype=bool)
+    if p1.ndim != 1 or p1.shape != p2.shape:
+        raise ValueError("pass1_keep_mask and pass2_keep_mask must be 1D with identical shapes")
+    diffs = np.flatnonzero(p1 != p2)
+    if diffs.size == 0:
+        return int(np.sum(p1)), 0, np.zeros_like(p2)
+    first_diff = int(diffs[0])
+    shared_prefix_len = int(np.sum(p1[:first_diff]))
+    trim_len = int(np.sum(p1)) - shared_prefix_len
+    suffix_mask = p2.copy()
+    suffix_mask[:first_diff] = False
+    return shared_prefix_len, trim_len, suffix_mask
+
+
+def _infer_visual_timestamps_checked(
+    num_visual_tokens: int,
+    image_grid_thw: np.ndarray | None,
+    spatial_merge_size: int = 2,
+) -> tuple[np.ndarray, bool]:
+    """Assigns each visual token to its exact source frame index and flags grid fallback."""
+    if image_grid_thw is not None and image_grid_thw.ndim == 2 and image_grid_thw.shape[0] > 0:
+        merge_sq = max(int(spatial_merge_size) ** 2, 1)
+        counts = ((image_grid_thw[:, 0] * image_grid_thw[:, 1] * image_grid_thw[:, 2]) // merge_sq).astype(int)
+        if int(np.sum(counts)) == num_visual_tokens:
+            ts_parts = [np.full(int(c), float(idx), dtype=np.float32) for idx, c in enumerate(counts)]
+            return np.concatenate(ts_parts, axis=0), False
+    fallback = np.linspace(0.0, 1.0, num=max(num_visual_tokens, 1), dtype=np.float32)[:num_visual_tokens]
+    return fallback, True
+
+
 def _infer_visual_timestamps(
     num_visual_tokens: int,
     image_grid_thw: np.ndarray | None,
     spatial_merge_size: int = 2,
 ) -> np.ndarray:
     """Assigns each visual token to its exact source frame index."""
-    if image_grid_thw is not None and image_grid_thw.ndim == 2 and image_grid_thw.shape[0] > 0:
-        merge_sq = max(int(spatial_merge_size) ** 2, 1)
-        counts = ((image_grid_thw[:, 0] * image_grid_thw[:, 1] * image_grid_thw[:, 2]) // merge_sq).astype(int)
-        if int(np.sum(counts)) == num_visual_tokens:
-            ts_parts = [np.full(int(c), float(idx), dtype=np.float32) for idx, c in enumerate(counts)]
-            return np.concatenate(ts_parts, axis=0)
-    return np.linspace(0.0, 1.0, num=max(num_visual_tokens, 1), dtype=np.float32)[:num_visual_tokens]
+    ts, _ = _infer_visual_timestamps_checked(num_visual_tokens, image_grid_thw, spatial_merge_size)
+    return ts
 
 
 def _unwrap_visual_features(vis_out: Any) -> Any:
@@ -483,6 +524,97 @@ def _resolve_qwen_vl_submodules(model: Any) -> dict[str, Any]:
     }
 
 
+def _build_4d_causal_mask_torch(q_len: int, kv_len: int, dtype: Any, device: Any) -> Any:
+    """Builds an additive 4D causal mask (1, 1, q_len, kv_len) for incremental suffix prefill."""
+    import torch
+
+    past_len = kv_len - q_len
+    mask = torch.zeros((q_len, kv_len), dtype=dtype, device=device)
+    if q_len > 0 and kv_len > 0:
+        q_pos = torch.arange(past_len, kv_len, device=device).unsqueeze(1)
+        k_pos = torch.arange(kv_len, device=device).unsqueeze(0)
+        mask = mask.masked_fill(k_pos > q_pos, torch.finfo(dtype).min)
+    return mask.unsqueeze(0).unsqueeze(0)
+
+
+def _run_layers_from_probe(
+    language_model: Any,
+    lm_head: Any,
+    hidden_states: Any,
+    position_ids: Any,
+    start_layer: int,
+    *,
+    past_key_values: Any = None,
+    cache_position: Any = None,
+    use_cache: bool = True,
+    cache_kwarg_name: str = "past_key_values",
+) -> tuple[Any, Any]:
+    """Continues decoder execution from `layers[start_layer:]` without re-running shallow layers."""
+    layers = getattr(language_model, "layers", None)
+    if layers is None or start_layer >= len(layers):
+        raise RuntimeError("language_model does not expose valid `.layers` for in-flight pruning")
+
+    if use_cache and past_key_values is None:
+        try:
+            from transformers.cache_utils import DynamicCache  # type: ignore
+
+            cfg = getattr(language_model, "config", None)
+            try:
+                past_key_values = DynamicCache(config=cfg) if cfg is not None else DynamicCache()
+            except TypeError:
+                past_key_values = DynamicCache()
+        except ImportError:
+            past_key_values = None
+
+    rotary_emb = getattr(language_model, "rotary_emb", None)
+    position_embeddings = rotary_emb(hidden_states, position_ids) if rotary_emb is not None else None
+
+    attn_mask = None
+    if past_key_values is not None and hasattr(past_key_values, "get_seq_length"):
+        try:
+            past_len = int(past_key_values.get_seq_length(layer_idx=start_layer))
+        except TypeError:
+            past_len = int(past_key_values.get_seq_length())
+        q_len = int(hidden_states.shape[1])
+        cfg = getattr(language_model, "config", None)
+        attn_impl = getattr(cfg, "_attn_implementation", "sdpa") if cfg is not None else "sdpa"
+        if past_len > 0 and q_len > 1 and attn_impl != "flash_attention_2" and hasattr(hidden_states, "device"):
+            attn_mask = _build_4d_causal_mask_torch(
+                q_len, past_len + q_len, hidden_states.dtype, hidden_states.device
+            )
+
+    h = hidden_states
+    for layer in layers[start_layer:]:
+        try:
+            target_fn = layer.forward if hasattr(layer, "forward") else layer
+            params = inspect.signature(target_fn).parameters
+            has_var_kw = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values())
+        except (TypeError, ValueError):
+            params = {}
+            has_var_kw = True
+
+        cand: dict[str, Any] = {
+            "attention_mask": attn_mask,
+            "position_ids": position_ids,
+            "position_embeddings": position_embeddings,
+            cache_kwarg_name: past_key_values,
+            "past_key_value": past_key_values,
+            "cache_position": cache_position,
+            "use_cache": use_cache,
+        }
+        kwargs = cand if has_var_kw else {k: v for k, v in cand.items() if k in params}
+        out = layer(h, **kwargs)
+        h = out[0] if isinstance(out, (tuple, list)) else out
+        if getattr(h, "ndim", 3) == 2:
+            h = h.unsqueeze(0)
+
+    norm_fn = getattr(language_model, "norm", None)
+    if norm_fn is not None:
+        h = norm_fn(h)
+    logits = lm_head(h[:, -1:, :])[0, 0]
+    return logits, past_key_values
+
+
 def _build_cloud_registry(method_names: Sequence[str] | None) -> dict[str, Any]:
     """Builds baseline and ablation compressors requested for cloud evaluation."""
     best_kwargs = dict(
@@ -493,12 +625,14 @@ def _build_cloud_registry(method_names: Sequence[str] | None) -> dict[str, Any]:
         defer_recall_to_external=True,
         uncertainty_threshold=0.78,
     )
+    fixed_kwargs = {k: v for k, v in best_kwargs.items() if k != "defer_recall_to_external"}
     all_methods: dict[str, Any] = {
         "FullMemoryBaseline": FullMemoryBaseline(),
         "UniformTemporalPruner": UniformTemporalPruner(),
         "AttentionTopKPruner": AttentionTopKPruner(),
         "SimilarityMergePruner": SimilarityMergePruner(merge_threshold=0.90),
         "DeconfoundedMemoryCompressor": DeconfoundedMemoryCompressor(**best_kwargs),
+        "Deconfounded_AppendRecall": DeconfoundedMemoryCompressor(**best_kwargs),
         "Deconfounded_v4_Proportional": DeconfoundedMemoryCompressor(
             use_proportional_skeleton=True,
             skeleton_budget_share=0.40,
@@ -515,6 +649,8 @@ def _build_cloud_registry(method_names: Sequence[str] | None) -> dict[str, Any]:
         "Ablation_wo_Redundancy": DeconfoundedMemoryCompressor(use_redundancy_suppression=False, **best_kwargs),
         "Ablation_wo_ActionPrior": DeconfoundedMemoryCompressor(use_action_grounding=False, **best_kwargs),
         "Ablation_wo_UncRecall": DeconfoundedMemoryCompressor(use_uncertainty_recall=False, **best_kwargs),
+        "Ablation_Fixed15": DeconfoundedMemoryCompressor(use_uncertainty_recall=False, **fixed_kwargs),
+        "Ablation_RandomRecall": DeconfoundedMemoryCompressor(**best_kwargs),
     }
     if not method_names:
         return {
@@ -545,6 +681,7 @@ def run_videomme_cloud_eval(
     dtype_name: str = "bfloat16",
     probe_layer: int = 2,
     use_gqa_attn: bool = False,
+    in_flight_prune: bool = True,
 ) -> dict[str, Any]:
     """Runs real GPU inference + physical visual token pruning on Video-MME."""
     try:
@@ -563,8 +700,9 @@ def run_videomme_cloud_eval(
         )
 
     out_dir.mkdir(parents=True, exist_ok=True)
-    with manifest_path.open("r", encoding="utf-8") as f:
-        items = [json.loads(line) for line in f if line.strip()]
+    manifest_bytes = manifest_path.read_bytes()
+    manifest_sha256 = hashlib.sha256(manifest_bytes).hexdigest()
+    items = [json.loads(line) for line in manifest_bytes.decode("utf-8").splitlines() if line.strip()]
     if max_samples is not None:
         items = items[: int(max_samples)]
     if not items:
@@ -623,6 +761,9 @@ def run_videomme_cloud_eval(
         (m_name, b): [] for m_name in registry for b in eval_budgets
     }
     warned_inc_fallback = False
+    warned_inflight_fallback = False
+    warned_ts_fallback = False
+    invalid_logit_count = 0
 
     with predictions_path.open("w", encoding="utf-8") as pred_f, torch.inference_mode():
         for q_idx, item in enumerate(items):
@@ -672,94 +813,203 @@ def run_videomme_cloud_eval(
             visual_mask_np = visual_mask_t.detach().cpu().numpy()
             raw_visual_np = vis_feats.detach().float().cpu().numpy()
             num_vis = int(raw_visual_np.shape[0])
+            full_seq_len = int(inputs_embeds.shape[1])
 
             grid_np = image_grid_thw.detach().cpu().numpy() if image_grid_thw is not None else None
-            timestamps_np = _infer_visual_timestamps(num_vis, grid_np, spatial_merge_size)
-            motion_weights_np = compute_frame_motion_weights(raw_visual_np, timestamps_np)
+            timestamps_np, ts_fallback = _infer_visual_timestamps_checked(
+                num_vis, grid_np, spatial_merge_size
+            )
+            if ts_fallback and not warned_ts_fallback:
+                print(
+                    f"[cloud][warn] image_grid_thw token count mismatch (num_vis={num_vis}); "
+                    "falling back to linear timestamps."
+                )
+                warned_ts_fallback = True
 
             vis_pos = np.flatnonzero(visual_mask_np)
             last_vis = int(vis_pos[-1]) if vis_pos.size > 0 else 0
             text_tail_mask = torch.zeros_like(visual_mask_t)
             text_tail_mask[last_vis + 1 :] = True
 
-            # Extract shallow LLM layer hidden states (and optional GQA Q_text @ K_vis^T).
-            if use_gqa_attn:
-                probe_hidden, query_attn_np = _extract_shallow_layer_probe(
-                    submods["language_model"],
-                    inputs_embeds=inputs_embeds,
-                    attention_mask=attention_mask,
-                    position_ids=position_ids,
-                    visual_mask_t=visual_mask_t,
-                    text_tail_mask=text_tail_mask,
-                    probe_layer=probe_layer,
-                )
-            else:
-                probe_hidden = _extract_shallow_layer_hidden(
-                    submods["language_model"],
-                    inputs_embeds=inputs_embeds,
-                    attention_mask=attention_mask,
-                    position_ids=position_ids,
-                    probe_layer=probe_layer,
-                )
-                query_attn_np = None
-
-            aligned_visual_t = probe_hidden[0, visual_mask_t]
-            aligned_nov_np, aligned_max_sim_np = _compute_temporal_novelty_gpu(
-                aligned_visual_t, timestamps_np
-            )
-            aligned_visual_np = aligned_visual_t.detach().float().cpu().numpy()
-
-            query_tensor = probe_hidden[0, text_tail_mask].mean(dim=0)
-            query_np = query_tensor.detach().float().cpu().numpy()
-
-            # Saliency prior for FastV-style AttentionTopKPruner: dot product with aligned non-visual tokens.
-            anchor_tensor = probe_hidden[0, ~visual_mask_t].mean(dim=0)
-            anchor_np = anchor_tensor.detach().float().cpu().numpy()
-            vis_unit = aligned_visual_np / np.maximum(
-                np.linalg.norm(aligned_visual_np, axis=1, keepdims=True), 1e-8
-            )
-            anc_unit = anchor_np / max(float(np.linalg.norm(anchor_np)), 1e-8)
-            attn_prior_np = (0.5 * (np.dot(vis_unit, anc_unit) + 1.0)).astype(np.float32)
-
-            batch = MemoryTokenBatch(
-                tokens=aligned_visual_np,
-                timestamps=timestamps_np,
-                attention_scores=attn_prior_np,
-                action_weights=motion_weights_np,
-                query_attention_scores=query_attn_np,
-                temporal_novelty=aligned_nov_np,
-                max_prior_sim=aligned_max_sim_np,
-            )
-            # Keep Layer-0 embedding batch for SimilarityMergePruner so merged tokens match inputs_embeds.
-            raw_batch = MemoryTokenBatch(
+            minimal_batch = MemoryTokenBatch(
                 tokens=raw_visual_np,
                 timestamps=timestamps_np,
-                attention_scores=attn_prior_np,
-                action_weights=motion_weights_np,
-                query_attention_scores=query_attn_np,
-                temporal_novelty=aligned_nov_np,
-                max_prior_sim=aligned_max_sim_np,
+                attention_scores=np.ones(num_vis, dtype=np.float32),
             )
 
-            # Free raw image tensors before timed LLM prefill measurements.
-            del pixel_values, inputs, probe_hidden, aligned_visual_t
+            # Free raw image tensors before timed LLM measurements.
+            del pixel_values, inputs
             if torch.cuda.is_available():
                 torch.cuda.empty_cache()
+
+            probe_state: dict[str, Any] | None = None
+
+            def _ensure_probe_state() -> dict[str, Any]:
+                nonlocal probe_state
+                if probe_state is not None:
+                    return probe_state
+
+                if torch.cuda.is_available():
+                    torch.cuda.reset_peak_memory_stats()
+                    torch.cuda.synchronize()
+                t_p0 = time.perf_counter()
+
+                motion_weights_np = compute_frame_motion_weights(raw_visual_np, timestamps_np)
+                if use_gqa_attn:
+                    probe_hidden, query_attn_np = _extract_shallow_layer_probe(
+                        submods["language_model"],
+                        inputs_embeds=inputs_embeds,
+                        attention_mask=attention_mask,
+                        position_ids=position_ids,
+                        visual_mask_t=visual_mask_t,
+                        text_tail_mask=text_tail_mask,
+                        probe_layer=probe_layer,
+                    )
+                else:
+                    probe_hidden = _extract_shallow_layer_hidden(
+                        submods["language_model"],
+                        inputs_embeds=inputs_embeds,
+                        attention_mask=attention_mask,
+                        position_ids=position_ids,
+                        probe_layer=probe_layer,
+                    )
+                    query_attn_np = None
+
+                aligned_visual_t = probe_hidden[0, visual_mask_t]
+                aligned_nov_np, aligned_max_sim_np = _compute_temporal_novelty_gpu(
+                    aligned_visual_t, timestamps_np
+                )
+                aligned_visual_np = aligned_visual_t.detach().float().cpu().numpy()
+
+                query_tensor = probe_hidden[0, text_tail_mask].mean(dim=0)
+                query_np = query_tensor.detach().float().cpu().numpy()
+
+                anchor_tensor = probe_hidden[0, ~visual_mask_t].mean(dim=0)
+                anchor_np = anchor_tensor.detach().float().cpu().numpy()
+                vis_unit = aligned_visual_np / np.maximum(
+                    np.linalg.norm(aligned_visual_np, axis=1, keepdims=True), 1e-8
+                )
+                anc_unit = anchor_np / max(float(np.linalg.norm(anchor_np)), 1e-8)
+                attn_prior_np = (0.5 * (np.dot(vis_unit, anc_unit) + 1.0)).astype(np.float32)
+
+                if torch.cuda.is_available():
+                    torch.cuda.synchronize()
+                probe_ms = (time.perf_counter() - t_p0) * 1000.0
+                probe_peak_mb = (
+                    float(torch.cuda.max_memory_allocated() / (1024.0 * 1024.0))
+                    if torch.cuda.is_available()
+                    else 0.0
+                )
+
+                batch = MemoryTokenBatch(
+                    tokens=aligned_visual_np,
+                    timestamps=timestamps_np,
+                    attention_scores=attn_prior_np,
+                    action_weights=motion_weights_np,
+                    query_attention_scores=query_attn_np,
+                    temporal_novelty=aligned_nov_np,
+                    max_prior_sim=aligned_max_sim_np,
+                )
+                raw_batch = MemoryTokenBatch(
+                    tokens=raw_visual_np,
+                    timestamps=timestamps_np,
+                    attention_scores=attn_prior_np,
+                    action_weights=motion_weights_np,
+                    query_attention_scores=query_attn_np,
+                    temporal_novelty=aligned_nov_np,
+                    max_prior_sim=aligned_max_sim_np,
+                )
+                del aligned_visual_t
+                probe_state = {
+                    "probe_hidden": probe_hidden,
+                    "query_np": query_np,
+                    "batch": batch,
+                    "raw_batch": raw_batch,
+                    "probe_ms": probe_ms,
+                    "probe_peak_mb": probe_peak_mb,
+                }
+                return probe_state
+
+            def _score_logits(logits: Any) -> tuple[str, float, dict[str, float], bool]:
+                opt_logits = {
+                    letter: float(logits[tok_id].item())
+                    for letter, tok_id in option_token_ids.items()
+                }
+                try:
+                    pred_letter, vlm_entropy = extract_option_choice(opt_logits)
+                    return pred_letter, vlm_entropy, opt_logits, False
+                except ValueError:
+                    return "INVALID", 1.0, opt_logits, True
 
             def _run_prefill(
                 keep_mask_np: np.ndarray,
                 override_vis: np.ndarray | None = None,
-            ) -> tuple[str, float, float, int, float, Any]:
+                use_in_flight: bool = False,
+            ) -> tuple[str, float, dict[str, float], bool, float, int, float, Any, str]:
+                nonlocal warned_inflight_fallback
                 keep_t = torch.from_numpy(keep_mask_np).to(device=inputs_embeds.device)
+                comp_pos = position_ids[:, :, keep_t] if position_ids.ndim == 3 else position_ids[:, keep_t]
+                comp_len = int(keep_t.sum().item())
+
+                if (
+                    use_in_flight
+                    and override_vis is None
+                    and probe_layer > 0
+                    and probe_state is not None
+                ):
+                    try:
+                        comp_h = probe_state["probe_hidden"][:, keep_t, :]
+                        cache_pos = torch.arange(0, comp_len, device=inputs_embeds.device, dtype=torch.long)
+                        if torch.cuda.is_available():
+                            torch.cuda.reset_peak_memory_stats()
+                            torch.cuda.synchronize()
+                        t0 = time.perf_counter()
+                        logits, kv_cache_out = _run_layers_from_probe(
+                            submods["language_model"],
+                            submods["lm_head"],
+                            comp_h,
+                            comp_pos,
+                            probe_layer + 1,
+                            past_key_values=None,
+                            cache_position=cache_pos,
+                            use_cache=True,
+                            cache_kwarg_name=cache_kwarg_name,
+                        )
+                        if torch.cuda.is_available():
+                            torch.cuda.synchronize()
+                        dec_ms = (time.perf_counter() - t0) * 1000.0
+                        peak_mb = (
+                            float(torch.cuda.max_memory_allocated() / (1024.0 * 1024.0))
+                            if torch.cuda.is_available()
+                            else 0.0
+                        )
+                        pred_letter, vlm_entropy, opt_logits, is_invalid = _score_logits(logits)
+                        return (
+                            pred_letter,
+                            vlm_entropy,
+                            opt_logits,
+                            is_invalid,
+                            dec_ms,
+                            comp_len,
+                            peak_mb,
+                            kv_cache_out,
+                            "in_flight_layer2",
+                        )
+                    except Exception as exc:
+                        if not warned_inflight_fallback:
+                            print(
+                                f"[cloud][warn] Layer-{probe_layer} in-flight pruning fallback to Layer-0: "
+                                f"{type(exc).__name__}: {exc}"
+                            )
+                            warned_inflight_fallback = True
+
                 comp_embeds = inputs_embeds[:, keep_t, :].clone()
                 if override_vis is not None:
-                    # Replace kept visual slots with centroid-merged embeddings (for SimilarityMergePruner).
                     kept_vis_mask = torch.from_numpy(visual_mask_np[keep_mask_np]).to(device=comp_embeds.device)
                     comp_embeds[0, kept_vis_mask] = torch.from_numpy(override_vis).to(
                         device=comp_embeds.device, dtype=comp_embeds.dtype
                     )
                 comp_attn = attention_mask[:, keep_t]
-                comp_pos = position_ids[:, :, keep_t] if position_ids.ndim == 3 else position_ids[:, keep_t]
 
                 if torch.cuda.is_available():
                     torch.cuda.reset_peak_memory_stats()
@@ -775,83 +1025,180 @@ def run_videomme_cloud_eval(
                 logits = submods["lm_head"](last_hidden)[0, 0]
                 if torch.cuda.is_available():
                     torch.cuda.synchronize()
-                ttft_ms = (time.perf_counter() - t0) * 1000.0
+                dec_ms = (time.perf_counter() - t0) * 1000.0
                 peak_mb = (
                     float(torch.cuda.max_memory_allocated() / (1024.0 * 1024.0))
                     if torch.cuda.is_available()
                     else 0.0
                 )
-                opt_logits = {
-                    letter: float(logits[tok_id].item())
-                    for letter, tok_id in option_token_ids.items()
-                }
-                pred_letter, vlm_entropy = extract_option_choice(opt_logits)
+                pred_letter, vlm_entropy, opt_logits, is_invalid = _score_logits(logits)
                 kv_cache_out = getattr(lm_out, "past_key_values", None)
                 if kv_cache_out is None:
                     kv_cache_out = getattr(lm_out, "cache", None)
-                return pred_letter, vlm_entropy, ttft_ms, int(comp_embeds.shape[1]), peak_mb, kv_cache_out
+                return (
+                    pred_letter,
+                    vlm_entropy,
+                    opt_logits,
+                    is_invalid,
+                    dec_ms,
+                    int(comp_embeds.shape[1]),
+                    peak_mb,
+                    kv_cache_out,
+                    "layer0_reslice",
+                )
 
-            def _run_incremental_recall(
-                pass1_keep_mask: np.ndarray,
-                recalled_vis_indices: np.ndarray,
+            def _crop_kv_cache(past_kv: Any, trim_len: int, keep_prefix_len: int) -> None:
+                if trim_len <= 0:
+                    return
+                try:
+                    past_kv.crop(-trim_len)
+                except ValueError:
+                    past_kv.crop(keep_prefix_len)
+
+            def _run_exact_prefix_recall(
+                shared_prefix_len: int,
+                trim_len: int,
+                suffix_mask_np: np.ndarray,
                 past_kv: Any,
-            ) -> tuple[str, float, float, int, float]:
-                """Reuses Pass-1 prefix+visual KV cache and incrementally runs recalled + tail tokens."""
-                prefix_vis_len = int(np.sum(pass1_keep_mask[: last_vis + 1]))
-                tail_len = int(np.sum(pass1_keep_mask[last_vis + 1 :]))
-                if past_kv is None or not hasattr(past_kv, "crop") or recalled_vis_indices.size == 0:
-                    raise RuntimeError("Incremental KV crop unsupported")
+                use_in_flight: bool = False,
+            ) -> tuple[str, float, dict[str, float], bool, float, int, float]:
+                """Crops Pass-1 KV to common prefix and runs Pass-2 suffix in exact causal order."""
+                if past_kv is None or not hasattr(past_kv, "crop") or shared_prefix_len <= 0:
+                    raise RuntimeError("Exact prefix KV crop unavailable")
+                _crop_kv_cache(past_kv, trim_len, shared_prefix_len)
 
-                if tail_len > 0:
-                    try:
-                        # Transformers 5.x DynamicCache expects negative count to trim tail tokens.
-                        past_kv.crop(-tail_len)
-                    except ValueError:
-                        past_kv.crop(prefix_vis_len)
-                delta_mask_np = np.zeros_like(pass1_keep_mask)
-                delta_mask_np[vis_pos[recalled_vis_indices]] = True
-                delta_mask_np[last_vis + 1 :] = True
-                delta_t = torch.from_numpy(delta_mask_np).to(device=inputs_embeds.device)
-                delta_embeds = inputs_embeds[:, delta_t, :]
-                delta_pos = position_ids[:, :, delta_t] if position_ids.ndim == 3 else position_ids[:, delta_t]
+                suffix_t = torch.from_numpy(suffix_mask_np).to(device=inputs_embeds.device)
+                suffix_pos = position_ids[:, :, suffix_t] if position_ids.ndim == 3 else position_ids[:, suffix_t]
+                suffix_len = int(suffix_t.sum().item())
+                total_len = shared_prefix_len + suffix_len
+                cache_pos = torch.arange(shared_prefix_len, total_len, device=inputs_embeds.device, dtype=torch.long)
 
-                delta_len = int(delta_embeds.shape[1])
-                total_len = prefix_vis_len + delta_len
-                inc_attn = torch.ones((1, total_len), dtype=attention_mask.dtype, device=attention_mask.device)
-                cache_pos = torch.arange(prefix_vis_len, total_len, device=inputs_embeds.device, dtype=torch.long)
+                if use_in_flight and probe_layer > 0 and probe_state is not None:
+                    suffix_h = probe_state["probe_hidden"][:, suffix_t, :]
+                    if torch.cuda.is_available():
+                        torch.cuda.reset_peak_memory_stats()
+                        torch.cuda.synchronize()
+                    t0 = time.perf_counter()
+                    logits, _ = _run_layers_from_probe(
+                        submods["language_model"],
+                        submods["lm_head"],
+                        suffix_h,
+                        suffix_pos,
+                        probe_layer + 1,
+                        past_key_values=past_kv,
+                        cache_position=cache_pos,
+                        use_cache=True,
+                        cache_kwarg_name=cache_kwarg_name,
+                    )
+                else:
+                    suffix_embeds = inputs_embeds[:, suffix_t, :]
+                    inc_attn = torch.ones((1, total_len), dtype=attention_mask.dtype, device=attention_mask.device)
+                    if torch.cuda.is_available():
+                        torch.cuda.reset_peak_memory_stats()
+                        torch.cuda.synchronize()
+                    t0 = time.perf_counter()
+                    lm_kwargs = {
+                        "inputs_embeds": suffix_embeds,
+                        "attention_mask": inc_attn,
+                        "position_ids": suffix_pos,
+                        cache_kwarg_name: past_kv,
+                        "cache_position": cache_pos,
+                        "use_cache": True,
+                    }
+                    lm_out = submods["language_model"](**lm_kwargs)
+                    last_hidden = lm_out.last_hidden_state[:, -1:, :]
+                    logits = submods["lm_head"](last_hidden)[0, 0]
 
                 if torch.cuda.is_available():
-                    torch.cuda.reset_peak_memory_stats()
                     torch.cuda.synchronize()
-                t0 = time.perf_counter()
-                lm_kwargs = {
-                    "inputs_embeds": delta_embeds,
-                    "attention_mask": inc_attn,
-                    "position_ids": delta_pos,
-                    cache_kwarg_name: past_kv,
-                    "cache_position": cache_pos,
-                    "use_cache": True,
-                }
-                lm_out = submods["language_model"](**lm_kwargs)
-                last_hidden = lm_out.last_hidden_state[:, -1:, :]
-                logits = submods["lm_head"](last_hidden)[0, 0]
-                if torch.cuda.is_available():
-                    torch.cuda.synchronize()
-                ttft2_ms = (time.perf_counter() - t0) * 1000.0
+                dec2_ms = (time.perf_counter() - t0) * 1000.0
                 peak2_mb = (
                     float(torch.cuda.max_memory_allocated() / (1024.0 * 1024.0))
                     if torch.cuda.is_available()
                     else 0.0
                 )
-                opt_logits = {
-                    letter: float(logits[tok_id].item())
-                    for letter, tok_id in option_token_ids.items()
-                }
-                pred_letter, vlm_entropy = extract_option_choice(opt_logits)
-                return pred_letter, vlm_entropy, ttft2_ms, total_len, peak2_mb
+                pred_letter, vlm_entropy, opt_logits, is_invalid = _score_logits(logits)
+                return pred_letter, vlm_entropy, opt_logits, is_invalid, dec2_ms, total_len, peak2_mb
+
+            def _run_append_recall(
+                pass1_keep_mask: np.ndarray,
+                recalled_vis_indices: np.ndarray,
+                past_kv: Any,
+                use_in_flight: bool = False,
+            ) -> tuple[str, float, dict[str, float], bool, float, int, float]:
+                """Approximate append-only recall (keeps Pass-1 visual prefix, appends recalled+tail)."""
+                prefix_vis_len = int(np.sum(pass1_keep_mask[: last_vis + 1]))
+                tail_len = int(np.sum(pass1_keep_mask[last_vis + 1 :]))
+                if past_kv is None or not hasattr(past_kv, "crop") or recalled_vis_indices.size == 0:
+                    raise RuntimeError("Incremental KV crop unsupported")
+
+                _crop_kv_cache(past_kv, tail_len, prefix_vis_len)
+                delta_mask_np = np.zeros_like(pass1_keep_mask)
+                delta_mask_np[vis_pos[recalled_vis_indices]] = True
+                delta_mask_np[last_vis + 1 :] = True
+                delta_t = torch.from_numpy(delta_mask_np).to(device=inputs_embeds.device)
+                delta_pos = position_ids[:, :, delta_t] if position_ids.ndim == 3 else position_ids[:, delta_t]
+                delta_len = int(delta_t.sum().item())
+                total_len = prefix_vis_len + delta_len
+                cache_pos = torch.arange(prefix_vis_len, total_len, device=inputs_embeds.device, dtype=torch.long)
+
+                if use_in_flight and probe_layer > 0 and probe_state is not None:
+                    delta_h = probe_state["probe_hidden"][:, delta_t, :]
+                    if torch.cuda.is_available():
+                        torch.cuda.reset_peak_memory_stats()
+                        torch.cuda.synchronize()
+                    t0 = time.perf_counter()
+                    logits, _ = _run_layers_from_probe(
+                        submods["language_model"],
+                        submods["lm_head"],
+                        delta_h,
+                        delta_pos,
+                        probe_layer + 1,
+                        past_key_values=past_kv,
+                        cache_position=cache_pos,
+                        use_cache=True,
+                        cache_kwarg_name=cache_kwarg_name,
+                    )
+                else:
+                    delta_embeds = inputs_embeds[:, delta_t, :]
+                    inc_attn = torch.ones((1, total_len), dtype=attention_mask.dtype, device=attention_mask.device)
+                    if torch.cuda.is_available():
+                        torch.cuda.reset_peak_memory_stats()
+                        torch.cuda.synchronize()
+                    t0 = time.perf_counter()
+                    lm_kwargs = {
+                        "inputs_embeds": delta_embeds,
+                        "attention_mask": inc_attn,
+                        "position_ids": delta_pos,
+                        cache_kwarg_name: past_kv,
+                        "cache_position": cache_pos,
+                        "use_cache": True,
+                    }
+                    lm_out = submods["language_model"](**lm_kwargs)
+                    last_hidden = lm_out.last_hidden_state[:, -1:, :]
+                    logits = submods["lm_head"](last_hidden)[0, 0]
+
+                if torch.cuda.is_available():
+                    torch.cuda.synchronize()
+                dec2_ms = (time.perf_counter() - t0) * 1000.0
+                peak2_mb = (
+                    float(torch.cuda.max_memory_allocated() / (1024.0 * 1024.0))
+                    if torch.cuda.is_available()
+                    else 0.0
+                )
+                pred_letter, vlm_entropy, opt_logits, is_invalid = _score_logits(logits)
+                return pred_letter, vlm_entropy, opt_logits, is_invalid, dec2_ms, total_len, peak2_mb
 
             full_cached_rec: dict[str, Any] | None = None
             for m_name, compressor in registry.items():
+                uses_probe = m_name not in ("FullMemoryBaseline", "UniformTemporalPruner")
+                allow_inflight = bool(
+                    in_flight_prune
+                    and uses_probe
+                    and m_name != "SimilarityMergePruner"
+                    and probe_layer > 0
+                )
+
                 for ratio in eval_budgets:
                     if m_name == "FullMemoryBaseline" and full_cached_rec is not None:
                         rec = dict(full_cached_rec, budget_ratio=ratio)
@@ -859,57 +1206,189 @@ def run_videomme_cloud_eval(
                         pred_f.write(json.dumps(rec, ensure_ascii=False) + "\n")
                         continue
 
-                    budget = num_vis if m_name == "FullMemoryBaseline" else max(1, int(round(num_vis * ratio)))
-                    active_batch = raw_batch if m_name == "SimilarityMergePruner" else batch
-                    res = compressor.compress(active_batch, query_embedding=query_np, budget=budget)
+                    if uses_probe:
+                        pstate = _ensure_probe_state()
+                        active_batch = pstate["raw_batch"] if m_name == "SimilarityMergePruner" else pstate["batch"]
+                        query_arg = pstate["query_np"]
+                        probe_ms = pstate["probe_ms"]
+                        probe_peak_mb = pstate["probe_peak_mb"]
+                    else:
+                        active_batch = minimal_batch
+                        query_arg = None
+                        probe_ms = 0.0
+                        probe_peak_mb = 0.0
+
+                    if m_name == "FullMemoryBaseline":
+                        budget = num_vis
+                    elif m_name == "Ablation_Fixed15":
+                        nominal_b = max(1, int(round(num_vis * ratio)))
+                        recall_b = (
+                            min(max(1, int(np.floor(nominal_b * 0.25))), max(nominal_b - 1, 0))
+                            if nominal_b >= 2
+                            else 0
+                        )
+                        budget = max(1, nominal_b - recall_b)
+                    else:
+                        budget = max(1, int(round(num_vis * ratio)))
+
+                    t_sel0 = time.perf_counter()
+                    res = compressor.compress(active_batch, query_embedding=query_arg, budget=budget)
                     keep_mask = build_keep_mask_from_visual_indices(visual_mask_np, res.kept_indices)
                     override = res.compressed_tokens if m_name == "SimilarityMergePruner" else None
+                    select_ms = (time.perf_counter() - t_sel0) * 1000.0
 
-                    pred_letter, vlm_entropy, ttft_ms, kv_tokens, peak_mb, past_kv = _run_prefill(
-                        keep_mask, override_vis=override
-                    )
+                    (
+                        pass1_pred,
+                        pass1_entropy,
+                        pass1_logits,
+                        is_invalid1,
+                        dec_ms,
+                        kv_tokens,
+                        peak_mb,
+                        past_kv,
+                        pruning_mode,
+                    ) = _run_prefill(keep_mask, override_vis=override, use_in_flight=allow_inflight)
 
-                    # Genuine Pass-2 recall when DeconfoundedMemoryCompressor's VLM uncertainty is high.
+                    pred_letter = pass1_pred
+                    vlm_entropy = pass1_entropy
+                    pass2_logits: dict[str, float] | None = None
+                    is_invalid = is_invalid1
+                    pass1_kept_count = res.kept_count
+                    pass2_added_count = 0
                     pass2_triggered = False
-                    if (
-                        isinstance(compressor, DeconfoundedMemoryCompressor)
-                        and compressor.use_uncertainty_recall
-                        and not res.recall_triggered
-                        and vlm_entropy > compressor.uncertainty_threshold
-                    ):
+                    recall_path = "none"
+
+                    should_trigger_pass2 = False
+                    ext_unc_arg = pass1_entropy
+                    if isinstance(compressor, DeconfoundedMemoryCompressor) and compressor.use_uncertainty_recall:
+                        if m_name == "Ablation_RandomRecall" and not res.recall_triggered:
+                            digest = hashlib.sha256(f"{item['question_id']}:{ratio}".encode("utf-8")).digest()
+                            u_rand = int.from_bytes(digest[:4], "little") / float(2**32)
+                            should_trigger_pass2 = u_rand < 0.383
+                            ext_unc_arg = 1.0
+                        elif not res.recall_triggered and not is_invalid1 and pass1_entropy > compressor.uncertainty_threshold:
+                            should_trigger_pass2 = True
+
+                    if should_trigger_pass2:
+                        t_sel2 = time.perf_counter()
                         res2 = compressor.compress(
-                            batch,
-                            query_embedding=query_np,
+                            active_batch,
+                            query_embedding=query_arg,
                             budget=budget,
-                            external_uncertainty=vlm_entropy,
+                            external_uncertainty=ext_unc_arg,
                         )
+                        select_ms += (time.perf_counter() - t_sel2) * 1000.0
+
                         if res2.kept_count > res.kept_count:
                             pass2_triggered = True
+                            pass2_added_count = int(res2.kept_count - res.kept_count)
                             recalled_extra = np.setdiff1d(res2.kept_indices, res.kept_indices)
-                            try:
-                                pred_letter, vlm_entropy, ttft2_ms, kv_tokens, peak_mb2 = _run_incremental_recall(
-                                    keep_mask, recalled_extra, past_kv
-                                )
-                            except Exception as exc:
-                                if not warned_inc_fallback:
-                                    print(
-                                        f"[cloud][warn] Incremental KV recall fallback: "
-                                        f"{type(exc).__name__}: {exc}"
+                            keep_mask2 = build_keep_mask_from_visual_indices(visual_mask_np, res2.kept_indices)
+                            use_inf2 = pruning_mode == "in_flight_layer2"
+
+                            if m_name == "Deconfounded_AppendRecall":
+                                try:
+                                    (
+                                        pred_letter,
+                                        vlm_entropy,
+                                        pass2_logits,
+                                        is_invalid,
+                                        dec2_ms,
+                                        kv_tokens,
+                                        peak_mb2,
+                                    ) = _run_append_recall(
+                                        keep_mask, recalled_extra, past_kv, use_in_flight=use_inf2
                                     )
-                                    warned_inc_fallback = True
-                                keep_mask2 = build_keep_mask_from_visual_indices(
-                                    visual_mask_np, res2.kept_indices
+                                    recall_path = "approx_append"
+                                except Exception as exc:
+                                    if not warned_inc_fallback:
+                                        print(
+                                            f"[cloud][warn] Append recall fallback: "
+                                            f"{type(exc).__name__}: {exc}"
+                                        )
+                                        warned_inc_fallback = True
+                                    (
+                                        pred_letter,
+                                        vlm_entropy,
+                                        pass2_logits,
+                                        is_invalid,
+                                        dec2_ms,
+                                        kv_tokens,
+                                        peak_mb2,
+                                        past_kv2,
+                                        _,
+                                    ) = _run_prefill(keep_mask2, use_in_flight=use_inf2)
+                                    del past_kv2
+                                    recall_path = "exact_full_recompute"
+                            else:
+                                shared_prefix_len, trim_len, suffix_mask = compute_exact_recall_prefix_plan(
+                                    keep_mask, keep_mask2
                                 )
-                                pred_letter, vlm_entropy, ttft2_ms, kv_tokens, peak_mb2, past_kv2 = _run_prefill(
-                                    keep_mask2
-                                )
-                                del past_kv2
-                            ttft_ms += ttft2_ms
+                                if shared_prefix_len > 0 and past_kv is not None and hasattr(past_kv, "crop"):
+                                    try:
+                                        (
+                                            pred_letter,
+                                            vlm_entropy,
+                                            pass2_logits,
+                                            is_invalid,
+                                            dec2_ms,
+                                            kv_tokens,
+                                            peak_mb2,
+                                        ) = _run_exact_prefix_recall(
+                                            shared_prefix_len,
+                                            trim_len,
+                                            suffix_mask,
+                                            past_kv,
+                                            use_in_flight=use_inf2,
+                                        )
+                                        recall_path = "exact_prefix_reuse"
+                                    except Exception as exc:
+                                        if not warned_inc_fallback:
+                                            print(
+                                                f"[cloud][warn] Exact prefix KV recall fallback: "
+                                                f"{type(exc).__name__}: {exc}"
+                                            )
+                                            warned_inc_fallback = True
+                                        (
+                                            pred_letter,
+                                            vlm_entropy,
+                                            pass2_logits,
+                                            is_invalid,
+                                            dec2_ms,
+                                            kv_tokens,
+                                            peak_mb2,
+                                            past_kv2,
+                                            _,
+                                        ) = _run_prefill(keep_mask2, use_in_flight=use_inf2)
+                                        del past_kv2
+                                        recall_path = "exact_full_recompute"
+                                else:
+                                    (
+                                        pred_letter,
+                                        vlm_entropy,
+                                        pass2_logits,
+                                        is_invalid,
+                                        dec2_ms,
+                                        kv_tokens,
+                                        peak_mb2,
+                                        past_kv2,
+                                        _,
+                                    ) = _run_prefill(keep_mask2, use_in_flight=use_inf2)
+                                    del past_kv2
+                                    recall_path = "exact_full_recompute"
+
+                            dec_ms += dec2_ms
                             peak_mb = max(peak_mb, peak_mb2)
                             res = res2
                     del past_kv
 
-                    correct = float(pred_letter == item["answer"])
+                    if is_invalid:
+                        invalid_logit_count += 1
+                    end_to_end_ms = probe_ms + select_ms + dec_ms
+                    peak_vram_mb = max(probe_peak_mb, peak_mb) if uses_probe else peak_mb
+                    total_kv_saving = estimate_total_kv_saving(full_seq_len, kv_tokens)
+                    correct = 0.0 if is_invalid else float(pred_letter == item["answer"])
+
                     rec = {
                         "question_id": item["question_id"],
                         "video_id": item["video_id"],
@@ -919,49 +1398,87 @@ def run_videomme_cloud_eval(
                         "answer": item["answer"],
                         "pred": pred_letter,
                         "correct": correct,
+                        "non_finite_logits": is_invalid,
+                        "pass1_pred": pass1_pred,
+                        "pass1_entropy": pass1_entropy,
+                        "pass1_logits": pass1_logits,
+                        "pass2_logits": pass2_logits,
                         "vlm_entropy": vlm_entropy,
-                        "ttft_ms": ttft_ms,
+                        "recall_path": recall_path,
+                        "pruning_mode": pruning_mode,
+                        "probe_ms": probe_ms,
+                        "select_ms": select_ms,
+                        "decoder_ms": dec_ms,
+                        "end_to_end_ms": end_to_end_ms,
+                        "ttft_ms": dec_ms,
+                        "full_seq_len": full_seq_len,
                         "kv_tokens": kv_tokens,
+                        "total_kv_saving_ratio": total_kv_saving,
                         "kept_visual_tokens": res.kept_count,
+                        "pass1_kept_count": pass1_kept_count,
+                        "pass2_added_count": pass2_added_count,
                         "original_visual_tokens": res.original_count,
                         "compression_ratio": res.compression_ratio,
-                        "kv_saving_ratio": res.kv_saving_ratio,
-                        "peak_vram_mb": peak_mb,
+                        "kv_saving_ratio": total_kv_saving,
+                        "peak_vram_mb": peak_vram_mb,
                         "recall_triggered": bool(res.recall_triggered or pass2_triggered),
+                        "internal_recall_triggered": bool(res.recall_triggered),
+                        "external_pass2_triggered": bool(pass2_triggered),
+                        "timestamp_fallback": ts_fallback,
                     }
                     if m_name == "FullMemoryBaseline":
                         full_cached_rec = rec
                     metrics_store[(m_name, ratio)].append(rec)
                     pred_f.write(json.dumps(rec, ensure_ascii=False) + "\n")
 
+            if probe_state is not None:
+                del probe_state
+                if torch.cuda.is_available():
+                    torch.cuda.empty_cache()
+
             if (q_idx + 1) % 5 == 0 or q_idx + 1 == len(items):
                 print(f"[cloud] Processed {q_idx + 1}/{len(items)} questions")
 
-    # Aggregate 3D metrics & speedup relative to FullMemoryBaseline (or max TTFT if Full absent)
-    full_ttft = (
-        float(np.mean([r["ttft_ms"] for r in metrics_store[("FullMemoryBaseline", primary_ratio)]]))
+    # Aggregate 3D metrics & speedups relative to FullMemoryBaseline (or max E2E/decoder if Full absent)
+    full_e2e = (
+        float(np.mean([r["end_to_end_ms"] for r in metrics_store[("FullMemoryBaseline", primary_ratio)]]))
         if ("FullMemoryBaseline", primary_ratio) in metrics_store
-        else None
+        else float(max(np.mean([r["end_to_end_ms"] for r in metrics_store[(m, primary_ratio)]]) for m in registry))
     )
-    if full_ttft is None:
-        all_ttfts = [np.mean([r["ttft_ms"] for r in metrics_store[(m, primary_ratio)]]) for m in registry]
-        full_ttft = float(max(all_ttfts))
+    full_dec = (
+        float(np.mean([r["decoder_ms"] for r in metrics_store[("FullMemoryBaseline", primary_ratio)]]))
+        if ("FullMemoryBaseline", primary_ratio) in metrics_store
+        else float(max(np.mean([r["decoder_ms"] for r in metrics_store[(m, primary_ratio)]]) for m in registry))
+    )
 
     primary_records: list[dict[str, Any]] = []
+    by_budget: dict[str, dict[str, float]] = {}
+    for b in eval_budgets:
+        by_budget[f"{b:.2f}"] = {
+            m_name: float(np.mean([r["correct"] for r in metrics_store[(m_name, b)]]))
+            for m_name in registry
+        }
+
     for m_name in registry:
         recs = metrics_store[(m_name, primary_ratio)]
-        auabc = compute_auabc(
-            list(budget_ratios),
-            [float(np.mean([r["correct"] for r in metrics_store[(m_name, b)]])) for b in budget_ratios],
-        )
-        mean_ttft = float(np.mean([r["ttft_ms"] for r in recs]))
+        auabc: float | None
+        if m_name == "FullMemoryBaseline":
+            auabc = None
+        else:
+            auabc = compute_auabc(
+                list(budget_ratios),
+                [float(np.mean([r["correct"] for r in metrics_store[(m_name, b)]])) for b in budget_ratios],
+            )
+        mean_dec = float(np.mean([r["decoder_ms"] for r in recs]))
+        mean_e2e = float(np.mean([r["end_to_end_ms"] for r in recs]))
         primary_records.append(
             {
                 "method": m_name,
                 "budget_ratio": primary_ratio,
                 "accuracy": float(np.mean([r["correct"] for r in recs])),
                 "compression_ratio": float(np.mean([r["compression_ratio"] for r in recs])),
-                "kv_saving_ratio": float(np.mean([r["kv_saving_ratio"] for r in recs])),
+                "total_kv_saving_ratio": float(np.mean([r["total_kv_saving_ratio"] for r in recs])),
+                "kv_saving_ratio": float(np.mean([r["total_kv_saving_ratio"] for r in recs])),
                 "prefill_flops_reduction": float(
                     np.mean(
                         [
@@ -972,8 +1489,11 @@ def run_videomme_cloud_eval(
                         ]
                     )
                 ),
-                "ttft_ms": mean_ttft,
-                "speedup": float(full_ttft / max(mean_ttft, 1e-6)),
+                "decoder_ms": mean_dec,
+                "dec_speedup": float(full_dec / max(mean_dec, 1e-6)),
+                "end_to_end_ms": mean_e2e,
+                "ttft_ms": mean_dec,
+                "speedup": float(full_e2e / max(mean_e2e, 1e-6)),
                 "peak_vram_mb": float(np.max([r["peak_vram_mb"] for r in recs])),
                 "auabc": auabc,
                 "recall_trigger_rate": float(np.mean([r["recall_triggered"] for r in recs])),
@@ -1016,11 +1536,16 @@ def run_videomme_cloud_eval(
         "mode": "cloud",
         "model": model_name,
         "manifest": str(manifest_path),
+        "manifest_sha256": manifest_sha256,
+        "probe_layer": probe_layer,
+        "in_flight_prune": in_flight_prune,
+        "invalid_logit_count": invalid_logit_count,
         "num_questions": len(items),
         "num_videos": len({it["video_id"] for it in items}),
         "primary_budget_ratio": primary_ratio,
         "budget_ratios": list(budget_ratios),
         "methods": pareto_records,
+        "by_budget": by_budget,
         "by_duration": by_duration,
         "paired_statistics": stats_comparisons,
     }
@@ -1032,22 +1557,23 @@ def run_videomme_cloud_eval(
     md_lines = [
         "# Video-MME Cloud GPU Evaluation Report",
         "",
-        f"- Model: `{model_name}` (`{dtype_name}`)",
-        f"- Questions: `{len(items)}` across `{summary['num_videos']}` independent videos",
+        f"- Model: `{model_name}` (`{dtype_name}`), `probe_layer={probe_layer}`, `in_flight_prune={in_flight_prune}`",
+        f"- Questions: `{len(items)}` across `{summary['num_videos']}` independent videos (`manifest_sha256={manifest_sha256[:12]}`)",
         f"- Primary Budget Ratio: `{primary_ratio:.0%}` (AUABC grid: `{list(budget_ratios)}`)",
         "",
-        "## 1. Main Comparison (3D Pareto: Accuracy × Compression × Real TTFT Speedup)",
+        "## 1. Main Comparison (3D Pareto: Accuracy × Vis. Del. × End-to-End Speedup)",
         "",
-        "| Method | Acc ↑ | Token Comp. ↑ | FLOPs Red. ↑ | TTFT (ms) ↓ | Speedup ↑ | Peak VRAM (MB) ↓ | Recall % | AUABC ↑ | Pareto |",
-        "|---|---:|---:|---:|---:|---:|---:|---:|---:|:---:|",
+        "| Method | Acc ↑ | Vis. Del. ↑ | Total KV Sav. ↑ | Dec. (ms) ↓ | E2E (ms) ↓ | E2E Spd ↑ | Peak VRAM (MB) ↓ | Recall % | AUABC ↑ | Pareto |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|:---:|",
     ]
     for r in pareto_records:
         star = "YES" if r["is_pareto_optimal"] else "-"
+        auabc_str = "-" if r["auabc"] is None else f"{r['auabc']:.3f}"
         md_lines.append(
             f"| `{r['method']}` | {r['accuracy']:.3f} | {r['compression_ratio']:.1%} | "
-            f"{r['prefill_flops_reduction']:.1%} | {r['ttft_ms']:.2f} | "
-            f"{r['speedup']:.2f}x | {r['peak_vram_mb']:.1f} | "
-            f"{r['recall_trigger_rate']:.1%} | {r['auabc']:.3f} | {star} |"
+            f"{r['total_kv_saving_ratio']:.1%} | {r['decoder_ms']:.2f} | "
+            f"{r['end_to_end_ms']:.2f} | {r['speedup']:.2f}x | {r['peak_vram_mb']:.1f} | "
+            f"{r['recall_trigger_rate']:.1%} | {auabc_str} | {star} |"
         )
 
     if stats_comparisons:
@@ -1056,8 +1582,8 @@ def run_videomme_cloud_eval(
                 "",
                 "## 2. Video-Grouped Paired Significance (vs Baselines)",
                 "",
-                "| Comparison | Mean ΔAcc | 95% Bootstrap CI | McNemar p-value |",
-                "|---|---:|---|---:|",
+                "| Comparison | Mean ΔAcc | 95% Bootstrap CI | Perm. p-value | McNemar p-value |",
+                "|---|---:|---|---:|---:|",
             ]
         )
         for cname, cval in stats_comparisons.items():
@@ -1065,7 +1591,7 @@ def run_videomme_cloud_eval(
             mc = cval["mcnemar"]
             md_lines.append(
                 f"| `{cname}` | {bs['mean_delta']:+.3f} | "
-                f"[{bs['ci_low']:+.3f}, {bs['ci_high']:+.3f}] | {mc['p_value']:.4f} |"
+                f"[{bs['ci_low']:+.3f}, {bs['ci_high']:+.3f}] | {bs['p_value']:.4f} | {mc['p_value']:.4f} |"
             )
 
     if len(by_duration) > 1:

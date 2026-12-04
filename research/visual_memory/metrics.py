@@ -11,14 +11,22 @@ from scipy.stats import binomtest
 def estimate_prefill_flops_reduction(original_tokens: int, kept_tokens: int) -> float:
     """Estimates theoretical attention prefill FLOPs reduction (1 - (K / N)^2).
 
-    Self-attention scales quadratically with context length during prefill;
-    for linear/FFN layers the saving is linear ``1 - K / N``. Reporting
-    quadratic attention reduction cleanly captures prefill acceleration.
+    Note: this proxy measures visual-only quadratic self-attention scaling
+    (1 - (K_vis / N_vis)^2) and omits text tokens, FFN layers, vision encoder,
+    shallow probing, and secondary recall passes.
     """
     if original_tokens <= 0:
         return 0.0
     ratio = min(max(float(kept_tokens) / float(original_tokens), 0.0), 1.0)
     return float(1.0 - ratio * ratio)
+
+
+def estimate_total_kv_saving(full_seq_len: int, kept_seq_len: int) -> float:
+    """Computes actual full-sequence KV cache length saving (1 - L_kept / L_full)."""
+    if full_seq_len <= 0:
+        return 0.0
+    ratio = min(max(float(kept_seq_len) / float(full_seq_len), 0.0), 1.0)
+    return float(1.0 - ratio)
 
 
 def compute_auabc(budgets: Sequence[float], accuracies: Sequence[float]) -> float:
@@ -98,8 +106,12 @@ def grouped_paired_bootstrap(
         raise ValueError("inputs must be non-empty")
 
     unique_groups = np.unique(g)
-    group_deltas = np.array(
-        [np.mean(a[g == gid] - b[g == gid]) for gid in unique_groups],
+    group_delta_sums = np.array(
+        [np.sum(a[g == gid] - b[g == gid]) for gid in unique_groups],
+        dtype=np.float64,
+    )
+    group_counts = np.array(
+        [np.sum(g == gid) for gid in unique_groups],
         dtype=np.float64,
     )
     observed_delta = float(np.mean(a - b))
@@ -107,12 +119,22 @@ def grouped_paired_bootstrap(
     rng = np.random.default_rng(seed)
     m = unique_groups.size
     boot_indices = rng.integers(0, m, size=(n_boot, m))
-    boot_deltas = np.mean(group_deltas[boot_indices], axis=1)
+    boot_deltas = np.sum(group_delta_sums[boot_indices], axis=1) / np.maximum(
+        np.sum(group_counts[boot_indices], axis=1), 1.0
+    )
     ci_low, ci_high = np.percentile(boot_deltas, [2.5, 97.5])
-    # Two-sided bootstrap p-value against null delta == 0.
-    p_pos = float(np.mean(boot_deltas >= 0.0))
-    p_neg = float(np.mean(boot_deltas <= 0.0))
-    p_two_sided = min(1.0, 2.0 * min(p_pos, p_neg))
+
+    # Cluster-level paired sign-flip randomization test under H0.
+    total_count = float(np.sum(group_counts))
+    if m <= 16:
+        signs = np.array(
+            [[1.0 if (mask >> bit) & 1 else -1.0 for bit in range(m)] for mask in range(1 << m)],
+            dtype=np.float64,
+        )
+    else:
+        signs = rng.choice([-1.0, 1.0], size=(10000, m))
+    perm_deltas = (signs @ group_delta_sums) / max(total_count, 1.0)
+    p_two_sided = float(np.mean(np.abs(perm_deltas) >= abs(observed_delta) - 1e-12))
 
     return {
         "n_items": float(g.size),
@@ -120,7 +142,7 @@ def grouped_paired_bootstrap(
         "mean_delta": observed_delta,
         "ci_low": float(ci_low),
         "ci_high": float(ci_high),
-        "p_value": float(p_two_sided),
+        "p_value": p_two_sided,
     }
 
 

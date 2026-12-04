@@ -45,7 +45,7 @@
   - vs `AttentionTopKPruner`（FastV 类）：**`+0.067`**（**`95% CI [+0.017, +0.133]` 严格不跨零**，`p=0.2891`）；
   - vs `SimilarityMergePruner`（VisionZip 类）：**`+0.050`**（`95% CI [+0.000, +0.100]`，`p=0.4531`）。
 - **关键科学洞察**：
-  1. `Recall %` 从 `100.0%` 降至 `61.7%`，Token 压缩率提至 `81.9%`，AUABC 较 v1 提升 `+0.010`；
+  1. `Recall %` 从 `100.0%` 降至 `61.7%`，Token 压缩率提至 `81.9%`，AUABC 较同轮浅层 `Deconfounded_v1_Flat`（`0.521`）提升 `+0.010`（跨轮对比 Run 1 原版 `0.529` 为 `+0.002`）；
   2. **空间连贯性瓶颈**：`UniformTemporalPruner` 在 20% 预算下相当于每帧保留均匀空间步长的 20 个 Patch，维持了完整 2D 空间结构；而 v2 `min_tokens_per_frame=1` 在非重点帧仅保留 1 个孤立 Patch，破坏了帧内 2D 空间可读性；
   3. **Pass-2 延迟代价**：`uncertainty_threshold=0.55` 对四选一过于敏感，导致 61.7% 样本重跑整轮 Prefill，把平均 TTFT 从 `104 ms` 拉升至 `150.39 ms`。
 
@@ -101,12 +101,12 @@
 | `DeconfoundedMemoryCompressor` (v4.1) | 0.500 | **83.4%** | **97.2%** | 118.22 | 3.56x | 16216.1 | 31.7% | 0.527 | YES |
 
 - **两项决定性结论**：
-  1. **方法选型拍板**：在 Layer-2 余弦空间下，`Deconfounded_v2_TokenCov`（每帧保底 1 个高分 Token + 剩余全局聚焦）再次稳定取得全场最高 **`0.550`** Acc 与 **`83.1%`** 压缩率，显著优于 40% 均匀骨架（v4.1 `0.500`）与全部压缩基线，正式晋升为默认主方法 `DeconfoundedMemoryCompressor`；
+  1. **方法选型拍板**：在 Layer-2 余弦空间下，`Deconfounded_v2_TokenCov`（每帧保底 1 个高分 Token + 剩余全局聚焦）再次稳定取得全场最高 **`0.550`**（`33/60`）点估计准确率与 **`83.1%`** 压缩率，点估计高于 40% 均匀骨架（v4.1 `0.500`）与全部压缩基线（McNemar 精确检验 `p >= 0.25`），正式晋升为默认主方法 `DeconfoundedMemoryCompressor`；
   2. **捕获增量 KV-Cache 精确报错**：日志明确打印 `ValueError: Calling crop with a positive value (429) is not supported. Please use a negative integer...`，证实 Transformers 5.24.1 `DynamicCache.crop()` 需传入负整数 `-tail_len` 裁剪尾部，此前均因正数参数回退为全量重算。
 
 ---
 
-## Run 6 · 真正增量 KV-Cache 回查（`crop(-tail_len)`）全维度制霸（2026-12-04，提交 `949272b`）
+## Run 6 · 真正增量 KV-Cache 回查（`crop(-tail_len)`）开发集点估计领先
 
 | Method | Acc ↑ | Token Comp. ↑ | FLOPs Red. ↑ | TTFT (ms) ↓ | Speedup ↑ | Peak VRAM (MB) ↓ | Recall % | AUABC ↑ | Pareto |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|:---:|
@@ -117,10 +117,19 @@
 | **`DeconfoundedMemoryCompressor`** | **0.567** | **83.1%** | **97.1%** | **99.86** | **4.22x** | **16135.8** | 38.3% | 0.529 | **YES** |
 
 - **配对显著性（Run 6，20 视频聚类 Bootstrap）**：
-  - vs `AttentionTopKPruner`（FastV 类）：**`+0.100`**（**`95% CI [+0.033, +0.167]` 严格不跨零**，`p=0.0703`）；
-  - vs `SimilarityMergePruner`（VisionZip 类）：**`+0.083`**（**`95% CI [+0.017, +0.150]` 严格不跨零**，`p=0.1250`）；
+  - vs `AttentionTopKPruner`（FastV 类）：**`+0.100`**（`95% CI [+0.033, +0.167]`，逐题 McNemar `7 胜 1 负`, `p=0.0703`）；
+  - vs `SimilarityMergePruner`（VisionZip 类）：**`+0.083`**（`95% CI [+0.017, +0.150]`，逐题 McNemar `6 胜 1 负`, `p=0.1250`）；
   - vs `FullMemoryBaseline` / `UniformTemporalPruner`：**`+0.033`**（`95% CI [-0.033, +0.100]` / `[-0.033, +0.117]`）。
-- **关键里程碑**：增量 `past_kv.crop(-tail_len)` 零告警生效后，`DeconfoundedMemoryCompressor` 成为全表**唯一**三维 Pareto 最优方法——准确率 (`0.567`) 反超不压缩全量与所有基线，真实 TTFT 跌破 `100 ms` 达到 **`4.22x`** 加速，同时保持 **`83.1%`** 最高压缩率与 **`16135.8 MB`** 最低峰值显存。
+- **关键里程碑**：增量 `past_kv.crop(-tail_len)` 零告警生效后，`DeconfoundedMemoryCompressor` 在开发集 20% 预算点取得最高点估计准确率（`0.567`, `34/60`）与最短已计时解码器前向耗时（`99.86 ms`, `4.22x`），同时保持 `83.1%` 视觉 Token 删减率（注：端到端总耗时须计入浅层探测与选择开销，且 AUABC `0.529` 低于 `UniformTemporalPruner` 的 `0.556`）。
+
+---
+
+## Run 1–6 云端原始产物本地复核记录（2026-12-04）
+
+已从云端取回 `videomme_pilot_20v.jsonl` 与 Run 1–6 全部逐题 `predictions*.jsonl` 归档至 `research/results/visual_memory_pilot_archive/`，本地逐条复核结论如下：
+1. **开发集构成**：`60` 题分布于 `20` 个独立视频（严格每视频 `3` 题，无重复 `question_id`）；时长分布 `medium=27 / short=21 / long=12`；领域分布 `Knowledge=24 / Artistic Performance=12 / Sports Competition=9 / Life Record=9 / Film & Television=3 / Multilingual=3`。
+2. **Run 5 vs Run 6 差异定位**：在 `budget_ratio=0.2` 下，两轮仅 `3` 道触发回查的题答案发生变化，其中唯一影响正确率的题为 `251-1`（视频 `1sTQOxXFO44`, `short`, 标答 `B`）：Run 5（回退原序重算）预测 `C`（错），Run 6（末尾追加增量缓存）预测 `B`（对），直接解释了 `33/60 -> 34/60` 的净增 1 题；另两题 `389-3`（`B->C`）与 `434-1`（`D->B`）均仍为错误。
+3. **代码修正方向**：已按 [纠错记录.md](../../纠错记录.md) 将主方法默认回查改为**严格因果公共前缀复用**（`exact_prefix_reuse`，并保留 `Deconfounded_AppendRecall` 作独立近似变体对照），升级浅层探测为 **Layer-2 层内直接剪枝**（`--in-flight-prune`，含 `--no-in-flight-prune` 回退），并补齐端到端总延迟、含文本总 KV 节省率及 `Ablation_Fixed15` / `Ablation_RandomRecall` 对照。
 
 ---
 

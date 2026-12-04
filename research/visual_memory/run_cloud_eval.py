@@ -378,6 +378,7 @@ def run_cloud_eval(args: argparse.Namespace) -> None:
         dtype_name=args.dtype,
         probe_layer=int(args.probe_layer),
         use_gqa_attn=bool(args.use_gqa_attn),
+        in_flight_prune=bool(args.in_flight_prune),
     )
     print(
         f"[cloud] Completed {summary['num_questions']} questions across "
@@ -401,14 +402,22 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--dtype", choices=["bfloat16", "float16", "float32"], default="bfloat16")
     parser.add_argument("--probe-layer", type=int, default=2, help="Shallow LLM layer for cross-modal alignment")
     parser.add_argument("--use-gqa-attn", action="store_true", help="Use pre-RoPE GQA Q@K instead of residual cosine")
+    parser.add_argument(
+        "--in-flight-prune",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Prune in-flight after probe_layer (use --no-in-flight-prune for Layer-0 reslice)",
+    )
     return parser.parse_args(argv)
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     if args.mode == "dry-run":
+        budget_grid = tuple(float(x.strip()) for x in args.budget_grid.split(",") if x.strip())
         summary = run_dry_run(
             out_dir=Path(args.out_dir),
+            budget_ratios=budget_grid,
             primary_ratio=float(args.budget_ratio),
             num_episodes=int(args.num_episodes),
         )
