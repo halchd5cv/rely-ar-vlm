@@ -297,10 +297,10 @@
 | `PARITY-vm_pilot_path0_bf16_stratified.md` / `fp32.md` / `eager.md` (+ JSON) | 路径 0 `#04` 分层抽样、FP32 与 Eager 数值等价定位 | FP32+SDPA 6/6 全通过（`1.5e-5` / `1.9e-5`）；Eager 暴露 `l2_inflight` 缺显式因果掩码 |
 | `WALLCLOCK-vm_pilot_path0.md` / `wallclock_summary-vm_pilot_path0.json` | 路径 0 `#05/#06` 连续冷请求与同视频缓存命中墙钟 | 60 题，`ZeroProbe` 缓存命中 `122.07 ms`（`3.52x`），冷请求 `570.82 ms`（`1.54x`） |
 | `VISUAL_DEP-vm_pilot_path0.md` / `visual_dep_summary-vm_pilot_path0.json` | 路径 0 `#27` 视觉与时序依赖对照 | 60 题，`normal 32/60` vs `text_only 25/60` vs `mismatched 25/60` vs `shuffled 34/60` |
-| `PROBE1-vm_unseen_long32_128f.md` / `probe1_summary-vm_unseen_long32_128f.json` | 探针 1 v1（128 帧长视频，CPU 流式含首帧霸占） | 96 题，25% 档 `StreamingZeroProbe 45/96`（`1092 ms`），落后 `FastV 50/96` |
-| `PROBE1-vm_unseen_long32_128f_gpu_v2.md` / `probe1_summary-vm_unseen_long32_128f_gpu_v2.json` | 探针 1 v2（GPU 流式 + 反首帧霸占 + 衰减 + 锚点保底） | 96 题，25% 档 **`StreamingZeroProbe 51/96`（`358.5 ms`）**，同期 Uniform、FastV 分别答对 46、50 题，配对差区间均跨零 |
-| `PROBE2-vm_unseen_long32_128f.md` / `probe2_summary-vm_unseen_long32_128f.json` | 探针 2 帧数阶梯（16/32/48/64/128f）自适应重抽 | 96 题，32f–128f 全饱和在 `49/96`；自适应重抽全面不敌单遍 32f（`450.2 ms`） |
-| `PROBE2_RES-vm_unseen_long32_32f_280_560.md` / `probe2_res_summary-vm_unseen_long32_32f_280_560.json` | 探针 2 分辨率阶梯（32f，`280/392/560px`）升采样 | 96 题，`280px`（`51/96`）≥ `392px`（`51/96`）> `560px`（`49/96`），本轮升采样未提高总体准确率 |
+| `PROBE1-vm_unseen_long32_128f.md` / `probe1_summary-vm_unseen_long32_128f.json` / `probe1_predictions-vm_unseen_long32_128f.jsonl` | 探针 1 v1（128 帧长视频，CPU 流式含首帧霸占） | 576 行，96 题，25% 档 `StreamingZeroProbe 45/96`（`1092 ms`），落后 `FastV 50/96` |
+| `PROBE1-vm_unseen_long32_128f_gpu_v2.md` / `probe1_summary-vm_unseen_long32_128f_gpu_v2.json` / `probe1_predictions-vm_unseen_long32_128f_gpu_v2.jsonl` | 探针 1 v2（GPU 流式 + 反首帧霸占 + 衰减 + 锚点保底） | 576 行，96 题，25% 档 **`StreamingZeroProbe 51/96`（`358.5 ms`）**，同期 Uniform、FastV 分别答对 46、50 题，配对差区间均跨零 |
+| `PROBE2-vm_unseen_long32_128f.md` / `probe2_summary-vm_unseen_long32_128f.json` / `probe2_predictions-vm_unseen_long32_128f.jsonl` | 探针 2 帧数阶梯（16/32/48/64/128f）自适应重抽 | 480 行，96 题，32f–128f 全饱和在 `49/96`；自适应重抽全面不敌单遍 32f（`450.2 ms`） |
+| `PROBE2_RES-vm_unseen_long32_32f_280_560.md` / `probe2_res_summary-vm_unseen_long32_32f_280_560.json` / `probe2_res_predictions-vm_unseen_long32_32f_280_560.jsonl` | 探针 2 分辨率阶梯（32f，`280/392/560px`）升采样 | 288 行，96 题，`280px`（`51/96`）≥ `392px`（`51/96`）> `560px`（`49/96`），本轮升采样未提高总体准确率 |
 
 ---
 
