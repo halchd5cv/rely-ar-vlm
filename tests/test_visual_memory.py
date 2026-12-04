@@ -1300,12 +1300,30 @@ def test_streaming_zero_probe_budget_and_strict_prefix_causality() -> None:
     kept_prefix_only = select_streaming_zero_probe(vis_a[:12], prefix_ts, budget=6)
     vis_b = vis_a.copy()
     vis_b[12:] = rng.normal(size=(12, 16)).astype(np.float32)
-    # If we evaluate on the first 3 frames (t=0,1,2), outputs are strictly identical
     assert np.array_equal(
         select_streaming_zero_probe(vis_a[:12], prefix_ts, budget=6),
         select_streaming_zero_probe(vis_b[:12], prefix_ts, budget=6),
     )
     assert kept_prefix_only.size == 6
+
+    # 10-frame identical static video (20 tokens/frame, budget=40): frame 0 must NOT hog half the buffer,
+    # and every frame 0..9 must retain >= 1 anchor token.
+    static_vis = np.tile(np.array([[1.0] + [0.0] * 15], dtype=np.float32), (200, 1))
+    static_ts = np.repeat(np.arange(10, dtype=np.float32), 20)
+    kept_static = select_streaming_zero_probe(static_vis, static_ts, budget=40)
+    assert kept_static.shape == (40,)
+    counts_per_frame = np.bincount(static_ts[kept_static].astype(int), minlength=10)
+    assert int(counts_per_frame[0]) < 10
+    assert np.all(counts_per_frame >= 1)
+
+    # Torch tensor path (when torch is installed, e.g. on AutoDL) must match NumPy path identically
+    try:
+        import torch
+
+        assert np.array_equal(kept, select_streaming_zero_probe(torch.from_numpy(vis_a), ts, budget=6))
+        assert np.array_equal(kept_static, select_streaming_zero_probe(torch.from_numpy(static_vis), static_ts, budget=40))
+    except ImportError:
+        pass
 
 
 def test_probe2_adaptive_summary_and_wallclock_formula() -> None:
@@ -1355,3 +1373,52 @@ def test_probe2_adaptive_summary_and_wallclock_formula() -> None:
     assert abs(ad["mean_wall_ms"] - 450.0) < 1e-6
     assert abs(ad["avg_frames"] - (16.0 + 0.5 * 128.0)) < 1e-6
     assert ad["vs_single_pass"]["48f"]["wall_diff_ms"] == 150.0
+
+
+def test_probe2_resolution_summary_and_wallclock_formula() -> None:
+    from research.visual_memory.run_probes import summarize_probe2_resolution
+
+    records_by_res = {
+        280: [
+            {"video_id": "v1", "question_id": "q1", "correct": 0, "vlm_entropy": 0.90, "wall_ms": 200.0, "visual_tokens": 1920},
+            {"video_id": "v1", "question_id": "q2", "correct": 0, "vlm_entropy": 0.88, "wall_ms": 200.0, "visual_tokens": 1920},
+            {"video_id": "v2", "question_id": "q3", "correct": 1, "vlm_entropy": 0.30, "wall_ms": 200.0, "visual_tokens": 1920},
+            {"video_id": "v2", "question_id": "q4", "correct": 1, "vlm_entropy": 0.40, "wall_ms": 200.0, "visual_tokens": 1920},
+        ],
+        392: [
+            {"video_id": "v1", "question_id": "q1", "correct": 0, "vlm_entropy": 0.60, "wall_ms": 450.0, "visual_tokens": 3840},
+            {"video_id": "v1", "question_id": "q2", "correct": 1, "vlm_entropy": 0.50, "wall_ms": 450.0, "visual_tokens": 3840},
+            {"video_id": "v2", "question_id": "q3", "correct": 1, "vlm_entropy": 0.25, "wall_ms": 450.0, "visual_tokens": 3840},
+            {"video_id": "v2", "question_id": "q4", "correct": 1, "vlm_entropy": 0.30, "wall_ms": 450.0, "visual_tokens": 3840},
+        ],
+        560: [
+            {"video_id": "v1", "question_id": "q1", "correct": 1, "vlm_entropy": 0.20, "wall_ms": 900.0, "visual_tokens": 7680},
+            {"video_id": "v1", "question_id": "q2", "correct": 1, "vlm_entropy": 0.20, "wall_ms": 900.0, "visual_tokens": 7680},
+            {"video_id": "v2", "question_id": "q3", "correct": 1, "vlm_entropy": 0.20, "wall_ms": 900.0, "visual_tokens": 7680},
+            {"video_id": "v2", "question_id": "q4", "correct": 1, "vlm_entropy": 0.20, "wall_ms": 900.0, "visual_tokens": 7680},
+        ],
+    }
+    res = summarize_probe2_resolution(
+        records_by_res,
+        thresholds=(0.85,),
+        low_res=280,
+        high_res=560,
+        ref_res=(392, 560),
+        n_seeds=10,
+        seed=42,
+    )
+    sp = {r["frame_size"]: r for r in res["single_pass"]}
+    assert sp[280]["accuracy"] == 0.5
+    assert sp[392]["accuracy"] == 0.75
+    assert sp[560]["accuracy"] == 1.0
+
+    ad = res["adaptive"][0]
+    assert ad["route"] == "280px->560px"
+    assert ad["triggered"] == 2
+    assert ad["accuracy"] == 1.0
+    assert ad["wrong_to_right"] == 2 and ad["right_to_wrong"] == 0
+    # mean_wall_ms = mean([200+900, 200+900, 200, 200]) = 650.0
+    assert abs(ad["mean_wall_ms"] - 650.0) < 1e-6
+    assert abs(ad["mean_total_vis_tokens"] - 5760.0) < 1e-6
+    assert ad["vs_single_pass"]["392px"]["wall_diff_ms"] == 200.0
+    assert ad["vs_single_pass"]["560px"]["wall_diff_ms"] == -250.0
