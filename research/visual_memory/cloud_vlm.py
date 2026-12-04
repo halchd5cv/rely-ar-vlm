@@ -541,6 +541,44 @@ def _compute_frame_motion_weights_gpu(vis_tensor: Any, timestamps_np: np.ndarray
     return out
 
 
+def _compute_visual_distinctiveness_gpu(vis_tensor: Any) -> np.ndarray:
+    """Computes query-agnostic visual distinctiveness (0.5 * (1 - cos(x, mean))) on GPU."""
+    import torch
+
+    n = int(vis_tensor.shape[0])
+    if n == 0:
+        return np.empty(0, dtype=np.float32)
+
+    vis_f = vis_tensor.float()
+    vis_unit = vis_f / torch.clamp(torch.linalg.norm(vis_f, dim=1, keepdim=True), min=1e-8)
+    mean_vec = torch.mean(vis_unit, dim=0)
+    mean_unit = mean_vec / torch.clamp(torch.linalg.norm(mean_vec), min=1e-8)
+    distinct = torch.clamp(0.5 * (1.0 - torch.matmul(vis_unit, mean_unit)), 0.0, 1.0)
+    out = distinct.detach().cpu().numpy().astype(np.float32)
+    del vis_f, vis_unit, mean_vec, mean_unit, distinct
+    return out
+
+
+def extract_question_only_mask_np(
+    token_ids: np.ndarray,
+    question_token_ids: Sequence[int],
+    last_vis: int,
+) -> np.ndarray:
+    """Locates question stem tokens after `last_vis`, falling back to full text tail."""
+    ids = np.asarray(token_ids, dtype=np.int64).reshape(-1)
+    mask = np.zeros(ids.shape[0], dtype=bool)
+    tail_start = min(max(int(last_vis) + 1, 0), ids.shape[0])
+    q_arr = np.asarray(list(question_token_ids), dtype=np.int64).reshape(-1)
+    q_len = int(q_arr.size)
+    if q_len > 0 and tail_start + q_len <= ids.shape[0]:
+        for start in range(tail_start, ids.shape[0] - q_len + 1):
+            if np.array_equal(ids[start : start + q_len], q_arr):
+                mask[start : start + q_len] = True
+                return mask
+    mask[tail_start:] = True
+    return mask
+
+
 def _resolve_qwen_vl_submodules(model: Any) -> dict[str, Any]:
     """Resolves visual tower, language model, lm_head, and rope helper across Transformers 4/5."""
     inner = getattr(model, "model", model)
@@ -663,6 +701,7 @@ def _build_cloud_registry(method_names: Sequence[str] | None) -> dict[str, Any]:
         uncertainty_threshold=0.78,
     )
     fixed_kwargs = {k: v for k, v in best_kwargs.items() if k != "defer_recall_to_external"}
+    zero_probe_kwargs = {**best_kwargs, "use_query_relevance": False}
     all_methods: dict[str, Any] = {
         "FullMemoryBaseline": FullMemoryBaseline(),
         "UniformTemporalPruner": UniformTemporalPruner(),
@@ -670,6 +709,17 @@ def _build_cloud_registry(method_names: Sequence[str] | None) -> dict[str, Any]:
         "SimilarityMergePruner": SimilarityMergePruner(merge_threshold=0.90),
         "DeconfoundedMemoryCompressor": DeconfoundedMemoryCompressor(**best_kwargs),
         "Deconfounded_AppendRecall": DeconfoundedMemoryCompressor(**best_kwargs),
+        "Deconfounded_ZeroProbe": DeconfoundedMemoryCompressor(**zero_probe_kwargs),
+        "Deconfounded_ZeroProbe_Append": DeconfoundedMemoryCompressor(**zero_probe_kwargs),
+        "Deconfounded_ZeroProbe_SinglePass": DeconfoundedMemoryCompressor(
+            use_query_relevance=False,
+            use_redundancy_suppression=True,
+            use_action_grounding=True,
+            use_uncertainty_recall=False,
+            use_temporal_coverage=True,
+            min_tokens_per_frame=1,
+            defer_recall_to_external=False,
+        ),
         "Deconfounded_v4_Proportional": DeconfoundedMemoryCompressor(
             use_proportional_skeleton=True,
             skeleton_budget_share=0.40,
@@ -719,6 +769,7 @@ def run_videomme_cloud_eval(
     probe_layer: int = 2,
     use_gqa_attn: bool = False,
     in_flight_prune: bool = True,
+    question_only_query: bool = False,
 ) -> dict[str, Any]:
     """Runs real GPU inference + physical visual token pruning on Video-MME."""
     try:
@@ -868,6 +919,20 @@ def run_videomme_cloud_eval(
             text_tail_mask = torch.zeros_like(visual_mask_t)
             text_tail_mask[last_vis + 1 :] = True
 
+            query_pool_mask = text_tail_mask
+            if question_only_query:
+                q_text = str(item.get("question", "")).strip()
+                input_ids_np = input_ids[0].detach().cpu().numpy()
+                q_mask_np = None
+                for prefix in (" ", ""):
+                    q_ids = tokenizer.encode(prefix + q_text, add_special_tokens=False)
+                    cand_mask = extract_question_only_mask_np(input_ids_np, q_ids, last_vis)
+                    if int(np.sum(cand_mask)) < int(input_ids_np.shape[0] - (last_vis + 1)):
+                        q_mask_np = cand_mask
+                        break
+                if q_mask_np is not None and np.any(q_mask_np):
+                    query_pool_mask = torch.from_numpy(q_mask_np).to(device=visual_mask_t.device)
+
             minimal_batch = MemoryTokenBatch(
                 tokens=dummy_tokens_np,
                 timestamps=timestamps_np,
@@ -880,7 +945,46 @@ def run_videomme_cloud_eval(
                 torch.cuda.empty_cache()
 
             probe_state: dict[str, Any] | None = None
+            vit_state: dict[str, Any] | None = None
             raw_visual_np: np.ndarray | None = None
+
+            def _ensure_vit_zero_probe_state() -> dict[str, Any]:
+                nonlocal vit_state
+                if vit_state is not None:
+                    return vit_state
+
+                if torch.cuda.is_available():
+                    torch.cuda.reset_peak_memory_stats()
+                    torch.cuda.synchronize()
+                t_v0 = time.perf_counter()
+
+                vit_motion_np = _compute_frame_motion_weights_gpu(vis_feats, timestamps_np)
+                vit_nov_np, vit_max_sim_np = _compute_temporal_novelty_gpu(vis_feats, timestamps_np)
+                vit_distinct_np = _compute_visual_distinctiveness_gpu(vis_feats)
+
+                if torch.cuda.is_available():
+                    torch.cuda.synchronize()
+                vit_score_ms = (time.perf_counter() - t_v0) * 1000.0
+                vit_peak_mb = (
+                    float(torch.cuda.max_memory_allocated() / (1024.0 * 1024.0))
+                    if torch.cuda.is_available()
+                    else 0.0
+                )
+
+                vit_batch = MemoryTokenBatch(
+                    tokens=dummy_tokens_np,
+                    timestamps=timestamps_np,
+                    attention_scores=vit_distinct_np,
+                    action_weights=vit_motion_np,
+                    temporal_novelty=vit_nov_np,
+                    max_prior_sim=vit_max_sim_np,
+                )
+                vit_state = {
+                    "batch": vit_batch,
+                    "vit_score_ms": vit_score_ms,
+                    "vit_peak_mb": vit_peak_mb,
+                }
+                return vit_state
 
             def _ensure_probe_state() -> dict[str, Any]:
                 nonlocal probe_state
@@ -900,7 +1004,7 @@ def run_videomme_cloud_eval(
                         attention_mask=attention_mask,
                         position_ids=position_ids,
                         visual_mask_t=visual_mask_t,
-                        text_tail_mask=text_tail_mask,
+                        text_tail_mask=query_pool_mask,
                         probe_layer=probe_layer,
                     )
                 else:
@@ -924,7 +1028,7 @@ def run_videomme_cloud_eval(
                 if query_attn_np is not None:
                     query_rel_np = query_attn_np
                 else:
-                    q_t = probe_hidden[0, text_tail_mask].mean(dim=0).float()
+                    q_t = probe_hidden[0, query_pool_mask].mean(dim=0).float()
                     q_unit_t = q_t / torch.clamp(torch.linalg.norm(q_t), min=1e-8)
                     query_rel_np = torch.matmul(vis_unit_t, q_unit_t).detach().cpu().numpy().astype(np.float32)
 
@@ -1246,9 +1350,15 @@ def run_videomme_cloud_eval(
                 pred_letter, vlm_entropy, opt_logits, is_invalid = _score_logits(logits)
                 return pred_letter, vlm_entropy, opt_logits, is_invalid, dec2_ms, total_len, peak2_mb
 
+            zero_probe_methods = (
+                "Deconfounded_ZeroProbe",
+                "Deconfounded_ZeroProbe_Append",
+                "Deconfounded_ZeroProbe_SinglePass",
+            )
             full_cached_rec: dict[str, Any] | None = None
             for m_name, compressor in registry.items():
-                uses_probe = m_name not in ("FullMemoryBaseline", "UniformTemporalPruner")
+                is_zero_probe = m_name in zero_probe_methods
+                uses_probe = m_name not in ("FullMemoryBaseline", "UniformTemporalPruner", *zero_probe_methods)
                 allow_inflight = bool(
                     in_flight_prune
                     and uses_probe
@@ -1263,11 +1373,18 @@ def run_videomme_cloud_eval(
                         pred_f.write(json.dumps(rec, ensure_ascii=False) + "\n")
                         continue
 
+                    vit_score_ms = 0.0
                     if uses_probe:
                         pstate = _ensure_probe_state()
                         active_batch = pstate["batch"]
                         probe_ms = pstate["probe_ms"]
                         probe_peak_mb = pstate["probe_peak_mb"]
+                    elif is_zero_probe:
+                        vstate = _ensure_vit_zero_probe_state()
+                        active_batch = vstate["batch"]
+                        vit_score_ms = vstate["vit_score_ms"]
+                        probe_ms = 0.0
+                        probe_peak_mb = vstate["vit_peak_mb"]
                     else:
                         active_batch = minimal_batch
                         probe_ms = 0.0
@@ -1292,7 +1409,7 @@ def run_videomme_cloud_eval(
                     res = compressor.compress(active_batch, query_embedding=None, budget=budget)
                     keep_mask = build_keep_mask_from_visual_indices(visual_mask_np, res.kept_indices)
                     override = res.compressed_tokens if m_name == "SimilarityMergePruner" else None
-                    select_ms = (time.perf_counter() - t_sel0) * 1000.0
+                    select_ms = vit_score_ms + (time.perf_counter() - t_sel0) * 1000.0
 
                     (
                         pass1_pred,
@@ -1343,7 +1460,7 @@ def run_videomme_cloud_eval(
                             keep_mask2 = build_keep_mask_from_visual_indices(visual_mask_np, res2.kept_indices)
                             use_inf2 = pruning_mode == "in_flight_layer2"
 
-                            if m_name == "Deconfounded_AppendRecall":
+                            if m_name in ("Deconfounded_AppendRecall", "Deconfounded_ZeroProbe_Append"):
                                 try:
                                     (
                                         pred_letter,
@@ -1442,7 +1559,7 @@ def run_videomme_cloud_eval(
                     if is_invalid:
                         invalid_logit_count += 1
                     end_to_end_ms = probe_ms + select_ms + dec_ms
-                    peak_vram_mb = max(probe_peak_mb, peak_mb) if uses_probe else peak_mb
+                    peak_vram_mb = max(probe_peak_mb, peak_mb) if (uses_probe or is_zero_probe) else peak_mb
                     total_kv_saving = estimate_total_kv_saving(full_seq_len, kv_tokens)
                     correct = 0.0 if is_invalid else float(pred_letter == item["answer"])
 
@@ -1490,6 +1607,8 @@ def run_videomme_cloud_eval(
 
             if probe_state is not None:
                 del probe_state
+            if vit_state is not None:
+                del vit_state
             del vis_feats, inputs_embeds, attention_mask, position_ids
             if torch.cuda.is_available():
                 torch.cuda.empty_cache()
@@ -1597,6 +1716,7 @@ def run_videomme_cloud_eval(
         "manifest_sha256": manifest_sha256,
         "probe_layer": probe_layer,
         "in_flight_prune": in_flight_prune,
+        "question_only_query": question_only_query,
         "invalid_logit_count": invalid_logit_count,
         "num_questions": len(items),
         "num_videos": len({it["video_id"] for it in items}),

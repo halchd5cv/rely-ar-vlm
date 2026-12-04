@@ -137,3 +137,58 @@
 
 1. **零重叠防泄漏隔离**：通过 `prepare_videomme.py --exclude-manifest /root/autodl-tmp/datasets/videomme_pilot_20v.jsonl` 严格排除开发集这 20 个视频，从 `videos_chunked_02~05.zip` 构建全新未见测试集（`--duration all` 与 `--duration long` 分别输出全量基准表与 `short/medium/long` 分层表）。
 2. **完全冻结超参**：不作任何二次调参，直接跑全量 5 个主对比方法 + 4 项组件消融（`Ablation_wo_QueryRel`、`Ablation_wo_Redundancy`、`Ablation_wo_ActionPrior`、`Ablation_wo_UncRecall`）。
+
+---
+
+## Run 7 · 96 独立未见视频 / 288 题正式冻结测试（主对比 + 完整配平消融，2026-12-04）
+
+- **数据集与审计**：`videomme_unseen_all.jsonl`（`manifest_sha256=4e7af268a988`），`96` 个独立未见视频 / `288` 题（`long=96 / medium=93 / short=99`，对账 `96 入集 + 20 排除 + 784 未下载分片 = 900` 官方总视频，0 坏题、0 重复）；
+- **评测配置**：`Qwen2.5-VL-7B-Instruct` (`bfloat16`)，`probe_layer=2`，`in_flight_prune=True`，启用零拷贝 GPU 分数预计算，主预算 `20%`，AUABC 预算网格 `[0.1, 0.2, 0.3, 0.5]`。
+
+### 7A. 主对比表（6 方法 × 4 档预算，端到端真实计时）
+
+| Method | Acc ↑ | Vis. Del. ↑ | Total KV Sav. ↑ | Dec. (ms) ↓ | E2E (ms) ↓ | E2E Spd ↑ | Peak VRAM (MB) ↓ | Recall % | AUABC ↑ | Pareto |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|:---:|
+| `FullMemoryBaseline` | 0.611 | 0.0% | 0.0% | 425.33 | 425.53 | 1.00x | 17069.0 | 0.0% | - | YES |
+| `UniformTemporalPruner` | 0.538 | 80.0% | 75.5% | 104.58 | 104.87 | 4.06x | 16283.3 | 0.0% | 0.552 | YES |
+| `AttentionTopKPruner` | 0.458 | 80.0% | 75.5% | 93.19 | 149.04 | 2.86x | 16737.0 | 0.0% | 0.485 | - |
+| `SimilarityMergePruner` | 0.472 | 80.0% | 75.5% | 104.12 | 277.27 | 1.53x | 16737.0 | 0.0% | 0.493 | - |
+| `DeconfoundedMemoryCompressor` | 0.531 | 83.3% | 78.6% | 108.09 | 165.07 | 2.58x | 16737.0 | 33.3% | 0.540 | - |
+| `Deconfounded_AppendRecall` | 0.535 | 83.3% | 78.6% | 87.98 | 144.91 | 2.94x | 16737.0 | 33.3% | 0.544 | YES |
+
+- **96 独立视频簇配对检验（vs `DeconfoundedMemoryCompressor`）**：
+  - vs `FullMemoryBaseline`：`-0.080`（`95% CI [-0.125, -0.038]`, `Perm p=0.0008`, `McNemar p=0.0006`）
+  - vs `UniformTemporalPruner`：`-0.007`（`95% CI [-0.052, +0.042]`, `Perm p=0.8888`, `McNemar p=0.8854`）
+  - vs `AttentionTopKPruner`：**`+0.073`**（**`95% CI [+0.035, +0.115]`, `Perm p=0.0009`, `McNemar p=0.0011`**）
+  - vs `SimilarityMergePruner`：**`+0.059`**（**`95% CI [+0.017, +0.104]`, `Perm p=0.0158`, `McNemar p=0.0076`**）
+  - vs `Deconfounded_AppendRecall`：`-0.003`（`95% CI [-0.017, +0.010]`, `Perm p=1.0000`, `McNemar p=1.0000`）
+- **主对比分时长准确率**：
+  - `FullMemoryBaseline`: `long 0.542 / medium 0.591 / short 0.697`
+  - `UniformTemporalPruner`: `long 0.490 / medium 0.538 / short 0.586`
+  - `AttentionTopKPruner`: `long 0.448 / medium 0.419 / short 0.505`
+  - `SimilarityMergePruner`: `long 0.438 / medium 0.473 / short 0.505`
+  - `DeconfoundedMemoryCompressor`: `long 0.479 / medium 0.505 / short 0.606`
+  - `Deconfounded_AppendRecall`: `long 0.479 / medium 0.505 / short 0.616`
+
+### 7B. 完整组件与预算配平消融（20% 主预算，288 题）
+
+| Method | Acc ↑ | Vis. Del. ↑ | Total KV Sav. ↑ | Dec. (ms) ↓ | E2E (ms) ↓ | E2E Spd ↑ | Recall % | long | medium | short |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `FullMemoryBaseline` | 0.611 | 0.0% | 0.0% | 425.32 | 425.51 | 1.00x | 0.0% | 0.542 | 0.591 | 0.697 |
+| `DeconfoundedMemoryCompressor` | 0.531 | 83.3% | 78.6% | 108.26 | 166.23 | 2.56x | 33.3% | **0.479** | 0.505 | 0.606 |
+| `Deconfounded_AppendRecall` | 0.535 | 83.3% | 78.6% | 88.26 | 146.12 | 2.91x | 33.3% | **0.479** | 0.505 | 0.616 |
+| `Ablation_wo_QueryRel` | **0.542** | 83.4% | 78.7% | 107.54 | 165.35 | 2.57x | 32.6% | 0.458 | **0.570** | 0.596 |
+| `Ablation_wo_Redundancy` | 0.493 | 83.1% | 78.4% | 112.46 | 170.33 | 2.50x | 37.5% | 0.417 | 0.505 | 0.556 |
+| `Ablation_wo_ActionPrior` | 0.528 | 83.3% | 78.6% | 108.97 | 166.81 | 2.55x | 34.0% | 0.458 | 0.495 | 0.626 |
+| `Ablation_wo_UncRecall` | 0.531 | 80.0% | 75.5% | 93.30 | 150.77 | 2.82x | 0.0% | 0.448 | 0.505 | **0.636** |
+| `Ablation_Fixed15` | 0.524 | 85.0% | 80.2% | 77.46 | 134.89 | 3.15x | 0.0% | 0.448 | 0.516 | 0.606 |
+| `Ablation_RandomRecall` | 0.531 | 82.9% | 78.3% | 116.29 | 174.20 | 2.44x | 41.3% | 0.458 | 0.505 | 0.626 |
+
+### 7C. Run 7 核心发现与反直觉机制诊断
+
+1. **显著超越两类主流特征剪枝基线**：`DeconfoundedMemoryCompressor` 相对 `AttentionTopKPruner`（`+7.3%`, `Perm p=0.0009`）和 `SimilarityMergePruner`（`+5.9%`, `Perm p=0.0158`，端到端快近 2×）均取得统计显著优势，验证“静态注意力锚点/纯视觉合并”在多事件视频下的脆弱性。
+2. **时空去冗余是核心增益来源**：移除 `RedundancySuppression`（`Ablation_wo_Redundancy`）导致全集下降 `-3.8%`（`0.531 -> 0.493`），长视频更是暴跌 **`-6.2%`**（`0.479 -> 0.417`），证实去冗余对防止长程静态背景挤占预算至关重要。
+3. **`AppendRecall` 近似有效且显著加速**：与严格因果前缀复用仅差 1/288 题（`0.535 vs 0.531`, `p=1.0000`），但端到端提速至 `2.94x`（`144.91 ms`）。
+4. **反直觉发现——选项污染（Option Confounding）**：`Ablation_wo_QueryRel` 达到 **`0.542`**（反超 `UniformTemporalPruner` 的 `0.538`，在 `medium` 视频上 `+6.5%`：`0.570 vs 0.505`）。根因在于 `text_tail` 池化把固定指令模板与 **4 个候选选项（含 3 个错误干扰项）** 混在一起求均值，污染了视觉查询相关性。
+5. **回查门控的长短时分化**：在长视频（`n=96`）上，不确定性门控（`0.479`）稳定优于无回查 `wo_UncRecall`（`0.448`, `+3.1%`）、`Fixed15`（`0.448`, `+3.1%`）与同预算 `RandomRecall`（`0.458`, `+2.1%`）；但在短视频（`n=99`）上首轮预留 25% 预算反而降低首轮充分性（`0.606 vs 0.636`）。
+6. **后续路线 1 迭代方向**：基于发现 4，在 ViT 端新增**零浅层探测（Zero-Probe）问题无关去冗余压缩**（彻底省去 ~57 ms LLM 探测，冲刺端到端 `~4.0x+`），并新增 `--question-only-query`（仅池化纯题干、剔除选项与模板）验证选项污染消融。

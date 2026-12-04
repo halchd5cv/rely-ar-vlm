@@ -824,3 +824,40 @@ def test_zero_copy_precomputed_scores_exact_parity() -> None:
     res_zero2 = comp.compress(dummy_batch, query_embedding=None, budget=4, external_uncertainty=0.95)
     assert np.array_equal(res_full2.kept_indices, res_zero2.kept_indices)
     assert res_full2.recall_triggered == res_zero2.recall_triggered == True
+
+
+def test_zero_probe_registry_and_question_only_mask() -> None:
+    from research.visual_memory.cloud_vlm import _build_cloud_registry, extract_question_only_mask_np
+
+    reg = _build_cloud_registry(
+        [
+            "Deconfounded_ZeroProbe",
+            "Deconfounded_ZeroProbe_Append",
+            "Deconfounded_ZeroProbe_SinglePass",
+        ]
+    )
+    for name, comp in reg.items():
+        assert comp.use_query_relevance is False, name
+
+    batch, _ = _make_cluttered_batch()
+    nov, max_sim = reg["Deconfounded_ZeroProbe"]._compute_temporal_novelty(batch)
+    dummy = MemoryTokenBatch(
+        tokens=np.zeros((batch.tokens.shape[0], 1), dtype=np.float32),
+        timestamps=batch.timestamps,
+        attention_scores=np.linspace(0.1, 0.9, batch.tokens.shape[0], dtype=np.float32),
+        action_weights=batch.action_weights,
+        temporal_novelty=nov,
+        max_prior_sim=max_sim,
+    )
+    res_single = reg["Deconfounded_ZeroProbe_SinglePass"].compress(dummy, budget=4)
+    assert res_single.kept_count == 4
+    assert res_single.recall_triggered is False
+
+    # Token IDs: [vis0, vis1, prompt10, prompt11, q20, q21, q22, opt30, opt31]
+    token_ids = np.array([1, 2, 10, 11, 20, 21, 22, 30, 31], dtype=np.int64)
+    mask = extract_question_only_mask_np(token_ids, [20, 21, 22], last_vis=1)
+    assert np.flatnonzero(mask).tolist() == [4, 5, 6]
+
+    # Fallback to full tail if question subsequence not found
+    fb_mask = extract_question_only_mask_np(token_ids, [99, 100], last_vis=1)
+    assert np.flatnonzero(fb_mask).tolist() == [2, 3, 4, 5, 6, 7, 8]

@@ -379,6 +379,7 @@ def run_cloud_eval(args: argparse.Namespace) -> None:
         probe_layer=int(args.probe_layer),
         use_gqa_attn=bool(args.use_gqa_attn),
         in_flight_prune=bool(args.in_flight_prune),
+        question_only_query=bool(args.question_only_query),
     )
     print(
         f"[cloud] Completed {summary['num_questions']} questions across "
@@ -407,6 +408,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         action=argparse.BooleanOptionalAction,
         default=True,
         help="Prune in-flight after probe_layer (use --no-in-flight-prune for Layer-0 reslice)",
+    )
+    parser.add_argument(
+        "--question-only-query",
+        action="store_true",
+        help="Pool shallow query representation over question stem tokens only (exclude prompt/options)",
     )
     return parser.parse_args(argv)
 
