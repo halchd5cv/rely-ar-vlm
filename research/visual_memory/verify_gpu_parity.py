@@ -43,27 +43,55 @@ from research.visual_memory.compressor import DeconfoundedMemoryCompressor, Memo
 from research.visual_memory.prepare_videomme import validate_manifest_items  # noqa: E402
 
 
+PARITY_COMPARISONS = (
+    "native_vs_custom_full",
+    "l0_prefix_vs_recompute",
+    "l2_inflight_prefix_vs_recompute",
+    "l2_append_vs_recompute",
+)
+
+
 def summarize_parity_records(
     records: Sequence[dict[str, Any]],
     *,
     atol: float = 0.05,
+    expected_count: int | None = None,
 ) -> dict[str, Any]:
     """Aggregates per-question logit parity records into summary stats and Markdown."""
     grouped: dict[str, list[dict[str, Any]]] = {}
     for rec in records:
         grouped.setdefault(str(rec["comparison"]), []).append(rec)
 
+    if not np.isfinite(atol) or atol < 0:
+        raise ValueError("atol must be finite and nonnegative")
+    if expected_count is None:
+        expected_count = max(map(len, grouped.values()), default=0)
     summary_rows: list[dict[str, Any]] = []
     md_lines = [
-        "| Comparison | Samples | Max |ΔLogit| ↓ | Mean |ΔLogit| ↓ | Answer Match ↑ | Within atol ↑ |",
-        "|---|---:|---:|---:|---:|---:|",
+        "| Comparison | Checked / planned | Max absolute logit difference | Mean absolute logit difference | Answer match | Within tolerance | Status |",
+        "|---|---:|---:|---:|---:|---:|---|",
     ]
-    for cname, grp in grouped.items():
+    for cname in PARITY_COMPARISONS:
+        grp = grouped.get(cname, [])
+        if not grp:
+            summary_rows.append({"comparison": cname, "count": 0, "expected_count": expected_count, "status": "incomplete"})
+            md_lines.append(f"| `{cname}` | 0 / {expected_count} | - | - | - | - | incomplete |")
+            continue
         max_diffs = [float(r["max_abs_diff"]) for r in grp]
         mean_diffs = [float(r["mean_abs_diff"]) for r in grp]
         ans_matches = [bool(r["answer_match"]) for r in grp]
         within = [float(r["max_abs_diff"]) <= float(atol) for r in grp]
+        if len(grp) != expected_count:
+            status = "incomplete"
+        elif not np.all(np.isfinite(max_diffs)) or not np.all(np.isfinite(mean_diffs)):
+            status = "failed"
+        elif cname == "l2_append_vs_recompute":
+            status = "approximation"
+        else:
+            status = "passed" if all(within) and all(ans_matches) else "failed"
         row = {
+            "expected_count": expected_count,
+            "status": status,
             "comparison": cname,
             "count": len(grp),
             "max_abs_diff": float(max(max_diffs)),
@@ -73,12 +101,13 @@ def summarize_parity_records(
         }
         summary_rows.append(row)
         md_lines.append(
-            f"| `{cname}` | {row['count']} | {row['max_abs_diff']:.6f} | "
-            f"{row['mean_abs_diff']:.6f} | {row['answer_match_rate']:.1%} | {row['within_atol_rate']:.1%} |"
+            f"| `{cname}` | {row['count']} / {expected_count} | {row['max_abs_diff']:.6f} | "
+            f"{row['mean_abs_diff']:.6f} | {row['answer_match_rate']:.1%} | {row['within_atol_rate']:.1%} | {status} |"
         )
 
     return {
         "atol": float(atol),
+        "passed": all(r["status"] in {"passed", "approximation"} for r in summary_rows),
         "comparisons": summary_rows,
         "markdown": "\n".join(md_lines),
     }
@@ -136,7 +165,9 @@ def run_gpu_parity_check(
         raise FileNotFoundError(f"Manifest not found: {manifest_path}")
 
     items = [json.loads(l) for l in manifest_path.read_text(encoding="utf-8").splitlines() if l.strip()]
-    validate_manifest_items(items, require_frames=True)
+    items = validate_manifest_items(items, require_frames=True)
+    if max_samples < 1 or not 0 < budget_ratio <= 1 or not np.isfinite(atol) or atol < 0:
+        raise ValueError("Expected positive max_samples, budget in (0, 1], and finite nonnegative atol")
     items = items[: int(max_samples)]
 
     dtype_map = {"bfloat16": torch.bfloat16, "float16": torch.float16, "float32": torch.float32}
@@ -184,6 +215,7 @@ def run_gpu_parity_check(
 
     out_dir.mkdir(parents=True, exist_ok=True)
     details_path = out_dir / "parity_details.jsonl"
+    skipped = []
     all_records: list[dict[str, Any]] = []
 
     with details_path.open("w", encoding="utf-8") as det_f, torch.inference_mode():
@@ -441,11 +473,15 @@ def run_gpu_parity_check(
                 all_records.append(rec_app)
                 det_f.write(json.dumps(_sanitize_json_value(rec_app), ensure_ascii=False, allow_nan=False) + "\n")
 
+            else:
+                reason = "no additional recall tokens" if recalled_extra.size == 0 else "no common prefix"
+                skipped.append({"video_id": item["video_id"], "question_id": item["question_id"], "reason": reason})
+
             del inputs, pixel_values, vis_feats, inputs_embeds, probe_hidden
             if torch.cuda.is_available():
                 torch.cuda.empty_cache()
 
-    agg = summarize_parity_records(all_records, atol=atol)
+    agg = summarize_parity_records(all_records, atol=atol, expected_count=len(items))
     lm_cfg = getattr(submods["language_model"], "config", None)
     summary = {
         "model": model_name,
@@ -456,6 +492,9 @@ def run_gpu_parity_check(
         "probe_layer": probe_layer,
         "num_questions": len(items),
         "atol": float(atol),
+        "passed": agg["passed"],
+        "skipped_recall": skipped,
+        "budget_ratio": budget_ratio,
         "comparisons": agg["comparisons"],
     }
     (out_dir / "parity_summary.json").write_text(
@@ -486,6 +525,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--budget-ratio", type=float, default=0.20)
     parser.add_argument("--dtype", choices=["bfloat16", "float16", "float32"], default="bfloat16")
     parser.add_argument("--probe-layer", type=int, default=2)
+    parser.add_argument("--check", action="store_true", help="Exit with failure on incomplete or failed parity checks")
     parser.add_argument("--atol", type=float, default=0.05)
     return parser.parse_args(argv)
 
@@ -503,7 +543,7 @@ def main(argv: list[str] | None = None) -> int:
         atol=float(args.atol),
     )
     print(f"[parity] Completed {summary['num_questions']} questions -> {Path(args.out_dir) / 'PARITY.md'}")
-    return 0
+    return int(args.check and not summary["passed"])
 
 
 if __name__ == "__main__":

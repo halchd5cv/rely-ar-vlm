@@ -5,6 +5,8 @@
 云端硬件：`NVIDIA RTX PRO 6000 Blackwell Server Edition (97887 MiB)`，`PyTorch 2.12.1+cu130`，`Transformers 5.24.1`  
 评测设置：`Qwen2.5-VL-7B-Instruct` (`bfloat16`)，开发诊断集 `videomme_pilot_20v.jsonl`（20 个独立视频 / 60 道选择题，64 帧/视频，主预算 `20%`，AUABC 预算网格 `[0.1, 0.2, 0.3, 0.5]`）
 
+> **字段版本。** Run 1–6 历史 TTFT 列取解码前向分段，FLOPs Red. 取视觉 token 数的平方代理。Run 7 旧的内部补选标志会混入外部第二遍；请按逐题回查路径统计。Run 9 起两项触发分列。Run 9B 的总计由读图与处理、视觉编码相关操作及 Post-ViT 三段相加，同视频缓存命中和请求入口至答案返回的墙钟均待实测。历史题干专用运行的命令、权重 revision 和逐题文件对应关系仍待补证。
+
 > **防泄漏边界说明**：当前 20 视频 / 60 题仅作为算法机制诊断与迭代开发集；正式论文主表将在独立拉取的未见视频分片上冻结参数一次性评测，并以 `video_id` 为聚类单元报告配对 Bootstrap 95% CI 与精确 McNemar 检验。
 
 ---
@@ -13,7 +15,7 @@
 
 配置：第 0 层词嵌入查询向量 + 全局扁平 Top-K 选择 + 第 0 层内部熵回查（`uncertainty_threshold=0.85`）。
 
-| Method | Acc ↑ | Token Comp. ↑ | FLOPs Red. ↑ | TTFT (ms) ↓ | Speedup ↑ | Peak VRAM (MB) ↓ | AUABC ↑ | Pareto |
+| Method | Acc ↑ | Token Comp. ↑ | FLOPs Red. ↑ | TTFT (ms) ↓ | Speedup ↑ | Peak allocated (MiB) ↓ | AUABC ↑ | Pareto |
 |---|---:|---:|---:|---:|---:|---:|---:|:---:|
 | `FullMemoryBaseline` | 0.533 | 0.0% | 0.0% | 422.31 | 1.00x | 16760.7 | 0.533 | - |
 | `UniformTemporalPruner` | 0.533 | 80.0% | 96.0% | 105.14 | 4.02x | 16177.2 | **0.556** | - |
@@ -32,7 +34,7 @@
 
 配置：LLM `probe_layer=2` 跨模态隐状态对齐 + `use_temporal_coverage=True`（`min_tokens_per_frame=1`）+ 外置 VLM 选项熵回查（`defer_recall_to_external=True`, `uncertainty_threshold=0.55`）。
 
-| Method | Acc ↑ | Token Comp. ↑ | FLOPs Red. ↑ | TTFT (ms) ↓ | Speedup ↑ | Peak VRAM (MB) ↓ | Recall % | AUABC ↑ | Pareto |
+| Method | Acc ↑ | Token Comp. ↑ | FLOPs Red. ↑ | TTFT (ms) ↓ | Speedup ↑ | Peak allocated (MiB) ↓ | Recall % | AUABC ↑ | Pareto |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|:---:|
 | `FullMemoryBaseline` | 0.533 | 0.0% | 0.0% | 422.42 | 1.00x | 16760.7 | 0.0% | 0.533 | - |
 | `UniformTemporalPruner` | 0.533 | 80.0% | 96.0% | 105.47 | 4.01x | 16177.2 | 0.0% | **0.556** | - |
@@ -53,7 +55,7 @@
 
 ## Run 3 · v3 结构化帧预算实测与 `v2 (τ=0.78)` 突破（2026-12-03，提交 `cb00362`）
 
-| Method | Acc ↑ | Token Comp. ↑ | FLOPs Red. ↑ | TTFT (ms) ↓ | Speedup ↑ | Peak VRAM (MB) ↓ | Recall % | AUABC ↑ | Pareto |
+| Method | Acc ↑ | Token Comp. ↑ | FLOPs Red. ↑ | TTFT (ms) ↓ | Speedup ↑ | Peak allocated (MiB) ↓ | Recall % | AUABC ↑ | Pareto |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|:---:|
 | `FullMemoryBaseline` | 0.533 | 0.0% | 0.0% | 422.33 | 1.00x | 16760.7 | 0.0% | 0.533 | - |
 | `UniformTemporalPruner` | 0.533 | 80.0% | 96.0% | 105.30 | 4.01x | 16177.2 | 0.0% | **0.556** | YES |
@@ -71,7 +73,7 @@
 
 ## Run 4 · v4 比例时空骨架 + Pre-RoPE GQA 注意力实测（2026-12-04，提交 `3bfb314`）
 
-| Method | Acc ↑ | Token Comp. ↑ | FLOPs Red. ↑ | TTFT (ms) ↓ | Speedup ↑ | Peak VRAM (MB) ↓ | Recall % | AUABC ↑ | Pareto |
+| Method | Acc ↑ | Token Comp. ↑ | FLOPs Red. ↑ | TTFT (ms) ↓ | Speedup ↑ | Peak allocated (MiB) ↓ | Recall % | AUABC ↑ | Pareto |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|:---:|
 | `FullMemoryBaseline` | 0.533 | 0.0% | 0.0% | 422.11 | 1.00x | 16760.7 | 0.0% | 0.533 | - |
 | `UniformTemporalPruner` | 0.533 | 80.0% | 96.0% | 105.08 | 4.02x | 16177.2 | 0.0% | **0.556** | YES |
@@ -83,7 +85,7 @@
 - **3 项关键诊断**：
   1. **比例时空骨架（`0.40`）有效**：将 `AUABC` 从 `0.527` 抬升至 **`0.540`**（v1 `0.521` → v2 `0.527` → v4 `0.540`），同时维持 `83.1%` 压缩率；
   2. **Pre-RoPE `Q@K` 弱于 Layer-2 残差余弦**：改用未加 3D mRoPE 旋转的 `Q_text @ K_vis^T` 后，v2 准确率由 Run 3 的 `0.550` 回落至 `0.533`，表明 Layer-2 输出残差流余弦相关性（`--use-gqa-attn` 关闭）已足够且更稳；
-  3. **40 分钟总耗时瓶颈定位**：60 题在 GPU 上实际前向只需 ~2 分钟，另外 ~38 分钟全部消耗在 CPU：① `_compute_temporal_novelty` 在 60 题 × 6 方法/预算上重复在 CPU 执行 `(6400×3584) @ (3584×6400)` 矩阵乘；② `SimilarityMergePruner` 在 6,400 步循环内反复 `np.stack` 拼接向量；③ `FullMemoryBaseline` 按 4 个预算重复运行了 4 次；④ 增量 KV-Cache Pass-2 触发异常静默回退为全量重算（导致 TTFT 仍为 `125.76 ms`）。
+  3. **40 分钟整批耗时的候选瓶颈**：60 题在 GPU 上实际前向只需 ~2 分钟，其余时间的 CPU/GPU 占比待 profiler 确认，可能因素包括：① `_compute_temporal_novelty` 在 60 题 × 6 方法/预算上重复在 CPU 执行 `(6400×3584) @ (3584×6400)` 矩阵乘；② `SimilarityMergePruner` 在 6,400 步循环内反复 `np.stack` 拼接向量；③ `FullMemoryBaseline` 按 4 个预算重复运行了 4 次；④ 增量 KV-Cache Pass-2 触发异常静默回退为全量重算（导致 TTFT 仍为 `125.76 ms`）。
 
 ---
 
@@ -91,7 +93,7 @@
 
 - **总耗时**：从 ~40 分钟骤降至 **`5m12.959s`**（提速约 8 倍，且每 60 题 GPU/CPU 链路顺畅跑完）。
 
-| Method | Acc ↑ | Token Comp. ↑ | FLOPs Red. ↑ | TTFT (ms) ↓ | Speedup ↑ | Peak VRAM (MB) ↓ | Recall % | AUABC ↑ | Pareto |
+| Method | Acc ↑ | Token Comp. ↑ | FLOPs Red. ↑ | TTFT (ms) ↓ | Speedup ↑ | Peak allocated (MiB) ↓ | Recall % | AUABC ↑ | Pareto |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|:---:|
 | `FullMemoryBaseline` | 0.533 | 0.0% | 0.0% | 421.29 | 1.00x | 16760.7 | 0.0% | 0.533 | - |
 | `UniformTemporalPruner` | 0.533 | 80.0% | 96.0% | 104.27 | 4.04x | 16177.2 | 0.0% | **0.556** | YES |
@@ -108,7 +110,7 @@
 
 ## Run 6 · 真正增量 KV-Cache 回查（`crop(-tail_len)`）开发集点估计领先
 
-| Method | Acc ↑ | Token Comp. ↑ | FLOPs Red. ↑ | TTFT (ms) ↓ | Speedup ↑ | Peak VRAM (MB) ↓ | Recall % | AUABC ↑ | Pareto |
+| Method | Acc ↑ | Token Comp. ↑ | FLOPs Red. ↑ | TTFT (ms) ↓ | Speedup ↑ | Peak allocated (MiB) ↓ | Recall % | AUABC ↑ | Pareto |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|:---:|
 | `FullMemoryBaseline` | 0.533 | 0.0% | 0.0% | 421.84 | 1.00x | 16760.7 | 0.0% | 0.533 | - |
 | `UniformTemporalPruner` | 0.533 | 80.0% | 96.0% | 104.36 | 4.04x | 16177.2 | 0.0% | **0.556** | - |
@@ -140,14 +142,14 @@
 
 ---
 
-## Run 7 · 96 独立未见视频 / 288 题正式冻结测试（主对比 + 完整配平消融，2026-12-04）
+## Run 7 · 96 独立未见视频 / 288 题正式冻结测试（主对比与名义预算消融，2026-12-04）
 
-- **数据集与审计**：`videomme_unseen_all.jsonl`（`manifest_sha256=4e7af268a988`），`96` 个独立未见视频 / `288` 题（`long=96 / medium=93 / short=99`，对账 `96 入集 + 20 排除 + 784 未下载分片 = 900` 官方总视频，0 坏题、0 重复）；
+- **数据集与审计**：`videomme_unseen_all.jsonl`（`manifest_sha256=4e7af268a988`），`96` 个独立未见视频 / `288` 题（`long=96 / medium=93 / short=99`，对账 `96 入集 + 20 个 pilot + 784 个其余视频 = 900` 官方总视频；分片候选逐视频纳排原因待补，最终清单题键无重复）；
 - **评测配置**：`Qwen2.5-VL-7B-Instruct` (`bfloat16`)，`probe_layer=2`，`in_flight_prune=True`，启用零拷贝 GPU 分数预计算，主预算 `20%`，AUABC 预算网格 `[0.1, 0.2, 0.3, 0.5]`。
 
-### 7A. 主对比表（6 方法 × 4 档预算，端到端真实计时）
+### 7A. 主对比表（6 方法 × 4 档预算，视觉编码后分段计时）
 
-| Method | Acc ↑ | Vis. Del. ↑ | Total KV Sav. ↑ | Dec. (ms) ↓ | E2E (ms) ↓ | E2E Spd ↑ | Peak VRAM (MB) ↓ | Recall % | AUABC ↑ | Pareto |
+| Method | Acc ↑ | Vis. Del. ↑ | Seq. length reduction ↑ | Dec. (ms) ↓ | Post-ViT (ms) ↓ | Post-ViT Spd ↑ | Peak allocated (MiB) ↓ | Recall % | AUABC ↑ | Pareto |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|:---:|
 | `FullMemoryBaseline` | 0.611 | 0.0% | 0.0% | 425.33 | 425.53 | 1.00x | 17069.0 | 0.0% | - | YES |
 | `UniformTemporalPruner` | 0.538 | 80.0% | 75.5% | 104.58 | 104.87 | 4.06x | 16283.3 | 0.0% | 0.552 | YES |
@@ -170,9 +172,9 @@
   - `DeconfoundedMemoryCompressor`: `long 0.479 / medium 0.505 / short 0.606`
   - `Deconfounded_AppendRecall`: `long 0.479 / medium 0.505 / short 0.616`
 
-### 7B. 完整组件与预算配平消融（20% 主预算，288 题）
+### 7B. 组件与名义预算消融（20% 主预算，288 题）
 
-| Method | Acc ↑ | Vis. Del. ↑ | Total KV Sav. ↑ | Dec. (ms) ↓ | E2E (ms) ↓ | E2E Spd ↑ | Recall % | long | medium | short |
+| Method | Acc ↑ | Vis. Del. ↑ | Seq. length reduction ↑ | Dec. (ms) ↓ | Post-ViT (ms) ↓ | Post-ViT Spd ↑ | Recall % | long | medium | short |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | `FullMemoryBaseline` | 0.611 | 0.0% | 0.0% | 425.32 | 425.51 | 1.00x | 0.0% | 0.542 | 0.591 | 0.697 |
 | `DeconfoundedMemoryCompressor` | 0.531 | 83.3% | 78.6% | 108.26 | 166.23 | 2.56x | 33.3% | **0.479** | 0.505 | 0.606 |
@@ -186,8 +188,8 @@
 
 ### 7C. Run 7 核心发现与反直觉机制诊断
 
-1. **显著超越两类主流特征剪枝基线**：`DeconfoundedMemoryCompressor` 相对 `AttentionTopKPruner`（`+7.3` 个百分点, `Perm p=0.0009`）和 `SimilarityMergePruner`（`+5.9` 个百分点, `Perm p=0.0158`，Post-ViT 分段耗时快 `1.68x`：`277.27 / 165.07`，`AppendRecall` 为 `1.91x`）均取得统计显著优势，验证“静态注意力锚点/纯视觉合并”在多事件视频下的脆弱性。
-2. **时空去冗余是核心增益来源**：移除 `RedundancySuppression`（`Ablation_wo_Redundancy`）导致全集下降 `3.8` 个百分点（`0.531 -> 0.493`），长视频更是下降 **`6.2` 个百分点**（`0.479 -> 0.417`），证实去冗余对防止长程静态背景挤占预算至关重要。
+1. **与项目内两种剪枝实现的配对比较**：`DeconfoundedMemoryCompressor` 相对 `AttentionTopKPruner`（`+7.3` 个百分点, `Perm p=0.0009`）和 `SimilarityMergePruner`（`+5.9` 个百分点, `Perm p=0.0158`，Post-ViT 分段耗时快 `1.68x`：`277.27 / 165.07`，`AppendRecall` 为 `1.91x`）的配对准确率差为正。数值对应此次实现和预算。
+2. **移除去冗余组件后的变化**：移除 `RedundancySuppression`（`Ablation_wo_Redundancy`）导致全集下降 `3.8` 个百分点（`0.531 -> 0.493`），长视频更是下降 **`6.2` 个百分点**（`0.479 -> 0.417`），静态背景是否挤占证据预算仍需控制实验。
 3. **`AppendRecall` 近似有效且加速**：与严格因果前缀复用仅差 1/288 题（`0.535 vs 0.531`，预测字母共 `8` 题不同，McNemar `p=1.0000`），Post-ViT 耗时降至 `144.91 ms`（`2.94x`）。
 4. **探索性发现——疑似选项污染（待控变量验证）**：`Ablation_wo_QueryRel` 在 Run 7B 达到 **`0.542`**（在 `medium` 视频上为 `0.570 vs 0.505`）。一种可能原因在于 `text_tail` 池化把固定指令模板与 **4 个候选选项（含 3 个错误干扰项）** 混在一起求均值，可能污染了视觉查询相关性；该归因仍需在固定裁剪层和显著性锚点后单变量验证。
 5. **回查门控的长短时分化（探索性）**：在长视频（`n=96`）上，不确定性门控（`0.479`）高于无回查 `wo_UncRecall`（`0.448`）、`Fixed15`（`0.448`）与未配平触发率的 `RandomRecall`（`0.458`, 实际触发 `41.3%`）；但在短视频（`n=99`）上首轮预留 25% 预算得分更低（`0.606 vs 0.636`）。
@@ -204,7 +206,7 @@
 
 ### 8A. Run 7 + Run 8 同清单全景主表（`20%` 主预算 + 四档预算准确率）
 
-| Method | 10% | 20% (主) | 30% | 50% | AUABC ↑ | Vis. Del. | Total KV Sav. | Post-ViT (ms) ↓ | Post-ViT Spd ↑ | Peak VRAM (MB) | `long` (96) | `medium` (93) | `short` (99) |
+| Method | 10% | 20% (主) | 30% | 50% | AUABC ↑ | Vis. Del. | Seq. length reduction | Post-ViT (ms) ↓ | Post-ViT Spd ↑ | Peak allocated (MiB) | `long` (96) | `medium` (93) | `short` (99) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | `FullMemoryBaseline` | 0.611 | 0.611 | 0.611 | 0.611 | - | 0.0% | 0.0% | 425.43 | 1.00x | 17032.8 | 0.542 | 0.591 | 0.697 |
 | `AttentionTopKPruner` | 0.413 | 0.458 | 0.486 | 0.545 | 0.485 | 80.0% | 75.5% | 149.04 | 2.86x | 16737.0 | 0.448 | 0.419 | 0.505 |
@@ -239,29 +241,35 @@
 
 1. **相对 `UniformTemporalPruner` 的点估计观察与置信边界**：`Deconfounded_ZeroProbe_SinglePass` 在 `10% / 20% / 30% / 50%` 四个预算点的点估计（`147 / 159 / 167 / 175`）均高于 `UniformTemporalPruner`（`146 / 155 / 158 / 171`），`AUABC` 为 `0.571` vs `0.552`（差 `+0.0191`, `95% CI [-0.0048, +0.0425]`, 尚跨零）；在 `50%` 预算答对 `175/288`（全量为 `176/288`，两者分别独对 `8` 题与 `9` 题，仅作答对数对照）。
 2. **可在完整视频编码后、问题到达前预计算**：无需等待问题文本或执行 LLM 浅层前向，Post-ViT 分段耗时为 **`115.15 ms`（`3.69x`）**，低于 `AttentionTopK`（`149.04 ms`）与 `SimilarityMerge`（`277.27 ms`），且在 `20%` 预算相对两者分别领先 **`+9.4` 个百分点（`p=0.0004`）** 与 **`+8.0` 个百分点（`p=0.0040`）**。注：当前显著性分数仍使用全片视觉均值与全片排名，真正逐帧有界在线更新留待后续验证。
-3. **长短时分化假设（待新集检验）**：在 `short / medium` 上 `ZeroProbe` 点估计达 `0.636 / 0.581`；而在 `long`（`n=96`）上为 `42/96`（`0.438`），低于 `Deconfounded_AppendRecall` 的 `46/96`（`0.479`, 96 簇差值 `95% CI [-11.46, +3.13]` 个百分点, `Perm p=0.4224`）与 `Uniform` 的 `47/96`（`0.490`）。“以零探测为主干、按需触发浅层回查”作为下一步假设，需在未参与决策的新视频上预先检验。
+3. **按时长分组的探索性结果。** ZeroProbe 在 short、medium 的准确率分别为 0.636、0.581。long 组有 32 个视频、96 道题。下表用相同题键配对，按视频抽样（seed=42，2,000 次 Bootstrap，10,000 次符号翻转，加一校正）。时长路由仍待新视频验证。
+
+| long 组对照 | ZeroProbe / 对照答对数（每组 96 题） | 差值与 95% 区间（百分点） | 置换 p |
+| --- | --- | --- | --- |
+| 严格 L2 | 42 / 46 | −4.17 [−11.46, +3.13] | 0.4225 |
+| 追加回查 | 42 / 46 | −4.17 [−11.46, +3.13] | 0.4231 |
+| Uniform | 42 / 47 | −5.21 [−12.50, +2.08] | 0.2770 |
 
 ---
 
-## Run 9 · 实机数值等价、完整冷热耗时与实存 KV 字节验收（2026-12-04）
+## Run 9 · 四选项分数一致性、分段耗时与 KV 张量大小（2026-12-04）
 
-为闭环 `纠错记录.md` 中 `#01 / #03 / #04 / #05 / #06` 五项实机验证要求，在 `Qwen2.5-VL-7B-Instruct`（`bfloat16`, `torch=2.12.1+cu130`, `transformers=5.24.1`, `attn=sdpa`）上于开发集完成独立数值对照与全请求插桩评测。
+在 Qwen2.5-VL-7B-Instruct（bfloat16，torch 2.12.1+cu130，transformers 5.24.1，SDPA）上比较末位置 A–D 分数，并在开发集记录分段计时和缓存。
 
-### 9A. GPU Logits 数值等价验收（`verify_gpu_parity.py`，15 题，强制触发多 Token 后缀回查）
+### 9A. 末位置 A–D 分数对照（`verify_gpu_parity.py`，5 个短视频的前 15 题，强制触发多 Token 后缀回查）
 
 | Comparison | Samples | Max \|ΔLogit\| ↓ | Mean \|ΔLogit\| ↓ | Answer Match ↑ | Within `atol=0.05` | 验收结论 |
 |---|---:|---:|---:|---:|---:|---|
-| `native_vs_custom_full` | 15 | **`0.000000`** | **`0.000000`** | **`100.0%`** | **`100.0%`** | 自建全量管线与原生 `model(**inputs)` 逐比特等价 |
-| `l0_prefix_vs_recompute` | 15 | `0.250000` | `0.104167` | **`100.0%`** | `6.7%` | Layer-0 严格前缀复用与原序重算 15/15 答案完全一致（`bfloat16` ULP 级差异） |
-| `l2_inflight_prefix_vs_recompute` | 15 | `0.250000` | **`0.077083`** | **`100.0%`** | `20.0%` | Layer-2 层内严格前缀复用与同层原序重算 15/15 答案完全一致 |
+| `native_vs_custom_full` | 15 | **`0.000000`** | **`0.000000`** | **`100.0%`** | **`100.0%`** | 15/15 题的末位置四项分数逐项相同 |
+| `l0_prefix_vs_recompute` | 15 | `0.250000` | `0.104167` | **`100.0%`** | `6.7%` | 15/15 同答案；仅 1/15 满足容差，误差来源待定位 |
+| `l2_inflight_prefix_vs_recompute` | 15 | `0.250000` | **`0.077083`** | **`100.0%`** | `20.0%` | 15/15 同答案；仅 3/15 满足容差 |
 | `l2_append_vs_recompute` | 15 | `0.625000` | `0.168750` | `93.3%` | `0.0%` | 末尾追加近似存在可量化 logits 漂移（1/15 翻转），按独立近似变体报告 |
 
-### 9B. 完整请求冷/热耗时、实存 KV 字节与触发计数（`vm_pilot_v9_fullcost`，20 视频 / 60 题，`budget=0.2`）
+### 9B. 分段耗时、KV 张量字节与触发计数（`vm_pilot_v9_fullcost`，20 视频 / 60 题，`budget=0.2`）
 
-- **前置固定开销**（均值）：读帧 + Processor `io_prep_ms = 75.1 ms`，ViT 视觉编码 `vision_encode_ms = 391.3 ms`（合计 `466.4 ms`，同视频多问可缓存复用）。
-- **单题冷/热对比表**（归档 `research/results/visual_memory_pilot_archive/RESULTS-vm_pilot_v9_fullcost.md` / `summary-vm_pilot_v9_fullcost.json` / `predictions-vm_pilot_v9_fullcost.jsonl`）：
+- **前置固定开销**（均值）：读取已抽取的图像 + Processor `io_prep_ms = 75.1 ms`，ViT 视觉编码 `vision_encode_ms = 391.3 ms`（分段合计 `466.4 ms`，同视频多问缓存命中耗时待测）。
+- **单题分段计时表**（归档 `research/results/visual_memory_pilot_archive/RESULTS-vm_pilot_v9_fullcost.md` / `summary-vm_pilot_v9_fullcost.json` / `predictions-vm_pilot_v9_fullcost.jsonl`）：
 
-| Method | Acc | 实测 KV (MiB) | 有缓存层数 | Post-ViT (ms / P50 / P95) | Post-ViT Spd | Cold (ms / P50 / P95) | Cold Spd | 请求峰值显存 (MB) | `int / ext` 触发 |
+| Method | Acc | 实测 KV (MiB) | 有缓存层数 | Post-ViT (ms / P50 / P95) | Post-ViT Spd | 各段合计 (ms / P50 / P95) | 合计加速比 | 分段 allocated 峰值 (MiB) | `int / ext` 触发 |
 |---|---:|---:|---:|---|---:|---|---:|---:|---:|
 | `FullMemoryBaseline` | 0.533 | `220.75` | 28 | `428.15` (`429.17` / `445.75`) | `1.00x` | `894.55` (`882.79` / `1014.90`) | `1.00x` | `16788.6` | `0 / 0` |
 | `UniformTemporalPruner` | 0.533 | `54.15` | 28 | `103.44` (`102.80` / `110.85`) | `4.14x` | `569.84` (`556.24` / `687.58`) | `1.57x` | `16725.0` | `0 / 0` |
@@ -278,10 +286,10 @@
 | `videomme_pilot_20v.jsonl` | 20 视频开发集清单 | 60 题 / 20 视频（每视频 3 题） |
 | `videomme_unseen_all.jsonl` | 96 未见视频独立测试集清单（`sha256=4e7af268a988`） | 288 题 / 96 视频（与 pilot 交集为 0） |
 | `predictions-vm_pilot_run1_v1.jsonl` ~ `run6_inc_kv.jsonl` | Run 1–6 开发集逐题记录 | 1,200~1,440 行/轮，正误与汇总表全对齐 |
-| `predictions-vm_pilot_v7_inflight.jsonl` / `v7_zerocopy.jsonl` | Layer-2 剪枝与零拷贝提速验证 | 各 1,440 行，零拷贝前后 0/1,440 差异 |
+| `predictions-vm_pilot_v7_inflight.jsonl` / `v7_zerocopy.jsonl` | Layer-2 剪枝与零拷贝提速验证 | 各 1,440 行，最终答案差异 0/1,440，首轮四项分数有差异 1/1,440（SimilarityMerge，30%，496-1，四项均增加 0.125） |
 | `predictions-vm_pilot_v8_zeroprobe.jsonl` | 零探测开发集 4 档预算验证 | 1,200 行，`ZeroProbe_SinglePass` 20% 达 33/60 |
 | `predictions-vm_run7_unseen_main.jsonl` | Run 7A 独立未见集 6 方法 × 4 预算主对比 | 6,912 行，表 7A/8A 全对齐 |
-| `predictions-vm_run7_unseen_ablation.jsonl` | Run 7B 独立未见集 9 方法 20% 配平消融 | 2,592 行，表 7B 全对齐 |
+| `predictions-vm_run7_unseen_ablation.jsonl` | Run 7B 9 方法 20% 名义预算消融，主方法和随机组回查 96/119 次 | 2,592 行，表 7B 全对齐 |
 | `predictions-vm_run8_unseen_zeroprobe.jsonl` | Run 8 同清单零探测 3 方法 × 4 预算对照 | 3,456 行，表 8A/8B 全对齐 |
-| `PARITY-vm_pilot_v9.md` / `parity_summary-vm_pilot_v9.json` / `parity_details-vm_pilot_v9.jsonl` | Run 9A 实机 GPU Logits 数值等价验证 | 15 题 × 4 对照，native 误差 `0.000000` |
-| `RESULTS-vm_pilot_v9_fullcost.md` / `summary-vm_pilot_v9_fullcost.json` / `predictions-vm_pilot_v9_fullcost.jsonl` | Run 9B 完整请求冷/热耗时与实存 KV 字节 | 300 行（5 方法 × 60 题），全字段闭合 |
+| `PARITY-vm_pilot_v9.md` / `parity_summary-vm_pilot_v9.json` / `parity_details-vm_pilot_v9.jsonl` | Run 9A 实机 GPU Logits 数值等价验证 | 5 个短视频，15 题 × 4 对照，原生与自建 Full 的末位置四项分数最大差 `0.000000` |
+| `RESULTS-vm_pilot_v9_fullcost.md` / `summary-vm_pilot_v9_fullcost.json` / `predictions-vm_pilot_v9_fullcost.jsonl` | Run 9B 分段耗时与 KV 张量大小 | 300 行（5 方法 × 60 题），全字段闭合 |

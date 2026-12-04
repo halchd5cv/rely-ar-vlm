@@ -43,6 +43,8 @@ def load_method_predictions(
     if not path.is_file():
         raise FileNotFoundError(f"Prediction file not found: {path}")
 
+    if not 0 < budget_ratio <= 1:
+        raise ValueError(f"Invalid requested budget: {budget_ratio}")
     records: dict[tuple[str, str], dict[str, Any]] = {}
     with path.open("r", encoding="utf-8") as f:
         for line_no, line in enumerate(f, start=1):
@@ -51,7 +53,7 @@ def load_method_predictions(
             row = json.loads(line)
             if row.get("method") != method:
                 continue
-            if abs(float(row.get("budget_ratio", -1.0)) - float(budget_ratio)) > 1e-9:
+            if float(row.get("budget_ratio", -1.0)) != budget_ratio:
                 continue
             vid = str(row.get("video_id", "")).strip()
             qid = str(row.get("question_id", "")).strip()
@@ -62,7 +64,18 @@ def load_method_predictions(
                 raise ValueError(
                     f"Duplicate (video_id={vid!r}, question_id={qid!r}) for {method}@{budget_ratio} in {path}"
                 )
-            records[key] = row
+            answer = str(row.get("answer", "")).strip().upper()
+            pred = str(row.get("pred", "")).strip().upper()
+            invalid = row.get("non_finite_logits", False)
+            letters = ("A", "B", "C", "D")
+            if answer not in letters or not isinstance(invalid, bool):
+                raise ValueError(f"Invalid answer or non_finite_logits at {key} in {path}")
+            if pred not in letters and not (invalid and pred == "INVALID"):
+                raise ValueError(f"Missing or invalid prediction at {key} in {path}")
+            correct = int(not invalid and pred == answer)
+            if row.get("correct") != correct:
+                raise ValueError(f"Incorrect stored score at {key} in {path}: expected {correct}")
+            records[key] = dict(row, correct=correct)
 
     if not records:
         raise ValueError(f"No rows found for method={method!r} at budget_ratio={budget_ratio} in {path}")

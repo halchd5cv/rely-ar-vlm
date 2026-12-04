@@ -202,6 +202,9 @@ def run_dry_run(
     num_episodes: int = 30,
 ) -> dict[str, Any]:
     """Runs deterministic multi-budget dry-run benchmark and writes summary artifacts."""
+    from research.visual_memory.cloud_vlm import _validate_budgets
+
+    _validate_budgets(budget_ratios, primary_ratio)
     out_dir.mkdir(parents=True, exist_ok=True)
     episodes = generate_synthetic_episodes(num_episodes=num_episodes)
     registry = build_method_registry()

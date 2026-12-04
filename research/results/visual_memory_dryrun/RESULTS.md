@@ -1,5 +1,7 @@
 # Visual Memory Compression Dry-Run Benchmark Report
 
+Historical output. The archived JSON and table predate the grouped sign-flip test and the Full AUABC correction. Full AUABC is inapplicable. Recomputed two-sided p-values are 0.001953125 against Uniform and 0.00006103515625 against Attention.
+
 - Episodes: `30` (grouped across `15` trajectories)
 - Primary Budget Ratio: `20%`
 - Multi-Budget AUABC Grid: `[0.1, 0.2, 0.3, 0.5]`

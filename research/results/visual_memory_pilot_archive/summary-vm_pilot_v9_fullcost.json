@@ -62,7 +62,7 @@
       "speedup": 4.139221361793582,
       "peak_vram_mb": 16205.87451171875,
       "request_peak_vram_mb": 16724.96337890625,
-      "auabc": 0.5333333333333333,
+      "auabc": null,
       "recall_trigger_rate": 0.0,
       "is_pareto_optimal": true
     },
@@ -88,7 +88,7 @@
       "speedup": 2.5815242456521044,
       "peak_vram_mb": 16533.0791015625,
       "request_peak_vram_mb": 16724.96337890625,
-      "auabc": 0.5333333333333333,
+      "auabc": null,
       "recall_trigger_rate": 0.35,
       "is_pareto_optimal": false
     },
@@ -114,7 +114,7 @@
       "speedup": 2.9783536501327252,
       "peak_vram_mb": 16533.0791015625,
       "request_peak_vram_mb": 16724.96337890625,
-      "auabc": 0.5666666666666667,
+      "auabc": null,
       "recall_trigger_rate": 0.35,
       "is_pareto_optimal": true
     },
@@ -140,7 +140,7 @@
       "speedup": 3.821972756826944,
       "peak_vram_mb": 16282.8408203125,
       "request_peak_vram_mb": 16724.96337890625,
-      "auabc": 0.55,
+      "auabc": null,
       "recall_trigger_rate": 0.0,
       "is_pareto_optimal": true
     }

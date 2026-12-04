@@ -866,7 +866,7 @@ def run_videomme_cloud_eval(
     manifest_bytes = manifest_path.read_bytes()
     manifest_sha256 = hashlib.sha256(manifest_bytes).hexdigest()
     items = [json.loads(line) for line in manifest_bytes.decode("utf-8").splitlines() if line.strip()]
-    validate_manifest_items(items, require_frames=True)
+    items = validate_manifest_items(items, require_frames=True)
     if max_samples is not None:
         items = items[: int(max_samples)]
     if not items:
@@ -1465,7 +1465,7 @@ def run_videomme_cloud_eval(
                     if m_name == "FullMemoryBaseline" and full_cached_rec is not None:
                         rec = dict(full_cached_rec, budget_ratio=ratio)
                         metrics_store[(m_name, ratio)].append(rec)
-                        pred_f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+                        pred_f.write(json.dumps(_sanitize_json_value(rec), ensure_ascii=False, allow_nan=False) + "\n")
                         continue
 
                     vit_score_ms = 0.0
@@ -1733,27 +1733,16 @@ def run_videomme_cloud_eval(
             if (q_idx + 1) % 5 == 0 or q_idx + 1 == len(items):
                 print(f"[cloud] Processed {q_idx + 1}/{len(items)} questions")
 
-    # Aggregate 3D metrics & speedups relative to FullMemoryBaseline (or max E2E/decoder if Full absent)
-    full_e2e = (
-        float(np.mean([r["end_to_end_ms"] for r in metrics_store[("FullMemoryBaseline", primary_ratio)]]))
-        if ("FullMemoryBaseline", primary_ratio) in metrics_store
-        else float(max(np.mean([r["end_to_end_ms"] for r in metrics_store[(m, primary_ratio)]]) for m in registry))
-    )
-    full_dec = (
-        float(np.mean([r["decoder_ms"] for r in metrics_store[("FullMemoryBaseline", primary_ratio)]]))
-        if ("FullMemoryBaseline", primary_ratio) in metrics_store
-        else float(max(np.mean([r["decoder_ms"] for r in metrics_store[(m, primary_ratio)]]) for m in registry))
-    )
-    full_cold = (
-        float(np.mean([r["cold_request_ms"] for r in metrics_store[("FullMemoryBaseline", primary_ratio)]]))
-        if ("FullMemoryBaseline", primary_ratio) in metrics_store
-        else float(max(np.mean([r["cold_request_ms"] for r in metrics_store[(m, primary_ratio)]]) for m in registry))
-    )
+    full_rows = metrics_store.get(("FullMemoryBaseline", primary_ratio), [])
+    full_times = {
+        key: float(np.mean([r[key] for r in full_rows]))
+        for key in ("end_to_end_ms", "decoder_ms", "cold_request_ms") if full_rows
+    }
 
     primary_records: list[dict[str, Any]] = []
     by_budget: dict[str, dict[str, float]] = {}
     for b in eval_budgets:
-        by_budget[f"{b:g}"] = {
+        by_budget[str(b)] = {
             m_name: float(np.mean([r["correct"] for r in metrics_store[(m_name, b)]]))
             for m_name in registry
         }
@@ -1793,16 +1782,16 @@ def run_videomme_cloud_eval(
                     )
                 ),
                 "decoder_ms": mean_dec,
-                "dec_speedup": float(full_dec / max(mean_dec, 1e-6)),
+                "dec_speedup": full_times["decoder_ms"] / max(mean_dec, 1e-6) if full_rows else None,
                 "end_to_end_ms": mean_e2e,
                 "post_vit_p50_ms": float(np.percentile(e2e_arr, 50)),
                 "post_vit_p95_ms": float(np.percentile(e2e_arr, 95)),
                 "cold_request_ms": mean_cold,
                 "cold_p50_ms": float(np.percentile(cold_arr, 50)),
                 "cold_p95_ms": float(np.percentile(cold_arr, 95)),
-                "cold_speedup": float(full_cold / max(mean_cold, 1e-6)),
+                "cold_speedup": full_times["cold_request_ms"] / max(mean_cold, 1e-6) if full_rows else None,
                 "ttft_ms": mean_dec,
-                "speedup": float(full_e2e / max(mean_e2e, 1e-6)),
+                "speedup": full_times["end_to_end_ms"] / max(mean_e2e, 1e-6) if full_rows else None,
                 "peak_vram_mb": float(np.max([r["peak_vram_mb"] for r in recs])),
                 "request_peak_vram_mb": float(np.max([r["request_peak_vram_mb"] for r in recs])),
                 "auabc": auabc,
@@ -1810,7 +1799,10 @@ def run_videomme_cloud_eval(
             }
         )
 
-    pareto_records = compute_pareto_summary(primary_records)
+    if full_rows:
+        pareto_records = compute_pareto_summary(primary_records)
+    else:
+        pareto_records = [dict(row, is_pareto_optimal=None) for row in primary_records]
 
     stats_comparisons: dict[str, Any] = {}
     if ("DeconfoundedMemoryCompressor", primary_ratio) in metrics_store:
@@ -1840,7 +1832,7 @@ def run_videomme_cloud_eval(
                 n_dur = len(drecs)
                 dur_methods[m_name] = float(np.mean([r["correct"] for r in drecs]))
         if dur_methods:
-            by_duration[dur] = {"num_questions": n_dur, "accuracy": dur_methods}
+            by_duration[dur] = {"num_videos": len({it["video_id"] for it in items if it["duration"] == dur}), "num_questions": n_dur, "accuracy": dur_methods}
 
     summary = {
         "mode": "cloud",
@@ -1851,6 +1843,8 @@ def run_videomme_cloud_eval(
         "in_flight_prune": in_flight_prune,
         "question_only_query": question_only_query,
         "invalid_logit_count": invalid_logit_count,
+        "speedup_reference": "FullMemoryBaseline" if full_rows else None,
+        "timing_definition": "end_to_end_ms = post_vit_ms; cold_request_ms is the sum of timed stages; ttft_ms = decoder_ms. Cache-hit latency was not measured.",
         "num_questions": len(items),
         "num_videos": len({it["video_id"] for it in items}),
         "primary_budget_ratio": primary_ratio,
@@ -1874,17 +1868,19 @@ def run_videomme_cloud_eval(
         "",
         "## 1. Main Comparison (3D Pareto: Accuracy × Vis. Del. × Post-ViT Speedup)",
         "",
-        "| Method | Acc ↑ | Vis. Del. ↑ | Total KV Sav. ↑ | KV (MiB) ↓ | Dec. (ms) ↓ | Post-ViT (ms) ↓ | Post-ViT Spd ↑ | Cold (ms) ↓ | Cold Spd ↑ | Peak VRAM (MB) ↓ | Recall % | AUABC ↑ | Pareto |",
+        "| Method | Acc ↑ | Vis. Del. ↑ | Sequence length reduction ↑ | KV (MiB) ↓ | Dec. (ms) ↓ | Post-ViT (ms) ↓ | Post-ViT Spd ↑ | Timed stage sum (ms) ↓ | Stage sum speedup ↑ | Stage peak allocated (MiB) ↓ | Recall % | AUABC ↑ | Pareto |",
         "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|:---:|",
     ]
     for r in pareto_records:
         star = "YES" if r["is_pareto_optimal"] else "-"
         auabc_str = "-" if r["auabc"] is None else f"{r['auabc']:.3f}"
+        speed = "-" if r["speedup"] is None else f"{r['speedup']:.2f}x"
+        cold_speed = "-" if r["cold_speedup"] is None else f"{r['cold_speedup']:.2f}x"
         md_lines.append(
             f"| `{r['method']}` | {r['accuracy']:.3f} | {r['compression_ratio']:.1%} | "
             f"{r['total_kv_saving_ratio']:.1%} | {r['mean_kv_mib']:.2f} | {r['decoder_ms']:.2f} | "
-            f"{r['end_to_end_ms']:.2f} | {r['speedup']:.2f}x | {r['cold_request_ms']:.2f} | "
-            f"{r['cold_speedup']:.2f}x | {r['request_peak_vram_mb']:.1f} | "
+            f"{r['end_to_end_ms']:.2f} | {speed} | {r['cold_request_ms']:.2f} | "
+            f"{cold_speed} | {r['request_peak_vram_mb']:.1f} | "
             f"{r['recall_trigger_rate']:.1%} | {auabc_str} | {star} |"
         )
 
@@ -1907,7 +1903,10 @@ def run_videomme_cloud_eval(
             )
 
     if len(by_duration) > 1:
-        dur_headers = [f"{d} (n={by_duration[d]['num_questions']})" for d in by_duration]
+        dur_headers = [
+            f"{d} ({by_duration[d]['num_videos']}v/{by_duration[d]['num_questions']}q)"
+            for d in by_duration
+        ]
         md_lines.extend(
             [
                 "",

@@ -29,7 +29,7 @@ def estimate_total_kv_saving(full_seq_len: int, kept_seq_len: int) -> float:
     return float(1.0 - ratio)
 
 
-def compute_auabc(budgets: Sequence[float], accuracies: Sequence[float]) -> float:
+def compute_auabc(budgets: Sequence[float], accuracies: Sequence[float]) -> float | None:
     """Computes normalized Area Under Accuracy-Budget Curve (AUABC).
 
     Args:
@@ -37,7 +37,7 @@ def compute_auabc(budgets: Sequence[float], accuracies: Sequence[float]) -> floa
         accuracies: Corresponding accuracy / success rates in ``[0, 1]``.
 
     Returns:
-        Normalized trapezoidal integral over ``[min(budgets), max(budgets)]``.
+        None for a single distinct budget, otherwise the normalized trapezoidal integral over ``[min(budgets), max(budgets)]``.
     """
     b = np.asarray(budgets, dtype=np.float64)
     a = np.asarray(accuracies, dtype=np.float64)
@@ -46,11 +46,9 @@ def compute_auabc(budgets: Sequence[float], accuracies: Sequence[float]) -> floa
     order = np.argsort(b)
     b = b[order]
     a = a[order]
-    if b.size == 1:
-        return float(a[0])
     span = float(b[-1] - b[0])
     if span <= 0.0:
-        return float(np.mean(a))
+        return None
     trapz_fn = getattr(np, "trapezoid", None) or getattr(np, "trapz")
     area = float(trapz_fn(a, b))
     return float(area / span)

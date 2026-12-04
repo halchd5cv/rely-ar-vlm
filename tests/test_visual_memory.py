@@ -899,21 +899,46 @@ def test_prepare_videomme_rejects_empty_question_null_option_and_validates_loade
     rows = [
         {"question_id": "q_empty_q", "videoID": "v_ok", "duration": "short", "question": "  ", "options": ["A. 1", "B. 2", "C. 3", "D. 4"], "answer": "A"},
         {"question_id": "q_null_opt", "videoID": "v_ok", "duration": "short", "question": "Valid?", "options": ["A. 1", None, "C. 3", "D. 4"], "answer": "A"},
+        {"question_id": "q_num_opt", "videoID": "v_ok", "duration": "short", "question": "Numeric?", "options": ["A. 1", 17, "C. 3", "D. 4"], "answer": "B"},
         {"question_id": "q_good", "videoID": "v_ok", "duration": "short", "question": "Good?", "options": ["A. 1", "B. 2", "C. 3", "D. 4"], "answer": "B"},
     ]
     meta_path.write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
     out_manifest = tmp_path / "out.jsonl"
     assert build_manifest(video_dir=video_dir, frames_dir=frames_dir, out_manifest=out_manifest, parquet_path=meta_path, duration="all", num_frames=2, frame_size=32) == 1
 
-    # Load-side validator rejects duplicate keys, missing frames, empty questions, and null options
+    # Load-side validator normalizes alias fields and enforces duration, numeric options, and existing frame files
     valid_item = json.loads(out_manifest.read_text(encoding="utf-8").strip())
     validate_manifest_items([valid_item], require_frames=True)
+
+    alias_item = {
+        "videoID": "v_ok",
+        "id": "q_alias",
+        "duration": " SHORT ",
+        "question": "Alias?",
+        "options": ["A. 1", "B. 2", "C. 3", "D. 4"],
+        "answer": " b ",
+        "frame_paths": valid_item["frame_paths"],
+    }
+    normalized = validate_manifest_items([alias_item], require_frames=True)
+    assert normalized[0]["video_id"] == "v_ok"
+    assert normalized[0]["question_id"] == "q_alias"
+    assert normalized[0]["answer"] == "B"
+    assert normalized[0]["duration"] == "short"
+
     with pytest.raises(ValueError, match="Duplicate QA key"):
         validate_manifest_items([valid_item, valid_item], require_frames=True)
     with pytest.raises(ValueError, match="Invalid QA item"):
         validate_manifest_items([dict(valid_item, options=["A. 1", None, "C. 3", "D. 4"])], require_frames=True)
+    with pytest.raises(ValueError, match="Invalid QA item"):
+        validate_manifest_items([dict(valid_item, options=["A. 1", 17, "C. 3", "D. 4"])], require_frames=True)
+    with pytest.raises(ValueError, match="Invalid duration"):
+        validate_manifest_items([dict(valid_item, duration="")], require_frames=True)
+    with pytest.raises(ValueError, match="Invalid duration"):
+        validate_manifest_items([dict(valid_item, duration="extra")], require_frames=True)
     with pytest.raises(ValueError, match="frame_paths"):
         validate_manifest_items([dict(valid_item, frame_paths=[])], require_frames=True)
+    with pytest.raises(ValueError, match="Missing frame file"):
+        validate_manifest_items([dict(valid_item, frame_paths=[str(tmp_path / "does_not_exist.jpg")])], require_frames=True)
 
 
 def test_cloud_vlm_json_sanitization_budget_keys_and_pass1_internal_flag() -> None:
@@ -925,8 +950,21 @@ def test_cloud_vlm_json_sanitization_budget_keys_and_pass1_internal_flag() -> No
     dumped = json.dumps(sanitized, allow_nan=False)
     assert "NaN" not in dumped and "Infinity" not in dumped
 
+    # Cached FullMemoryBaseline records with NaN logits sanitize cleanly under allow_nan=False
+    cached_full = {
+        "method": "FullMemoryBaseline",
+        "budget_ratio": 0.1,
+        "option_logits": {"A": float("nan"), "B": 1.25, "C": float("-inf"), "D": 0.5},
+        "non_finite_logits": True,
+    }
+    rec_reuse = dict(cached_full, budget_ratio=0.2)
+    dumped_reuse = json.dumps(_sanitize_json_value(rec_reuse), ensure_ascii=False, allow_nan=False)
+    assert json.loads(dumped_reuse)["option_logits"] == {"A": None, "B": 1.25, "C": None, "D": 0.5}
+
     _validate_budgets((0.201, 0.204), 0.201)
     assert f"{0.201:g}" != f"{0.204:g}"
+    _validate_budgets((0.20000001, 0.20000002), 0.20000001)
+    assert str(0.20000001) != str(0.20000002)
     with pytest.raises(ValueError):
         _validate_budgets((0.0, 0.2), 0.2)
     with pytest.raises(ValueError):
@@ -957,20 +995,42 @@ def test_monte_carlo_permutation_pvalue_nonzero_and_dryrun_full_auabc_none(tmp_p
     assert by_m["FullMemoryBaseline"]["auabc"] is None
     assert "`FullMemoryBaseline`" in (out_dir / "RESULTS.md").read_text(encoding="utf-8")
 
+    # Single-budget AUABC must return None and dry-run must reject invalid budget grids
+    assert compute_auabc([0.2], [0.55]) is None
+    assert compute_auabc([0.2, 0.2], [0.50, 0.60]) is None
+    assert isinstance(compute_auabc([0.1, 0.2, 0.3, 0.5], [0.4, 0.5, 0.55, 0.6]), float)
+
+    single_dir = tmp_path / "dry_single_budget"
+    rc_single = run_eval_main([
+        "--mode", "dry-run", "--out-dir", str(single_dir),
+        "--budget-grid", "0.2", "--budget-ratio", "0.2", "--num-episodes", "10",
+    ])
+    assert rc_single == 0
+    single_summary = json.loads((single_dir / "summary.json").read_text(encoding="utf-8"))
+    assert all(m["auabc"] is None for m in single_summary["methods"])
+    single_md_section1 = (single_dir / "RESULTS.md").read_text(encoding="utf-8").split("## 2.")[0]
+    single_md_lines = [line for line in single_md_section1.splitlines() if line.startswith("| `")]
+    assert len(single_md_lines) == len(single_summary["methods"])
+    assert all(line.split("|")[7].strip() == "-" for line in single_md_lines)
+
+    import pytest
+    with pytest.raises(ValueError):
+        run_eval_main(["--mode", "dry-run", "--out-dir", str(tmp_path / "bad_dry"), "--budget-grid", "0.0,0.2"])
+
 
 def test_compare_runs_order_invariance_and_strict_integrity_checks(tmp_path: Path) -> None:
     import pytest
     from research.visual_memory.compare_runs import compare_prediction_files
 
     rows_a = [
-        {"video_id": "v1", "question_id": "q1", "method": "MethodA", "budget_ratio": 0.2, "answer": "A", "correct": 1.0},
-        {"video_id": "v1", "question_id": "q2", "method": "MethodA", "budget_ratio": 0.2, "answer": "B", "correct": 1.0},
-        {"video_id": "v2", "question_id": "q3", "method": "MethodA", "budget_ratio": 0.2, "answer": "C", "correct": 0.0},
+        {"video_id": "v1", "question_id": "q1", "method": "MethodA", "budget_ratio": 0.2, "answer": "A", "pred": "A", "correct": 1.0},
+        {"video_id": "v1", "question_id": "q2", "method": "MethodA", "budget_ratio": 0.2, "answer": "B", "pred": "B", "correct": 1.0},
+        {"video_id": "v2", "question_id": "q3", "method": "MethodA", "budget_ratio": 0.2, "answer": "C", "pred": "A", "correct": 0.0},
     ]
     rows_b = [
-        {"video_id": "v2", "question_id": "q3", "method": "MethodB", "budget_ratio": 0.2, "answer": "C", "correct": 0.0},
-        {"video_id": "v1", "question_id": "q1", "method": "MethodB", "budget_ratio": 0.2, "answer": "A", "correct": 0.0},
-        {"video_id": "v1", "question_id": "q2", "method": "MethodB", "budget_ratio": 0.2, "answer": "B", "correct": 1.0},
+        {"video_id": "v2", "question_id": "q3", "method": "MethodB", "budget_ratio": 0.2, "answer": "C", "pred": "A", "correct": 0.0},
+        {"video_id": "v1", "question_id": "q1", "method": "MethodB", "budget_ratio": 0.2, "answer": "A", "pred": "B", "correct": 0.0},
+        {"video_id": "v1", "question_id": "q2", "method": "MethodB", "budget_ratio": 0.2, "answer": "B", "pred": "B", "correct": 1.0},
     ]
     pa = tmp_path / "a.jsonl"
     pb = tmp_path / "b.jsonl"
@@ -981,6 +1041,36 @@ def test_compare_runs_order_invariance_and_strict_integrity_checks(tmp_path: Pat
     comp = rep["comparisons"]["MethodA_vs_MethodB"]
     assert comp["mcnemar"]["n10_a_only"] == 1.0
     assert comp["mcnemar"]["n01_b_only"] == 0.0
+
+    corrupt = tmp_path / "corrupt.jsonl"
+    corrupt.write_text(json.dumps(dict(rows_b[0], correct=1)), encoding="utf-8")
+    with pytest.raises(ValueError, match="Incorrect stored score.*q3"):
+        compare_prediction_files(pa, "MethodA", [(corrupt, "MethodB")])
+
+    # Invalid budget_ratio must be rejected, and non_finite_logits rows validate stored score
+    for bad_b in (0.0, 1.5, float("nan")):
+        with pytest.raises(ValueError, match="Invalid requested budget"):
+            compare_prediction_files(pa, "MethodA", [(pb, "MethodB")], budget_ratio=bad_b)
+
+    nan_ok = tmp_path / "nan_ok.jsonl"
+    nan_ok.write_text(
+        "\n".join([
+            json.dumps({"video_id": "v1", "question_id": "q1", "method": "MethodB", "budget_ratio": 0.2, "answer": "A", "pred": "INVALID", "non_finite_logits": True, "correct": 0}),
+            json.dumps(rows_b[2]),
+            json.dumps(rows_b[0]),
+        ]) + "\n",
+        encoding="utf-8",
+    )
+    rep_nan = compare_prediction_files(pa, "MethodA", [(nan_ok, "MethodB")], budget_ratio=0.2)
+    assert rep_nan["comparisons"]["MethodA_vs_MethodB"]["baseline_correct"] == 1
+
+    nan_bad = tmp_path / "nan_bad.jsonl"
+    nan_bad.write_text(
+        json.dumps({"video_id": "v1", "question_id": "q1", "method": "MethodB", "budget_ratio": 0.2, "answer": "A", "pred": "INVALID", "non_finite_logits": True, "correct": 1}) + "\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="Incorrect stored score.*q1"):
+        compare_prediction_files(pa, "MethodA", [(nan_bad, "MethodB")], budget_ratio=0.2)
 
     # Missing question raises ValueError (no silent intersection)
     pb_missing = tmp_path / "b_missing.jsonl"
@@ -1024,7 +1114,7 @@ def test_measure_kv_cache_bytes_handles_v4_v5_and_tuple_caches() -> None:
 
 
 def test_verify_gpu_parity_summary_aggregation() -> None:
-    from research.visual_memory.verify_gpu_parity import summarize_parity_records
+    from research.visual_memory.verify_gpu_parity import PARITY_COMPARISONS, summarize_parity_records
 
     recs = [
         {"comparison": "l2_inflight_prefix_vs_recompute", "max_abs_diff": 0.01, "mean_abs_diff": 0.005, "answer_match": True},
@@ -1038,3 +1128,41 @@ def test_verify_gpu_parity_summary_aggregation() -> None:
     assert by_c["l2_inflight_prefix_vs_recompute"]["answer_match_rate"] == 1.0
     assert by_c["l2_append_vs_recompute"]["within_atol_rate"] == 0.0
     assert "`l2_inflight_prefix_vs_recompute`" in agg["markdown"]
+    assert "|ΔLogit|" not in agg["markdown"]
+
+    # Missing comparison groups or count < expected_count (2) must mark incomplete and fail overall acceptance
+    assert by_c["native_vs_custom_full"]["status"] == "incomplete"
+    assert by_c["l2_inflight_prefix_vs_recompute"]["status"] == "passed"
+    assert by_c["l2_append_vs_recompute"]["status"] == "incomplete"
+    assert agg["passed"] is False
+
+    # All 3 strict comparisons passing + l2_append exceeding atol still passes overall
+    all_pass_recs = [
+        {"comparison": c, "max_abs_diff": 0.40 if c == "l2_append_vs_recompute" else 0.01, "mean_abs_diff": 0.01, "answer_match": c != "l2_append_vs_recompute"}
+        for c in PARITY_COMPARISONS
+    ]
+    agg_pass = summarize_parity_records(all_pass_recs, atol=0.05, expected_count=1)
+    assert agg_pass["passed"] is True
+    assert {r["comparison"]: r["status"] for r in agg_pass["comparisons"]} == {
+        "native_vs_custom_full": "passed",
+        "l0_prefix_vs_recompute": "passed",
+        "l2_inflight_prefix_vs_recompute": "passed",
+        "l2_append_vs_recompute": "approximation",
+    }
+
+    # Strict comparison exceeding atol or containing NaN must fail
+    fail_atol = [
+        {"comparison": c, "max_abs_diff": 0.20 if c == "l0_prefix_vs_recompute" else 0.01, "mean_abs_diff": 0.01, "answer_match": True}
+        for c in PARITY_COMPARISONS
+    ]
+    agg_fail_atol = summarize_parity_records(fail_atol, atol=0.05, expected_count=1)
+    assert agg_fail_atol["passed"] is False
+    assert {r["comparison"]: r["status"] for r in agg_fail_atol["comparisons"]}["l0_prefix_vs_recompute"] == "failed"
+
+    fail_nan = [
+        {"comparison": c, "max_abs_diff": float("nan") if c == "native_vs_custom_full" else 0.01, "mean_abs_diff": 0.01, "answer_match": True}
+        for c in PARITY_COMPARISONS
+    ]
+    agg_fail_nan = summarize_parity_records(fail_nan, atol=0.05, expected_count=1)
+    assert agg_fail_nan["passed"] is False
+    assert {r["comparison"]: r["status"] for r in agg_fail_nan["comparisons"]}["native_vs_custom_full"] == "failed"

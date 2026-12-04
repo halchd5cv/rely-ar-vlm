@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
 import random
 import shutil
 import subprocess
@@ -28,14 +27,8 @@ def _extract_video_id(row: dict[str, Any]) -> str:
 
 
 def _coerce_option_text(opt: Any) -> str:
-    """Converts a raw option entry to stripped text while mapping null/NaN to empty string."""
-    if opt is None:
-        return ""
-    if isinstance(opt, float) and math.isnan(opt):
-        return ""
-    if isinstance(opt, str):
-        return opt.strip()
-    return str(opt).strip()
+    """Return empty text for malformed options so QA validation rejects them."""
+    return opt.strip() if isinstance(opt, str) else ""
 
 
 def _is_valid_qa_record(rec: dict[str, Any]) -> bool:
@@ -57,25 +50,21 @@ def validate_manifest_items(
     items: Sequence[dict[str, Any]],
     *,
     require_frames: bool = False,
-) -> None:
-    """Validates loaded Video-MME manifest rows for uniqueness and schema integrity."""
+) -> list[dict[str, Any]]:
+    """Returns normalized, validated Video-MME manifest rows for uniqueness and schema integrity."""
     if not items:
         raise ValueError("Manifest contains 0 items")
     seen_keys: set[tuple[str, str]] = set()
+    normalized = []
+    checked_frames: set[str] = set()
     for idx, raw in enumerate(items):
-        opts_raw = raw.get("options")
-        opts_norm = (
-            [opt if isinstance(opt, str) else "" for opt in opts_raw]
-            if isinstance(opts_raw, list)
-            else opts_raw
+        rec = dict(raw)
+        rec.update(
+            video_id=_extract_video_id(raw),
+            question_id=str(raw.get("question_id") or raw.get("id") or "").strip(),
+            answer=str(raw.get("answer", "")).strip().upper(),
+            duration=str(raw.get("duration", "")).strip().lower(),
         )
-        rec = {
-            "video_id": _extract_video_id(raw),
-            "question_id": str(raw.get("question_id") or raw.get("id") or "").strip(),
-            "question": raw.get("question"),
-            "options": opts_norm,
-            "answer": str(raw.get("answer", "")).strip().upper(),
-        }
         if not _is_valid_qa_record(rec):
             raise ValueError(
                 f"Invalid QA item at index {idx} "
@@ -87,12 +76,22 @@ def validate_manifest_items(
                 f"Duplicate QA key (video_id={key[0]!r}, question_id={key[1]!r}) at index {idx}"
             )
         seen_keys.add(key)
+        if rec["duration"] not in {"short", "medium", "long"}:
+            raise ValueError(f"Invalid duration for {key}: {rec['duration']!r}")
         if require_frames:
             fps = raw.get("frame_paths")
             if not isinstance(fps, list) or not fps or any(not isinstance(p, str) or not p.strip() for p in fps):
                 raise ValueError(
                     f"Missing or invalid frame_paths for (video_id={key[0]!r}, question_id={key[1]!r})"
                 )
+
+            for frame in fps:
+                if frame not in checked_frames:
+                    if not Path(frame).is_file():
+                        raise ValueError(f"Missing frame file for {key}: {frame}")
+                    checked_frames.add(frame)
+        normalized.append(rec)
+    return normalized
 
 
 def _resize_long_edge(img: Image.Image, max_size: int) -> Image.Image:
