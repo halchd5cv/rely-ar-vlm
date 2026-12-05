@@ -1,0 +1,31 @@
+{
+  "task": "probe1_online",
+  "model": "/root/autodl-tmp/hf_cache/Qwen2.5-VL-7B-Instruct",
+  "dtype": "bfloat16",
+  "chunk_frames": 8,
+  "rows": [
+    {
+      "setting": "cap950",
+      "num_questions": 96,
+      "correct": 44,
+      "accuracy": 0.4583333333333333,
+      "mean_total_request_ms": 1036.7604416096583,
+      "mean_decode_ms": 138.70235806098208,
+      "mean_encode_stream_ms_cold": 965.2190372580662,
+      "max_peak_gpu_mib": 16502.9189453125,
+      "cache_hit_rate": 0.6666666666666666
+    },
+    {
+      "setting": "cap1900",
+      "num_questions": 96,
+      "correct": 48,
+      "accuracy": 0.5,
+      "mean_total_request_ms": 1275.2227504970506,
+      "mean_decode_ms": 238.05874050594866,
+      "mean_encode_stream_ms_cold": 965.2190372580662,
+      "max_peak_gpu_mib": 16682.62890625,
+      "cache_hit_rate": 0.6666666666666666
+    }
+  ],
+  "markdown": "# Probe 1 Online: chunked StreamingZeroProbe\n\n| Setting | Correct / Total | Acc | Request (ms) | Decode (ms) | Cold stream-encode (ms) | Peak GPU (MiB) | Cache hit |\n|---|---:|---:|---:|---:|---:|---:|---:|\n| `cap950` | 44 / 96 | 0.458 | 1036.8 | 138.7 | 965.2 | 16503 | 0.67 |\n| `cap1900` | 48 / 96 | 0.500 | 1275.2 | 238.1 | 965.2 | 16683 | 0.67 |\n"
+}
