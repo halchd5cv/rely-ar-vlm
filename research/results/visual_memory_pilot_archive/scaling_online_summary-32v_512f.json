@@ -1,0 +1,39 @@
+{
+  "task": "probe1_online",
+  "model": "/root/autodl-tmp/hf_cache/Qwen2.5-VL-7B-Instruct",
+  "dtype": "bfloat16",
+  "chunk_frames": 8,
+  "rows": [
+    {
+      "setting": "cap1900",
+      "num_questions": 96,
+      "oom_count": 0,
+      "correct": 47,
+      "accuracy": 0.4895833333333333,
+      "mean_total_request_ms": 1714.1842424171045,
+      "mean_cold_request_ms": 4373.918971803505,
+      "mean_warm_request_ms": 384.3168777239043,
+      "mean_decode_ms": 317.32223427388817,
+      "mean_encode_stream_ms_cold": 3988.064281642437,
+      "mean_kv_mib": 165.92985026041666,
+      "max_peak_gpu_mib": 16512.13720703125,
+      "cache_hit_rate": 0.6666666666666666
+    },
+    {
+      "setting": "Full",
+      "num_questions": 96,
+      "oom_count": 0,
+      "correct": 55,
+      "accuracy": 0.5729166666666666,
+      "mean_total_request_ms": 8534.954599260042,
+      "mean_cold_request_ms": 8534.954599260042,
+      "mean_warm_request_ms": null,
+      "mean_decode_ms": 4470.304251900719,
+      "mean_encode_stream_ms_cold": 3425.847463115739,
+      "mean_kv_mib": 1724.5236002604167,
+      "max_peak_gpu_mib": 23280.53369140625,
+      "cache_hit_rate": 0.0
+    }
+  ],
+  "markdown": "# Probe 1 Online: true chunked StreamingZeroProbe\n\n| Setting | Correct / Total | Acc | Cold Req (ms) | Warm Req (ms) | Decode (ms) | Cold Enc (ms) | KV (MiB) | Peak GPU (MiB) | OOM |\n|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|\n| `cap1900` | 47 / 96 | 0.490 | 4373.9 | 384.3 | 317.3 | 3988.1 | 165.9 | 16512.1 | 0 |\n| `Full` | 55 / 96 | 0.573 | 8535.0 | - | 4470.3 | 3425.8 | 1724.5 | 23280.5 | 0 |\n"
+}
