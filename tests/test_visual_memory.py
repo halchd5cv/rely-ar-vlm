@@ -1552,3 +1552,27 @@ def test_probe1_summary_with_full_baseline_and_streaming_ablations() -> None:
     assert {"StreamingZeroProbe_vs_FullMemoryBaseline", "StreamingZeroProbe_vs_Streaming_wo_Anchor"} <= names
     zp = [r for r in full["per_budget"] if r["method"] == "StreamingZeroProbe"][0]
     assert zp["mean_select_ms"] == 4.0 and zp["mean_decode_ms"] == 6.0
+
+
+def test_chunked_vision_prefix_ids_and_online_cli_flags() -> None:
+    from research.visual_memory.cloud_vlm import build_keep_mask_from_visual_indices
+    from research.visual_memory.run_probes import _build_chunked_vision_prefix_ids, parse_args
+
+    # Prefix=[10, 11], 3 frames with [2, 3, 2] visual tokens; vs=100, img=101, ve=102; suffix=[20, 21]
+    prefix = _build_chunked_vision_prefix_ids([10, 11], [2, 3, 2], vision_start_id=100, image_token_id=101, vision_end_id=102)
+    assert prefix == [10, 11, 100, 101, 101, 102, 100, 101, 101, 101, 102, 100, 101, 101, 102]
+    full_ids = np.array(prefix + [20, 21], dtype=np.int64)
+    vmask = full_ids == 101
+    assert int(vmask.sum()) == 7
+
+    kept_idx = np.array([0, 3, 6], dtype=np.int64)
+    k_mask = build_keep_mask_from_visual_indices(vmask, kept_idx)
+    kept_ids = full_ids[k_mask]
+    assert int(np.sum(kept_ids == 101)) == 3
+    assert kept_ids[:2].tolist() == [10, 11] and kept_ids[-2:].tolist() == [20, 21]
+
+    args = parse_args([
+        "--probe", "1", "--manifest", "m.jsonl", "--model", "qwen", "--out-dir", "out",
+        "--stream-chunk-frames", "8", "--fixed-capacities", "1900", "--include-online-full",
+    ])
+    assert args.stream_chunk_frames == 8 and args.fixed_capacities == "1900" and args.include_online_full is True
