@@ -687,7 +687,10 @@ def test_in_flight_layer_pruning_matches_expected_slice() -> None:
 
 
 def test_prepare_videomme_parquet_ndarray_cache_isolation_and_validation(tmp_path: Path) -> None:
-    import pandas as pd
+    import pytest
+
+    pd = pytest.importorskip("pandas")
+    pytest.importorskip("pyarrow")
     from PIL import Image
     from research.visual_memory.prepare_videomme import build_manifest, extract_uniform_frames
 
