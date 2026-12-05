@@ -304,6 +304,7 @@
 | `PROBE1-vm_unseen_long32_128f_v3.md` / `probe1_summary-vm_unseen_long32_128f_v3.json` / `probe1_predictions-vm_unseen_long32_128f_v3.jsonl` | Run 12 探针 1 v3（纯 GPU 淘汰 + 同入口 Full + 4 项单变量消融） | 1,440 行，96 题，`25%` 档 `StreamingZeroProbe 50/96 (325.87 ms)`，同入口 `Full 49/96 (867.90 ms)`，全对齐无误 |
 | `PROBE1_ONLINE-vm_unseen_long32_128f_v3.md` / `probe1_online_summary-vm_unseen_long32_128f_v3.json` / `probe1_online_predictions-vm_unseen_long32_128f_v3.jsonl` | Run 12 在线分块流式（`chunk_frames=8`, `cap950/1900`） | 192 行，96 题，`cap950=44/96`、`cap1900=48/96`，峰值显存 `16503/16683 MiB` |
 | `videomme_unseen_long32_128f.jsonl` / `videomme_unseen_long32_32f_560px.jsonl` | Run 11/12 长视频 32 视频输入清单（`#45`/`#42` 补档） | 各 96 行，核清两组 `32f 280px` 的采样网格与缩放路径差异 |
+| `SCALING_ONLINE-3v_{64,128,256,512}f.md` / `scaling_online_summary-3v_*.json` / `scaling_online_predictions-3v_*.jsonl` / `scaling_full_summary.json` | Run 13 帧数标度曲线（3 长视频 / 9 题，`64f->512f`） | `512f` 时 `Full` 解码 `4529.6 ms` / 峰值 `23208 MiB`，`Online cap1900` 解码 `317.8 ms` / 峰值 `17751 MiB` |
 
 ---
 
@@ -425,3 +426,20 @@
 ### 12C. `#42` 两组 32 帧 280px 差异根因（已从补档清单验证）
 
 核对同视频 `4IenX7OHumk`（`875-2 / 875-3`）在 [videomme_unseen_long32_128f.jsonl](../../research/results/visual_memory_pilot_archive/videomme_unseen_long32_128f.jsonl) 与 [videomme_unseen_long32_32f_560px.jsonl](../../research/results/visual_memory_pilot_archive/videomme_unseen_long32_32f_560px.jsonl) 中的帧路径，确认两轮 `32f @ 280px` 存在**双源系统性差异**：① **采样时间戳不同**——帧数阶梯从 `_f128_s280/` 用 `np.linspace(0, 127, 32, dtype=int)` 取整子采样（如第 15 帧取 `frame_061.jpg`），而分辨率阶梯直接来自 `_f32_s560/`（第 16 帧取 `frame_016.jpg`）；② **缩放插值链路不同**——前者由 FFmpeg 直接抽成 280px，后者先抽 560px 再经 PIL LANCZOS 下采样至 280px。因此 96 题熵全部不同并有 15 题改选（净差 2 题）。
+
+---
+
+## Run 13 · 帧数扩展显存与延迟标度曲线实测（`64f → 512f`，2026-12-05）
+
+在已有 3 个长视频 / 9 道题（`5y5_VyEwZhc`、`4iC9Qi3y9q8`、`3HEYqZgC4ko`，零新视频消耗）上对比 `FullMemoryBaseline` 与 `StreamingZeroProbe_Online`（`chunk_frames=8`，固定容量 `cap=1900`）随输入帧数从 `64f` 翻倍至 `512f` 的资源标度规律（注：9 题仅用于资源标度验证，不作准确率统计推断）：
+
+| Frames | Orig. Vis. Tokens | `Full` Decode (ms) | `Online` Decode (ms) | Decode Speedup | `Full` KV (MiB) | `Full` Peak GPU (MiB) | `Online` Peak GPU (MiB) | `Online` Cold Enc (ms) | `Online` Mean Req (ms) | `Online` Acc |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| `64` | 3,840 | 428.20 | 227.2 | 1.88x | 223.26 | 16,791.6 | 16,478 | 655.5 | 548.6 | 2 / 9 |
+| `128` | 7,680 | 876.80 | 238.2 | 3.68x | 440.26 | 17,710.3 | 16,659 | 1,084.1 | 780.6 | 2 / 9 |
+| `256` | 15,360 | 1,913.22 | 263.6 | 7.26x | 874.26 | 19,540.9 | 17,024 | 1,942.8 | 1,243.9 | 4 / 9 |
+| `512` | 30,720 | 4,529.62 | **317.8** | **14.25x** | 1,742.26 | 23,208.3 | **17,751** | 3,687.8 | 2,214.3 | 3 / 9 |
+
+- **核心发现与诚实边界**：
+  1. **解码耗时与峰值显存大幅拉平**：输入增至 `512` 帧（`30,720` 个视觉 token）时，`Full` 解码耗时呈超线性飙升至 **`4,529.62 ms`**、KV 涨至 `1,742.26 MiB`、峰值显存达 `23,208.3 MiB`（相对 `64f` 暴涨 **`+6,416.7 MiB`**）；而固定容量 `cap=1900` 的 `StreamingZeroProbe_Online` 解码保持在 **`317.8 ms`（提速 `14.25×`）**、峰值显存仅 `17,751 MiB`（比 `Full` 省 **`5,457.3 MiB / 5.33 GiB`**，相对 `64f` 仅增 `+1,273 MiB`）。
+  2. **仍可进一步压平的工程余量**：`Online` 峰值显存从 `64f -> 512f` 仍有 `+1.24 GiB` 残余增长（且 `decode_ms` 从 `227 -> 318 ms` 微增），原因在于当前 [run_probes.py](../../research/visual_memory/run_probes.py) 的 `run_probe1_streaming_online` 入口仍在分块前一次性构造整段 `pixel_values` 与 `base_embeds` 并计算全长 `position_ids`（见 `纠错记录.md` `#46`）；后续改为真正的“逐块读图+逐块 processor 编码”并去掉 Q2/Q3 重复读图后，峰值增长与热请求延迟还可进一步收紧。

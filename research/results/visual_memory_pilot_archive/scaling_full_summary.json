@@ -1,0 +1,34 @@
+[
+  {
+    "frames": 64,
+    "oom": false,
+    "mean_vis_tokens": 3840.0,
+    "mean_decode_ms": 428.19548005031214,
+    "mean_kv_mib": 223.26475694444446,
+    "max_peak_gpu_mib": 16791.59814453125
+  },
+  {
+    "frames": 128,
+    "oom": false,
+    "mean_vis_tokens": 7680.0,
+    "mean_decode_ms": 876.7965909921461,
+    "mean_kv_mib": 440.26475694444446,
+    "max_peak_gpu_mib": 17710.27490234375
+  },
+  {
+    "frames": 256,
+    "oom": false,
+    "mean_vis_tokens": 15360.0,
+    "mean_decode_ms": 1913.2159056348933,
+    "mean_kv_mib": 874.2647569444445,
+    "max_peak_gpu_mib": 19540.87939453125
+  },
+  {
+    "frames": 512,
+    "oom": false,
+    "mean_vis_tokens": 30720.0,
+    "mean_decode_ms": 4529.62410925991,
+    "mean_kv_mib": 1742.2647569444443,
+    "max_peak_gpu_mib": 23208.2861328125
+  }
+]
