@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720" data-pptx-page-role="content" font-family="Microsoft YaHei">
+<rect id="background" data-pptx-role="background" width="1280" height="720" fill="#FFFFFF"/>
+<g id="heading" data-pptx-bounds="48 28 1184 116"><rect x="40" y="28" width="340" height="30" rx="15" fill="#EAF5EF"/><text x="58" y="48" font-size="16" fill="#20836B">07 / RUN 14：真实请求延迟</text><text x="48" y="95" font-size="34" font-weight="bold" fill="#18272F">请求延迟下降，收益取决于缓存口径</text><text x="48" y="130" font-size="21" fill="#42545F">512 帧；同一批 32 视频，每视频首问 1 次、后续问题 2 次</text></g>
+<g id="request-latency" data-pptx-bounds="48 166 790 427">
+<rect x="32" y="166" width="814" height="431" rx="14" fill="#F5F8FA" stroke="#CED9DF" stroke-width="1.25"/>
+<text x="48" y="195" font-size="22" font-weight="bold" fill="#18272F">请求入口到答案返回（秒）</text>
+<g id="request-latency-chartArea">
+<line x1="210" y1="533" x2="790" y2="533" stroke="#9BAAB3"/><line x1="210" y1="217" x2="210" y2="533" stroke="#CED9DF"/><line x1="403.33" y1="217" x2="403.33" y2="533" stroke="#E4EAEE"/><line x1="596.67" y1="217" x2="596.67" y2="533" stroke="#E4EAEE"/><line x1="790" y1="217" x2="790" y2="533" stroke="#E4EAEE"/>
+<!-- chart-plot-area: object=request-latency | 210,217,790,533 -->
+<rect x="210" y="242" width="550.083" height="27" rx="3" fill="#2379AB"/><rect x="210" y="291" width="281.875" height="27" rx="3" fill="#20836B"/>
+<rect x="210" y="411" width="550.004" height="27" rx="3" fill="#2379AB"/><rect x="210" y="460" width="24.767" height="27" rx="3" fill="#20836B"/>
+<text x="210" y="561" text-anchor="middle" font-size="16" fill="#42545F">0</text><text x="403.33" y="561" text-anchor="middle" font-size="16" fill="#42545F">3</text><text x="596.67" y="561" text-anchor="middle" font-size="16" fill="#42545F">6</text><text x="790" y="561" text-anchor="middle" font-size="16" fill="#42545F">9 秒</text>
+</g>
+<text x="48" y="240" font-size="22" font-weight="bold" fill="#18272F">首问</text><text x="48" y="270" font-size="16" fill="#42545F">n = 32</text><text x="139" y="263" font-size="19" fill="#2379AB">Full</text><text x="139" y="312" font-size="19" fill="#20836B">Online</text>
+<text x="768" y="263" font-size="19" fill="#2379AB">8.536</text><text x="504" y="312" font-size="19" fill="#20836B">4.374</text>
+<text x="48" y="409" font-size="22" font-weight="bold" fill="#18272F">后续问题</text><text x="48" y="439" font-size="16" fill="#42545F">n = 64</text><text x="139" y="432" font-size="19" fill="#2379AB">Full</text><text x="139" y="481" font-size="19" fill="#20836B">Online</text>
+<text x="768" y="432" font-size="19" fill="#2379AB">8.535</text><text x="247" y="481" font-size="19" fill="#20836B">0.384</text>
+<text x="210" y="586" font-size="16" fill="#42545F">两组横轴统一，柱长从零起算</text>
+</g>
+<g id="speedup-reading" data-pptx-bounds="879 166 353 426">
+<rect x="879" y="177" width="353" height="169" rx="12" fill="#EAF5EF" stroke="#20836B"/>
+<text x="901" y="215" font-size="19" fill="#20836B">首问服务路径</text><text x="901" y="272" font-size="48" font-weight="bold" fill="#20836B">1.95×</text><text x="901" y="315" font-size="19" fill="#42545F">Online 分块编码与选择约 3.99 秒</text>
+<rect x="879" y="366" width="353" height="169" rx="12" fill="#FFF5E5" stroke="#D68A21"/>
+<text x="901" y="404" font-size="19" fill="#7F4B0B">后续问题服务路径</text><text x="901" y="461" font-size="48" font-weight="bold" fill="#7F4B0B">22.2×</text><text x="901" y="503" font-size="19" fill="#42545F">包含复用视觉特征的收益</text>
+<text x="879" y="577" font-size="22" fill="#18272F">每视频三问整体：4.98×</text>
+</g>
+<g id="fairness" data-pptx-bounds="48 609 1184 39"><rect x="36" y="607" width="1196" height="41" rx="9" fill="#FFF5E5"/><text x="48" y="636" font-size="19" font-weight="bold" fill="#7F4B0B">Full 每题重编码，Online 后续问题复用特征；公平的全保留缓存对照已实现，GPU 复测待完成</text></g>
+<line id="footer-divider" data-pptx-role="decoration" x1="48" y1="656" x2="1232" y2="656" stroke="#E4EAEE"/>
+<g id="footer" data-pptx-bounds="48 664 1184 28" font-size="13" fill="#42545F"><text x="48" y="684">来源：512 帧逐题文件，按相同首问/后续问题重算；纠错记录 #56；冷编码子阶段两方法边界不同，不作横向加速比</text><text x="1200" y="684">08</text></g>
+</svg>

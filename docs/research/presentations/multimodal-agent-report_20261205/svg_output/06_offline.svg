@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720" data-pptx-page-role="content" font-family="Microsoft YaHei">
+<rect id="background" data-pptx-role="background" width="1280" height="720" fill="#FFFFFF"/>
+<g id="heading" data-pptx-bounds="48 28 1184 116"><rect x="40" y="28" width="340" height="30" rx="15" fill="#EAF5EF"/><text x="58" y="48" font-size="16" fill="#20836B">05 / RUN 12：同入口离线对照</text><text x="48" y="95" font-size="34" font-weight="bold" fill="#18272F">同入口对照：压缩有效，精度优势尚未确立</text><text x="48" y="130" font-size="21" fill="#42545F">32 长视频 / 96 题，128 帧；压缩方法保留 25%，Full 保留全部</text></g>
+<g id="latency-comparison" data-pptx-bounds="36 166 785 411">
+<rect x="36" y="166" width="785" height="411" rx="14" fill="#F5F8FA" stroke="#CED9DF" stroke-width="1.25"/>
+<text x="48" y="197" font-size="22" font-weight="bold" fill="#18272F">视觉编码后耗时（Post-ViT）</text><text x="48" y="227" font-size="16" fill="#42545F">包含选择与语言模型前向；不含读图、预处理和 ViT</text>
+<g id="latency-comparison-chartArea">
+<line x1="200" y1="493" x2="760" y2="493" stroke="#9BAAB3"/><line x1="200" y1="248" x2="200" y2="493" stroke="#CED9DF"/><line x1="480" y1="248" x2="480" y2="493" stroke="#E4EAEE"/><line x1="760" y1="248" x2="760" y2="493" stroke="#E4EAEE"/>
+<!-- chart-plot-area: object=latency-comparison | 200,248,760,493 -->
+<text x="200" y="522" text-anchor="middle" font-size="16" fill="#42545F">0</text><text x="480" y="522" text-anchor="middle" font-size="16" fill="#42545F">500</text><text x="760" y="522" text-anchor="middle" font-size="16" fill="#42545F">1,000 ms</text>
+<line x1="200" y1="271" x2="333.16" y2="271" stroke="#9BAAB3" stroke-width="7"/><circle cx="333.16" cy="271" r="7" fill="#6C818E"/>
+<line x1="200" y1="336" x2="373.13" y2="336" stroke="#DAB15C" stroke-width="7"/><circle cx="373.13" cy="336" r="7" fill="#D68A21"/>
+<line x1="200" y1="401" x2="382.49" y2="401" stroke="#20836B" stroke-width="7"/><circle cx="382.49" cy="401" r="8" fill="#20836B"/>
+<line x1="200" y1="466" x2="686.02" y2="466" stroke="#2379AB" stroke-width="7"/><circle cx="686.02" cy="466" r="7" fill="#2379AB"/>
+</g>
+<text x="48" y="277" font-size="22" fill="#18272F">Uniform</text><text x="350" y="278" font-size="19" fill="#42545F">237.79 ms · 46/96</text>
+<text x="48" y="342" font-size="22" fill="#18272F">FastV*</text><text x="391" y="343" font-size="19" fill="#42545F">309.16 ms · 50/96</text>
+<text x="48" y="407" font-size="22" font-weight="bold" fill="#20836B">Streaming</text><text x="400" y="408" font-size="19" fill="#20836B">325.87 ms · 50/96</text>
+<text x="48" y="472" font-size="22" fill="#18272F">Full</text><text x="638" y="445" font-size="19" fill="#2379AB">867.90 ms · 49/96</text>
+<text x="48" y="561" font-size="16" fill="#42545F">* 项目内 Layer-2 GQA 实现；不等于已完成全部公开基线复现</text>
+</g>
+<g id="interpretation" data-pptx-bounds="820 170 412 391">
+<rect x="820" y="177" width="412" height="159" rx="12" fill="#EAF5EF" stroke="#20836B"/>
+<text x="843" y="211" font-size="19" fill="#20836B">相对同入口 Full</text><text x="843" y="268" font-size="48" font-weight="bold" fill="#20836B">2.66×</text><text x="1050" y="267" font-size="22" fill="#18272F">Post-ViT 加速</text><text x="843" y="310" font-size="19" fill="#42545F">KV：435.65 → 123.93 MiB</text>
+<text x="820" y="378" font-size="22" font-weight="bold" fill="#18272F">相对 Uniform：多答对 4 题</text><text x="820" y="412" font-size="19" fill="#42545F">Δ +4.17 pp；95% CI [−2.08, +10.42]<tspan x="820" dy="34">区间跨零；Post-ViT 还慢 88.09 ms</tspan></text>
+<line x1="820" y1="468" x2="1232" y2="468" stroke="#CED9DF"/>
+<text x="820" y="504" font-size="19" fill="#18272F">去帧内去重：50 → 45 / 96</text><text x="820" y="537" font-size="16" fill="#42545F">该消融差值区间也跨零，尚未确立组件贡献</text>
+</g>
+<g id="caution" data-pptx-bounds="48 589 1184 48"><rect x="48" y="591" width="1184" height="44" rx="8" fill="#FFF5E5"/><text x="70" y="620" font-size="19" fill="#7F4B0B">“与 Full 答对数接近”不等于统计等效；“少量正增益”不等于优于 Uniform 或 FastV</text></g>
+<line id="footer-divider" data-pptx-role="decoration" x1="48" y1="656" x2="1232" y2="656" stroke="#E4EAEE"/>
+<g id="footer" data-pptx-bounds="48 664 1184 28" font-size="13" fill="#42545F"><text x="48" y="684">来源：probe1_predictions-vm_unseen_long32_128f_v3.jsonl；PROBE1-v3 配对报告（视频簇 Bootstrap）</text><text x="1200" y="684">06</text></g>
+</svg>

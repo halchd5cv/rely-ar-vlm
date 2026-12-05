@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720" data-pptx-page-role="ending" font-family="Microsoft YaHei">
+<defs><marker id="arrow" markerWidth="9" markerHeight="9" refX="8" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8" fill="none" stroke="#2379AB" stroke-width="1.5"/></marker></defs>
+<rect id="background" data-pptx-role="background" width="1280" height="720" fill="#FFFFFF"/>
+<g id="heading" data-pptx-bounds="48 28 1184 116"><rect x="40" y="28" width="340" height="30" rx="15" fill="#EAF5EF"/><text x="58" y="48" font-size="16" fill="#20836B">09 / 阶段总结与下一步</text><text x="48" y="95" font-size="34" font-weight="bold" fill="#18272F">已完成系统闭环，下一步验证研究贡献</text><text x="48" y="130" font-size="21" fill="#42545F">现阶段可报告：评测管线、方法演进、在线原型，以及有边界的实测结果</text></g>
+<g id="completed-work" data-pptx-bounds="48 174 365 433">
+<rect x="48" y="179" width="365" height="420" rx="12" fill="#EAF5EF" stroke="#20836B" stroke-width="2"/>
+<text x="73" y="223" font-size="26" font-weight="bold" fill="#20836B">已完成的工作</text>
+<text x="73" y="276" font-size="22" fill="#18272F">研究问题与评价协议</text><text x="73" y="309" font-size="19" fill="#42545F">从商品任务转向视觉记忆预算</text>
+<line x1="73" y1="332" x2="388" y2="332" stroke="#BFDACB"/>
+<text x="73" y="371" font-size="22" fill="#18272F">离线到在线系统实现</text><text x="73" y="404" font-size="19" fill="#42545F">分块编码、容量控制、视觉特征复用</text>
+<line x1="73" y1="427" x2="388" y2="427" stroke="#BFDACB"/>
+<text x="73" y="466" font-size="22" fill="#18272F">实验与可追溯归档</text><text x="73" y="499" font-size="19" fill="#42545F">14 轮实验记录、逐题结果与消融</text>
+<line x1="73" y1="522" x2="388" y2="522" stroke="#BFDACB"/>
+<text x="73" y="561" font-size="22" fill="#18272F">系统审计与修复</text><text x="73" y="589" font-size="16" fill="#42545F">70 项编号记录；部分 GPU 验收仍待完成</text>
+</g>
+<g id="next-validation" data-pptx-bounds="455 174 777 433">
+<rect x="439" y="179" width="793" height="420" rx="12" fill="#F5F8FA" stroke="#2379AB" stroke-width="1.5" stroke-dasharray="7 5"/>
+<text x="455" y="215" font-size="26" font-weight="bold" fill="#18272F">下一阶段的三个验证关口</text>
+<line x1="480" y1="271" x2="480" y2="545" stroke="#B5D3E5" stroke-width="3"/>
+<circle cx="480" cy="280" r="22" fill="#2379AB"/><text x="480" y="287" text-anchor="middle" font-size="22" font-weight="bold" fill="#FFFFFF">1</text>
+<text x="523" y="278" font-size="22" font-weight="bold" fill="#2379AB">公平的系统对照</text><text x="523" y="313" font-size="20" fill="#18272F">同输入、同缓存策略；独立测显存；扫描固定容量</text><text x="523" y="344" font-size="19" fill="#42545F">验收：明确压缩本身的收益及真实精度代价</text>
+<circle cx="480" cy="393" r="22" fill="#2379AB"/><text x="480" y="400" text-anchor="middle" font-size="22" font-weight="bold" fill="#FFFFFF">2</text>
+<text x="523" y="391" font-size="22" font-weight="bold" fill="#2379AB">冻结方法后的独立泛化</text><text x="523" y="426" font-size="20" fill="#18272F">补齐公开基线，在全新视频上一次性评测</text><text x="523" y="457" font-size="19" fill="#42545F">验收：预先指定主对照与预算，报告视频级配对区间</text>
+<circle cx="480" cy="506" r="22" fill="#D68A21"/><text x="480" y="513" text-anchor="middle" font-size="22" font-weight="bold" fill="#FFFFFF">3</text>
+<text x="523" y="504" font-size="22" font-weight="bold" fill="#7F4B0B">迁移到多步智能体任务</text><text x="523" y="539" font-size="20" fill="#18272F">引入历史证据检索与后续行动，检验记忆的任务价值</text><text x="523" y="570" font-size="19" fill="#42545F">验收：任务成功率与端到端成本，而不仅是选择题准确率</text>
+</g>
+<g id="advisor-discussion" data-pptx-bounds="48 618 1184 38"><rect x="36" y="613" width="1196" height="43" rx="9" fill="#FFF5E5" stroke="#D68A21" stroke-width="1.25"/><text x="48" y="646" font-size="22" font-weight="bold" fill="#18272F">拟请导师指导：是否以“预算约束下的在线视觉记忆”继续收敛，并优先验证哪些任务与机制？</text></g>
+<line id="footer-divider" data-pptx-role="decoration" x1="48" y1="664" x2="1232" y2="664" stroke="#E4EAEE"/>
+<g id="footer" data-pptx-bounds="48 673 1184 24" font-size="13" fill="#42545F"><text x="48" y="690">来源：研究方向.md、实验记录与纠错记录；右侧为后续计划，尚未完成</text><text x="1200" y="690">10</text></g>
+</svg>

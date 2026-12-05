@@ -1,0 +1,917 @@
+{
+  "schema": "ppt-master.svg-quality-report.v1",
+  "stage": "final",
+  "target": "D:\\OneDrive\\文档\\ChatGPT\\衣来rely\\docs\\research\\presentations\\multimodal-agent-report_20261205",
+  "source_fingerprint": {
+    "algorithm": "sha256",
+    "digest": "5f710bdc799984c63e98136154bbf5df7336e5f6d4abfa1480d9c619f828b3a2",
+    "file_count": 10,
+    "files": [
+      {
+        "file": "01_cover.svg",
+        "sha256": "6d16f140fca48120b16b901bcce90fd4eec04723058f27e48c2689f4be61df1d"
+      },
+      {
+        "file": "02_direction.svg",
+        "sha256": "36a82d3429f29e3800169a708420aa80c7857cdb7f7bdcfbffd2c3ec077e777c"
+      },
+      {
+        "file": "03_protocol.svg",
+        "sha256": "d1bc5d6558c05e8b284cb96d00d88218964840226376a1ea94d5ad2f7c0bd586"
+      },
+      {
+        "file": "04_evolution.svg",
+        "sha256": "1950b82146f9d34370c79c3be428a819d46e575ce243fbaabab013e07c564a47"
+      },
+      {
+        "file": "05_architecture.svg",
+        "sha256": "012a288673870bfdaeaa0685a1bfddabb9d1ca9c96a31f64acebedfc7bc104ce"
+      },
+      {
+        "file": "06_offline.svg",
+        "sha256": "9d3458847149a04e77162b877ed7cbdc45e203c8283d50ff6990191006a4ae89"
+      },
+      {
+        "file": "07_memory.svg",
+        "sha256": "33546d439697bc458db982978648a99cbc4a48f51824dadd83450903dd35ecc1"
+      },
+      {
+        "file": "08_latency.svg",
+        "sha256": "e58792b0407354a3b20b0ffc760f6f14a2ea5928b7bc0ee8352679d6b1ca6f5e"
+      },
+      {
+        "file": "09_accuracy.svg",
+        "sha256": "3d27327991d9212b2e6ad3a7dc5d553d404ce67777f92a21d861abe36235c97e"
+      },
+      {
+        "file": "10_next.svg",
+        "sha256": "0a58cb0f761a2a46f9158dbfc23e07e61ffd603f73c05f86dd3180e4485a7b55"
+      }
+    ]
+  },
+  "summary": {
+    "total": 10,
+    "passed": 10,
+    "warnings": 0,
+    "errors": 0
+  },
+  "issue_types": {},
+  "categories": {
+    "blocking": {
+      "count": 0,
+      "issues": []
+    },
+    "introduced": {
+      "count": 0,
+      "issues": []
+    },
+    "inherited": {
+      "count": 0,
+      "issues": []
+    },
+    "source-import": {
+      "count": 0,
+      "summary": {
+        "warning_count": 0,
+        "by_code": {}
+      }
+    }
+  },
+  "drift": {
+    "colors": {
+      "#6C818E": [
+        "06_offline.svg"
+      ],
+      "#7F4B0B": [
+        "02_direction.svg",
+        "03_protocol.svg",
+        "04_evolution.svg",
+        "05_architecture.svg",
+        "06_offline.svg",
+        "07_memory.svg",
+        "08_latency.svg",
+        "09_accuracy.svg",
+        "10_next.svg"
+      ],
+      "#81B69C": [
+        "05_architecture.svg"
+      ],
+      "#87B8D5": [
+        "01_cover.svg",
+        "05_architecture.svg"
+      ],
+      "#9BAAB3": [
+        "02_direction.svg",
+        "06_offline.svg",
+        "07_memory.svg",
+        "08_latency.svg",
+        "09_accuracy.svg"
+      ],
+      "#B5D3E5": [
+        "01_cover.svg",
+        "05_architecture.svg",
+        "10_next.svg"
+      ],
+      "#BAD8C8": [
+        "05_architecture.svg"
+      ],
+      "#BFDACB": [
+        "10_next.svg"
+      ],
+      "#DAB15C": [
+        "06_offline.svg"
+      ],
+      "#E4EAEE": [
+        "01_cover.svg",
+        "02_direction.svg",
+        "03_protocol.svg",
+        "04_evolution.svg",
+        "05_architecture.svg",
+        "06_offline.svg",
+        "07_memory.svg",
+        "08_latency.svg",
+        "09_accuracy.svg",
+        "10_next.svg"
+      ],
+      "#EAD5B3": [
+        "02_direction.svg",
+        "04_evolution.svg"
+      ],
+      "#EAF3F9": [
+        "01_cover.svg",
+        "02_direction.svg",
+        "03_protocol.svg",
+        "04_evolution.svg",
+        "05_architecture.svg"
+      ],
+      "#EAF5EF": [
+        "01_cover.svg",
+        "02_direction.svg",
+        "03_protocol.svg",
+        "04_evolution.svg",
+        "05_architecture.svg",
+        "06_offline.svg",
+        "07_memory.svg",
+        "08_latency.svg",
+        "09_accuracy.svg",
+        "10_next.svg"
+      ],
+      "#F8FBFC": [
+        "01_cover.svg"
+      ],
+      "#FFF5E5": [
+        "01_cover.svg",
+        "03_protocol.svg",
+        "04_evolution.svg",
+        "06_offline.svg",
+        "07_memory.svg",
+        "08_latency.svg",
+        "09_accuracy.svg",
+        "10_next.svg"
+      ],
+      "#FFF9EF": [
+        "05_architecture.svg"
+      ]
+    },
+    "fonts": {},
+    "sizes": {}
+  },
+  "carrier_receipt": {
+    "scope": "informational-not-a-quota",
+    "pages": 10,
+    "totals": {
+      "text_elements": 291,
+      "image_placements": 0,
+      "icons": 0,
+      "svg_geometry_elements": 194,
+      "preset_shapes": 0,
+      "page_frame_elements": 20,
+      "marker_uses": 14,
+      "inline_emphasis_runs": 0,
+      "gradient_uses": 0,
+      "filter_uses": 0,
+      "text_effects": 0
+    },
+    "pages_with": {
+      "images": 0,
+      "icons": 0,
+      "presets": 0,
+      "charts": 0,
+      "tables": 0,
+      "formulas": 0,
+      "inline_emphasis_runs": 0,
+      "gradient_uses": 0,
+      "filter_uses": 0,
+      "text_effects": 0
+    },
+    "relationship_pages": 0,
+    "geometry_elements": {
+      "circle": 32,
+      "ellipse": 0,
+      "line": 60,
+      "path": 0,
+      "polygon": 0,
+      "polyline": 6,
+      "rect": 96
+    },
+    "preset_names": {},
+    "native_objects": {
+      "chart": 0,
+      "formula_block": 0,
+      "formula_inline": 0,
+      "other": 0,
+      "table": 0
+    },
+    "image_page_max_frame_share_range": []
+  },
+  "project_issues": {
+    "template": [],
+    "animation": [],
+    "illustration": [],
+    "communication_trace": [],
+    "pptx_structure": []
+  },
+  "files": [
+    {
+      "file": "01_cover.svg",
+      "path": "D:\\OneDrive\\文档\\ChatGPT\\衣来rely\\docs\\research\\presentations\\multimodal-agent-report_20261205\\svg_output\\01_cover.svg",
+      "exists": true,
+      "errors": [],
+      "warnings": [],
+      "info": {
+        "viewbox": "0 0 1280 720",
+        "carrier_receipt": {
+          "text_elements": 21,
+          "images": {
+            "placements": 0,
+            "files": [],
+            "max_frame_share": 0.0
+          },
+          "icons": 0,
+          "effects": {
+            "inline_emphasis_runs": 0,
+            "gradient_uses": 0,
+            "filter_uses": 0,
+            "text_effects": 0
+          },
+          "geometry": {
+            "svg_elements": {
+              "rect": 19,
+              "circle": 1,
+              "ellipse": 0,
+              "line": 4,
+              "polyline": 0,
+              "polygon": 0,
+              "path": 0
+            },
+            "preset_shapes": 0,
+            "preset_names": {},
+            "page_frame_elements": 2,
+            "marker_uses": {
+              "start": 0,
+              "mid": 0,
+              "end": 2
+            }
+          },
+          "native_objects": {
+            "chart": 0,
+            "table": 0,
+            "formula_block": 0,
+            "formula_inline": 0,
+            "other": 0
+          }
+        },
+        "fonts": [
+          "Microsoft YaHei"
+        ],
+        "text_elements": 21,
+        "tspan_elements": 2,
+        "contextual_values": {
+          "colors": [
+            "#87B8D5",
+            "#B5D3E5",
+            "#E4EAEE",
+            "#EAF3F9",
+            "#EAF5EF",
+            "#F8FBFC",
+            "#FFF5E5"
+          ]
+        }
+      },
+      "passed": true,
+      "source_sha256": "6d16f140fca48120b16b901bcce90fd4eec04723058f27e48c2689f4be61df1d"
+    },
+    {
+      "file": "02_direction.svg",
+      "path": "D:\\OneDrive\\文档\\ChatGPT\\衣来rely\\docs\\research\\presentations\\multimodal-agent-report_20261205\\svg_output\\02_direction.svg",
+      "exists": true,
+      "errors": [],
+      "warnings": [],
+      "info": {
+        "viewbox": "0 0 1280 720",
+        "carrier_receipt": {
+          "text_elements": 23,
+          "images": {
+            "placements": 0,
+            "files": [],
+            "max_frame_share": 0.0
+          },
+          "icons": 0,
+          "effects": {
+            "inline_emphasis_runs": 0,
+            "gradient_uses": 0,
+            "filter_uses": 0,
+            "text_effects": 0
+          },
+          "geometry": {
+            "svg_elements": {
+              "rect": 7,
+              "circle": 0,
+              "ellipse": 0,
+              "line": 5,
+              "polyline": 0,
+              "polygon": 0,
+              "path": 0
+            },
+            "preset_shapes": 0,
+            "preset_names": {},
+            "page_frame_elements": 2,
+            "marker_uses": {
+              "start": 0,
+              "mid": 0,
+              "end": 3
+            }
+          },
+          "native_objects": {
+            "chart": 0,
+            "table": 0,
+            "formula_block": 0,
+            "formula_inline": 0,
+            "other": 0
+          }
+        },
+        "fonts": [
+          "Microsoft YaHei"
+        ],
+        "text_elements": 23,
+        "tspan_elements": 0,
+        "contextual_values": {
+          "colors": [
+            "#7F4B0B",
+            "#9BAAB3",
+            "#E4EAEE",
+            "#EAD5B3",
+            "#EAF3F9",
+            "#EAF5EF"
+          ]
+        }
+      },
+      "passed": true,
+      "source_sha256": "36a82d3429f29e3800169a708420aa80c7857cdb7f7bdcfbffd2c3ec077e777c"
+    },
+    {
+      "file": "03_protocol.svg",
+      "path": "D:\\OneDrive\\文档\\ChatGPT\\衣来rely\\docs\\research\\presentations\\multimodal-agent-report_20261205\\svg_output\\03_protocol.svg",
+      "exists": true,
+      "errors": [],
+      "warnings": [],
+      "info": {
+        "viewbox": "0 0 1280 720",
+        "carrier_receipt": {
+          "text_elements": 32,
+          "images": {
+            "placements": 0,
+            "files": [],
+            "max_frame_share": 0.0
+          },
+          "icons": 0,
+          "effects": {
+            "inline_emphasis_runs": 0,
+            "gradient_uses": 0,
+            "filter_uses": 0,
+            "text_effects": 0
+          },
+          "geometry": {
+            "svg_elements": {
+              "rect": 9,
+              "circle": 0,
+              "ellipse": 0,
+              "line": 4,
+              "polyline": 0,
+              "polygon": 0,
+              "path": 0
+            },
+            "preset_shapes": 0,
+            "preset_names": {},
+            "page_frame_elements": 2,
+            "marker_uses": {
+              "start": 0,
+              "mid": 0,
+              "end": 3
+            }
+          },
+          "native_objects": {
+            "chart": 0,
+            "table": 0,
+            "formula_block": 0,
+            "formula_inline": 0,
+            "other": 0
+          }
+        },
+        "fonts": [
+          "Microsoft YaHei"
+        ],
+        "text_elements": 32,
+        "tspan_elements": 1,
+        "contextual_values": {
+          "colors": [
+            "#7F4B0B",
+            "#E4EAEE",
+            "#EAF3F9",
+            "#EAF5EF",
+            "#FFF5E5"
+          ]
+        }
+      },
+      "passed": true,
+      "source_sha256": "d1bc5d6558c05e8b284cb96d00d88218964840226376a1ea94d5ad2f7c0bd586"
+    },
+    {
+      "file": "04_evolution.svg",
+      "path": "D:\\OneDrive\\文档\\ChatGPT\\衣来rely\\docs\\research\\presentations\\multimodal-agent-report_20261205\\svg_output\\04_evolution.svg",
+      "exists": true,
+      "errors": [],
+      "warnings": [],
+      "info": {
+        "viewbox": "0 0 1280 720",
+        "carrier_receipt": {
+          "text_elements": 32,
+          "images": {
+            "placements": 0,
+            "files": [],
+            "max_frame_share": 0.0
+          },
+          "icons": 0,
+          "effects": {
+            "inline_emphasis_runs": 0,
+            "gradient_uses": 0,
+            "filter_uses": 0,
+            "text_effects": 0
+          },
+          "geometry": {
+            "svg_elements": {
+              "rect": 8,
+              "circle": 0,
+              "ellipse": 0,
+              "line": 5,
+              "polyline": 0,
+              "polygon": 0,
+              "path": 0
+            },
+            "preset_shapes": 0,
+            "preset_names": {},
+            "page_frame_elements": 2,
+            "marker_uses": {
+              "start": 0,
+              "mid": 0,
+              "end": 3
+            }
+          },
+          "native_objects": {
+            "chart": 0,
+            "table": 0,
+            "formula_block": 0,
+            "formula_inline": 0,
+            "other": 0
+          }
+        },
+        "fonts": [
+          "Microsoft YaHei"
+        ],
+        "text_elements": 32,
+        "tspan_elements": 1,
+        "contextual_values": {
+          "colors": [
+            "#7F4B0B",
+            "#E4EAEE",
+            "#EAD5B3",
+            "#EAF3F9",
+            "#EAF5EF",
+            "#FFF5E5"
+          ]
+        }
+      },
+      "passed": true,
+      "source_sha256": "1950b82146f9d34370c79c3be428a819d46e575ce243fbaabab013e07c564a47"
+    },
+    {
+      "file": "05_architecture.svg",
+      "path": "D:\\OneDrive\\文档\\ChatGPT\\衣来rely\\docs\\research\\presentations\\multimodal-agent-report_20261205\\svg_output\\05_architecture.svg",
+      "exists": true,
+      "errors": [],
+      "warnings": [],
+      "info": {
+        "viewbox": "0 0 1280 720",
+        "carrier_receipt": {
+          "text_elements": 27,
+          "images": {
+            "placements": 0,
+            "files": [],
+            "max_frame_share": 0.0
+          },
+          "icons": 0,
+          "effects": {
+            "inline_emphasis_runs": 0,
+            "gradient_uses": 0,
+            "filter_uses": 0,
+            "text_effects": 0
+          },
+          "geometry": {
+            "svg_elements": {
+              "rect": 21,
+              "circle": 0,
+              "ellipse": 0,
+              "line": 4,
+              "polyline": 0,
+              "polygon": 0,
+              "path": 0
+            },
+            "preset_shapes": 0,
+            "preset_names": {},
+            "page_frame_elements": 2,
+            "marker_uses": {
+              "start": 0,
+              "mid": 0,
+              "end": 3
+            }
+          },
+          "native_objects": {
+            "chart": 0,
+            "table": 0,
+            "formula_block": 0,
+            "formula_inline": 0,
+            "other": 0
+          }
+        },
+        "fonts": [
+          "Microsoft YaHei"
+        ],
+        "text_elements": 27,
+        "tspan_elements": 0,
+        "contextual_values": {
+          "colors": [
+            "#7F4B0B",
+            "#81B69C",
+            "#87B8D5",
+            "#B5D3E5",
+            "#BAD8C8",
+            "#E4EAEE",
+            "#EAF3F9",
+            "#EAF5EF",
+            "#FFF9EF"
+          ]
+        }
+      },
+      "passed": true,
+      "source_sha256": "012a288673870bfdaeaa0685a1bfddabb9d1ca9c96a31f64acebedfc7bc104ce"
+    },
+    {
+      "file": "06_offline.svg",
+      "path": "D:\\OneDrive\\文档\\ChatGPT\\衣来rely\\docs\\research\\presentations\\multimodal-agent-report_20261205\\svg_output\\06_offline.svg",
+      "exists": true,
+      "errors": [],
+      "warnings": [],
+      "info": {
+        "viewbox": "0 0 1280 720",
+        "carrier_receipt": {
+          "text_elements": 28,
+          "images": {
+            "placements": 0,
+            "files": [],
+            "max_frame_share": 0.0
+          },
+          "icons": 0,
+          "effects": {
+            "inline_emphasis_runs": 0,
+            "gradient_uses": 0,
+            "filter_uses": 0,
+            "text_effects": 0
+          },
+          "geometry": {
+            "svg_elements": {
+              "rect": 5,
+              "circle": 4,
+              "ellipse": 0,
+              "line": 10,
+              "polyline": 0,
+              "polygon": 0,
+              "path": 0
+            },
+            "preset_shapes": 0,
+            "preset_names": {},
+            "page_frame_elements": 2,
+            "marker_uses": {
+              "start": 0,
+              "mid": 0,
+              "end": 0
+            }
+          },
+          "native_objects": {
+            "chart": 0,
+            "table": 0,
+            "formula_block": 0,
+            "formula_inline": 0,
+            "other": 0
+          }
+        },
+        "fonts": [
+          "Microsoft YaHei"
+        ],
+        "text_elements": 28,
+        "tspan_elements": 1,
+        "contextual_values": {
+          "colors": [
+            "#6C818E",
+            "#7F4B0B",
+            "#9BAAB3",
+            "#DAB15C",
+            "#E4EAEE",
+            "#EAF5EF",
+            "#FFF5E5"
+          ]
+        }
+      },
+      "passed": true,
+      "source_sha256": "9d3458847149a04e77162b877ed7cbdc45e203c8283d50ff6990191006a4ae89"
+    },
+    {
+      "file": "07_memory.svg",
+      "path": "D:\\OneDrive\\文档\\ChatGPT\\衣来rely\\docs\\research\\presentations\\multimodal-agent-report_20261205\\svg_output\\07_memory.svg",
+      "exists": true,
+      "errors": [],
+      "warnings": [],
+      "info": {
+        "viewbox": "0 0 1280 720",
+        "carrier_receipt": {
+          "text_elements": 33,
+          "images": {
+            "placements": 0,
+            "files": [],
+            "max_frame_share": 0.0
+          },
+          "icons": 0,
+          "effects": {
+            "inline_emphasis_runs": 0,
+            "gradient_uses": 0,
+            "filter_uses": 0,
+            "text_effects": 0
+          },
+          "geometry": {
+            "svg_elements": {
+              "rect": 6,
+              "circle": 16,
+              "ellipse": 0,
+              "line": 9,
+              "polyline": 4,
+              "polygon": 0,
+              "path": 0
+            },
+            "preset_shapes": 0,
+            "preset_names": {},
+            "page_frame_elements": 2,
+            "marker_uses": {
+              "start": 0,
+              "mid": 0,
+              "end": 0
+            }
+          },
+          "native_objects": {
+            "chart": 0,
+            "table": 0,
+            "formula_block": 0,
+            "formula_inline": 0,
+            "other": 0
+          }
+        },
+        "fonts": [
+          "Microsoft YaHei"
+        ],
+        "text_elements": 33,
+        "tspan_elements": 1,
+        "contextual_values": {
+          "colors": [
+            "#7F4B0B",
+            "#9BAAB3",
+            "#E4EAEE",
+            "#EAF5EF",
+            "#FFF5E5"
+          ]
+        }
+      },
+      "passed": true,
+      "source_sha256": "33546d439697bc458db982978648a99cbc4a48f51824dadd83450903dd35ecc1"
+    },
+    {
+      "file": "08_latency.svg",
+      "path": "D:\\OneDrive\\文档\\ChatGPT\\衣来rely\\docs\\research\\presentations\\multimodal-agent-report_20261205\\svg_output\\08_latency.svg",
+      "exists": true,
+      "errors": [],
+      "warnings": [],
+      "info": {
+        "viewbox": "0 0 1280 720",
+        "carrier_receipt": {
+          "text_elements": 31,
+          "images": {
+            "placements": 0,
+            "files": [],
+            "max_frame_share": 0.0
+          },
+          "icons": 0,
+          "effects": {
+            "inline_emphasis_runs": 0,
+            "gradient_uses": 0,
+            "filter_uses": 0,
+            "text_effects": 0
+          },
+          "geometry": {
+            "svg_elements": {
+              "rect": 10,
+              "circle": 0,
+              "ellipse": 0,
+              "line": 6,
+              "polyline": 0,
+              "polygon": 0,
+              "path": 0
+            },
+            "preset_shapes": 0,
+            "preset_names": {},
+            "page_frame_elements": 2,
+            "marker_uses": {
+              "start": 0,
+              "mid": 0,
+              "end": 0
+            }
+          },
+          "native_objects": {
+            "chart": 0,
+            "table": 0,
+            "formula_block": 0,
+            "formula_inline": 0,
+            "other": 0
+          }
+        },
+        "fonts": [
+          "Microsoft YaHei"
+        ],
+        "text_elements": 31,
+        "tspan_elements": 0,
+        "contextual_values": {
+          "colors": [
+            "#7F4B0B",
+            "#9BAAB3",
+            "#E4EAEE",
+            "#EAF5EF",
+            "#FFF5E5"
+          ]
+        }
+      },
+      "passed": true,
+      "source_sha256": "e58792b0407354a3b20b0ffc760f6f14a2ea5928b7bc0ee8352679d6b1ca6f5e"
+    },
+    {
+      "file": "09_accuracy.svg",
+      "path": "D:\\OneDrive\\文档\\ChatGPT\\衣来rely\\docs\\research\\presentations\\multimodal-agent-report_20261205\\svg_output\\09_accuracy.svg",
+      "exists": true,
+      "errors": [],
+      "warnings": [],
+      "info": {
+        "viewbox": "0 0 1280 720",
+        "carrier_receipt": {
+          "text_elements": 36,
+          "images": {
+            "placements": 0,
+            "files": [],
+            "max_frame_share": 0.0
+          },
+          "icons": 0,
+          "effects": {
+            "inline_emphasis_runs": 0,
+            "gradient_uses": 0,
+            "filter_uses": 0,
+            "text_effects": 0
+          },
+          "geometry": {
+            "svg_elements": {
+              "rect": 6,
+              "circle": 8,
+              "ellipse": 0,
+              "line": 8,
+              "polyline": 2,
+              "polygon": 0,
+              "path": 0
+            },
+            "preset_shapes": 0,
+            "preset_names": {},
+            "page_frame_elements": 2,
+            "marker_uses": {
+              "start": 0,
+              "mid": 0,
+              "end": 0
+            }
+          },
+          "native_objects": {
+            "chart": 0,
+            "table": 0,
+            "formula_block": 0,
+            "formula_inline": 0,
+            "other": 0
+          }
+        },
+        "fonts": [
+          "Microsoft YaHei"
+        ],
+        "text_elements": 36,
+        "tspan_elements": 0,
+        "contextual_values": {
+          "colors": [
+            "#7F4B0B",
+            "#9BAAB3",
+            "#E4EAEE",
+            "#EAF5EF",
+            "#FFF5E5"
+          ]
+        }
+      },
+      "passed": true,
+      "source_sha256": "3d27327991d9212b2e6ad3a7dc5d553d404ce67777f92a21d861abe36235c97e"
+    },
+    {
+      "file": "10_next.svg",
+      "path": "D:\\OneDrive\\文档\\ChatGPT\\衣来rely\\docs\\research\\presentations\\multimodal-agent-report_20261205\\svg_output\\10_next.svg",
+      "exists": true,
+      "errors": [],
+      "warnings": [],
+      "info": {
+        "viewbox": "0 0 1280 720",
+        "carrier_receipt": {
+          "text_elements": 28,
+          "images": {
+            "placements": 0,
+            "files": [],
+            "max_frame_share": 0.0
+          },
+          "icons": 0,
+          "effects": {
+            "inline_emphasis_runs": 0,
+            "gradient_uses": 0,
+            "filter_uses": 0,
+            "text_effects": 0
+          },
+          "geometry": {
+            "svg_elements": {
+              "rect": 5,
+              "circle": 3,
+              "ellipse": 0,
+              "line": 5,
+              "polyline": 0,
+              "polygon": 0,
+              "path": 0
+            },
+            "preset_shapes": 0,
+            "preset_names": {},
+            "page_frame_elements": 2,
+            "marker_uses": {
+              "start": 0,
+              "mid": 0,
+              "end": 0
+            }
+          },
+          "native_objects": {
+            "chart": 0,
+            "table": 0,
+            "formula_block": 0,
+            "formula_inline": 0,
+            "other": 0
+          }
+        },
+        "fonts": [
+          "Microsoft YaHei"
+        ],
+        "text_elements": 28,
+        "tspan_elements": 0,
+        "contextual_values": {
+          "colors": [
+            "#7F4B0B",
+            "#B5D3E5",
+            "#BFDACB",
+            "#E4EAEE",
+            "#EAF5EF",
+            "#FFF5E5"
+          ]
+        }
+      },
+      "passed": true,
+      "source_sha256": "0a58cb0f761a2a46f9158dbfc23e07e61ffd603f73c05f86dd3180e4485a7b55"
+    }
+  ]
+}

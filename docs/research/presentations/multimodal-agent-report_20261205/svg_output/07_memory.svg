@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720" data-pptx-page-role="content" font-family="Microsoft YaHei">
+<rect id="background" data-pptx-role="background" width="1280" height="720" fill="#FFFFFF"/>
+<g id="heading" data-pptx-bounds="48 28 1184 116"><rect x="40" y="28" width="340" height="30" rx="15" fill="#EAF5EF"/><text x="58" y="48" font-size="16" fill="#20836B">06 / RUN 14：资源标度</text><text x="48" y="95" font-size="34" font-weight="bold" fill="#18272F">帧数增加 8 倍，在线显存曲线趋于平缓</text><text x="48" y="130" font-size="21" fill="#42545F">32 长视频 / 96 题；8 帧分块，固定容量 1,900 视觉 Token；各档均无 OOM</text></g>
+<g id="memory-scaling" data-pptx-bounds="48 166 591 410">
+<rect x="32" y="166" width="615" height="414" rx="14" fill="#F5F8FA" stroke="#CED9DF" stroke-width="1.25"/>
+<text x="48" y="192" font-size="22" font-weight="bold" fill="#18272F">请求 allocated 峰值的最大值</text><text x="180" y="215" font-size="16" fill="#42545F">GiB；纵轴从 15 开始</text>
+<g id="memory-scaling-chartArea">
+<line x1="110" y1="540" x2="590" y2="540" stroke="#9BAAB3"/><line x1="110" y1="433.33" x2="590" y2="433.33" stroke="#E4EAEE"/><line x1="110" y1="326.67" x2="590" y2="326.67" stroke="#E4EAEE"/><line x1="110" y1="220" x2="590" y2="220" stroke="#E4EAEE"/>
+<!-- chart-plot-area: object=memory-scaling | 110,220,590,540 -->
+<polyline points="110,487.71 270,455.98 430,392.23 590,264.98" fill="none" stroke="#2379AB" stroke-width="3"/>
+<polyline points="110,506.00 270,505.29 430,503.48 590,499.99" fill="none" stroke="#20836B" stroke-width="3"/>
+<circle cx="110" cy="487.71" r="5" fill="#2379AB"/><circle cx="270" cy="455.98" r="5" fill="#2379AB"/><circle cx="430" cy="392.23" r="5" fill="#2379AB"/><circle cx="590" cy="264.98" r="6" fill="#2379AB"/>
+<circle cx="110" cy="506" r="5" fill="#20836B"/><circle cx="270" cy="505.29" r="5" fill="#20836B"/><circle cx="430" cy="503.48" r="5" fill="#20836B"/><circle cx="590" cy="499.99" r="6" fill="#20836B"/>
+<text x="95" y="546" text-anchor="end" font-size="16" fill="#42545F">15</text><text x="95" y="439" text-anchor="end" font-size="16" fill="#42545F">18</text><text x="95" y="333" text-anchor="end" font-size="16" fill="#42545F">21</text><text x="95" y="226" text-anchor="end" font-size="16" fill="#42545F">24</text>
+<text x="110" y="568" text-anchor="middle" font-size="16" fill="#42545F">64</text><text x="270" y="568" text-anchor="middle" font-size="16" fill="#42545F">128</text><text x="430" y="568" text-anchor="middle" font-size="16" fill="#42545F">256</text><text x="590" y="568" text-anchor="middle" font-size="16" fill="#42545F">512 帧</text>
+</g>
+<text x="576" y="249" text-anchor="end" font-size="19" fill="#2379AB">Full 22.73 GiB</text><text x="570" y="484" text-anchor="end" font-size="19" fill="#20836B">Online 16.13 GiB</text>
+<rect x="163" y="276" width="252" height="79" rx="8" fill="#EAF5EF"/><text x="183" y="308" font-size="19" fill="#20836B">Online：64 → 512 帧</text><text x="183" y="340" font-size="26" font-weight="bold" fill="#20836B">仅增加 172.9 MiB</text>
+</g>
+<g id="kv-scaling" data-pptx-bounds="693 166 539 410">
+<rect x="677" y="166" width="555" height="414" rx="14" fill="#F5F8FA" stroke="#CED9DF" stroke-width="1.25"/>
+<text x="693" y="192" font-size="22" font-weight="bold" fill="#18272F">解码 KV 仍随帧数增长</text><text x="850" y="215" font-size="16" fill="#42545F">MiB；逐题均值</text>
+<g id="kv-scaling-chartArea">
+<line x1="770" y1="540" x2="1184" y2="540" stroke="#9BAAB3"/><line x1="770" y1="433.33" x2="1184" y2="433.33" stroke="#E4EAEE"/><line x1="770" y1="326.67" x2="1184" y2="326.67" stroke="#E4EAEE"/><line x1="770" y1="220" x2="1184" y2="220" stroke="#E4EAEE"/>
+<!-- chart-plot-area: object=kv-scaling | 770,220,1184,540 -->
+<polyline points="770,500.74 908,462.55 1046,386.17 1184,233.42" fill="none" stroke="#2379AB" stroke-width="3"/>
+<polyline points="770,519.21 908,517.97 1046,515.48 1184,510.50" fill="none" stroke="#20836B" stroke-width="3"/>
+<circle cx="770" cy="500.74" r="5" fill="#2379AB"/><circle cx="908" cy="462.55" r="5" fill="#2379AB"/><circle cx="1046" cy="386.17" r="5" fill="#2379AB"/><circle cx="1184" cy="233.42" r="6" fill="#2379AB"/>
+<circle cx="770" cy="519.21" r="5" fill="#20836B"/><circle cx="908" cy="517.97" r="5" fill="#20836B"/><circle cx="1046" cy="515.48" r="5" fill="#20836B"/><circle cx="1184" cy="510.50" r="6" fill="#20836B"/>
+<text x="755" y="546" text-anchor="end" font-size="16" fill="#42545F">0</text><text x="755" y="439" text-anchor="end" font-size="16" fill="#42545F">600</text><text x="755" y="333" text-anchor="end" font-size="16" fill="#42545F">1,200</text><text x="755" y="226" text-anchor="end" font-size="16" fill="#42545F">1,800</text>
+<text x="770" y="568" text-anchor="middle" font-size="16" fill="#42545F">64</text><text x="908" y="568" text-anchor="middle" font-size="16" fill="#42545F">128</text><text x="1046" y="568" text-anchor="middle" font-size="16" fill="#42545F">256</text><text x="1184" y="568" text-anchor="middle" font-size="16" fill="#42545F">512 帧</text>
+</g>
+<text x="1050" y="266" text-anchor="end" font-size="19" fill="#2379AB">Full 1,724.5</text><text x="1171" y="490" text-anchor="end" font-size="19" fill="#20836B">Online 165.9</text>
+<text x="834" y="356" font-size="19" fill="#42545F">视觉特征容量固定<tspan x="834" dy="32">总序列状态并非严格常数</tspan></text>
+</g>
+<g id="measurement-caveat" data-pptx-bounds="48 592 1184 52"><rect x="48" y="593" width="1184" height="48" rx="8" fill="#FFF5E5"/><text x="70" y="623" font-size="19" fill="#7F4B0B">历史 Full 测量仍引用部分 Online 张量；绝对显存差值须独立进程复测，不作为已证实的净节省</text></g>
+<line id="footer-divider" data-pptx-role="decoration" x1="48" y1="656" x2="1232" y2="656" stroke="#E4EAEE"/>
+<g id="footer" data-pptx-bounds="48 664 1184 28" font-size="13" fill="#42545F"><text x="48" y="684">来源：scaling_online_predictions-32v_{64,128,256,512}f.jsonl；纠错记录 #57 / #70；GiB = MiB / 1,024</text><text x="1200" y="684">07</text></g>
+</svg>

@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720" data-pptx-page-role="content" font-family="Microsoft YaHei">
+<defs><marker id="arrow" markerWidth="9" markerHeight="9" refX="8" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8" fill="none" stroke="#2379AB" stroke-width="1.5" /></marker></defs>
+<rect id="background" data-pptx-role="background" width="1280" height="720" fill="#FFFFFF" />
+<g id="heading" data-pptx-bounds="48 28 1184 116"><rect x="40" y="28" width="340" height="30" rx="15" fill="#EAF5EF"/><text x="58" y="48" font-size="16" fill="#20836B">04 / 在线记忆原型</text><text x="48" y="95" font-size="34" font-weight="bold" fill="#18272F">当前方法：逐块编码与固定容量视觉记忆</text><text x="48" y="130" font-size="21" fill="#42545F">StreamingZeroProbe：读取历史时完成选择，问题到来后使用保留的视觉特征</text></g>
+<g id="chunk-input" data-pptx-bounds="48 174 257 360">
+<rect x="48" y="180" width="257" height="348" rx="12" fill="#EAF3F9" stroke="#2379AB" stroke-dasharray="6 4" stroke-width="2" />
+<text x="70" y="219" font-size="22" font-weight="bold" fill="#2379AB">① 逐块读取</text><text x="70" y="253" font-size="19" fill="#42545F">每次 8 帧，按时间顺序</text>
+<rect x="71" y="279" width="207" height="56" rx="6" fill="#FFFFFF" stroke="#2379AB" />
+<rect x="81" y="291" width="30" height="30" fill="#B5D3E5" /><rect x="118" y="291" width="30" height="30" fill="#87B8D5" /><rect x="155" y="291" width="30" height="30" fill="#B5D3E5" /><text x="201" y="314" font-size="19" fill="#2379AB">…</text><rect x="238" y="291" width="30" height="30" fill="#87B8D5" />
+<line x1="175" y1="345" x2="175" y2="376" stroke="#2379AB" stroke-width="2" marker-end="url(#arrow)" />
+<rect x="71" y="389" width="207" height="69" rx="8" fill="#FFFFFF" stroke="#2379AB" /><text x="175" y="431" text-anchor="middle" font-size="22" fill="#18272F">Processor + ViT</text><text x="70" y="501" font-size="19" fill="#42545F">不预先编码完整视频特征</text>
+</g>
+<g id="selection" data-pptx-bounds="327 174 541 360">
+<rect x="327" y="180" width="541" height="348" rx="12" fill="#FFF9EF" stroke="#D68A21" stroke-dasharray="6 4" stroke-width="2" />
+<text x="350" y="219" font-size="22" font-weight="bold" fill="#7F4B0B">② 问题无关的选择与淘汰</text><text x="350" y="253" font-size="19" fill="#42545F">历史新颖性 / 变化评分 / 帧内重复抑制 / 锚点策略</text>
+<rect x="350" y="281" width="174" height="84" rx="8" fill="#FFFFFF" stroke="#D68A21" /><text x="437" y="315" text-anchor="middle" font-size="22" fill="#18272F">新增视觉 Token</text><text x="437" y="346" text-anchor="middle" font-size="16" fill="#42545F">与已保留历史比较</text>
+<line x1="536" y1="324" x2="576" y2="324" stroke="#2379AB" stroke-width="2.5" marker-end="url(#arrow)" />
+<rect x="590" y="281" width="252" height="187" rx="12" fill="#EAF5EF" stroke="#20836B" stroke-width="2" />
+<text x="716" y="318" text-anchor="middle" font-size="22" font-weight="bold" fill="#20836B">固定容量缓冲</text><text x="716" y="373" text-anchor="middle" font-size="48" font-weight="bold" fill="#20836B">1,900</text><text x="716" y="405" text-anchor="middle" font-size="19" fill="#20836B">视觉 Token 上限</text>
+<rect x="616" y="425" width="30" height="22" fill="#81B69C" /><rect x="654" y="425" width="30" height="22" fill="#BAD8C8" /><rect x="692" y="425" width="30" height="22" fill="#81B69C" /><rect x="730" y="425" width="30" height="22" fill="#BAD8C8" /><rect x="768" y="425" width="49" height="22" fill="#81B69C" />
+<text x="350" y="411" font-size="22" fill="#18272F">GPU 评分与淘汰</text><text x="350" y="448" font-size="19" fill="#42545F">不访问未来帧</text><text x="350" y="501" font-size="19" fill="#42545F">保存保留特征与原始索引，按索引恢复位置关系</text>
+</g>
+<g id="answering" data-pptx-bounds="891 174 341 360">
+<rect x="891" y="180" width="341" height="348" rx="12" fill="#EAF5EF" stroke="#20836B" stroke-dasharray="6 4" stroke-width="2" />
+<text x="914" y="219" font-size="22" font-weight="bold" fill="#20836B">③ 多问题共享视觉记忆</text>
+<rect x="916" y="251" width="290" height="53" rx="8" fill="#FFFFFF" stroke="#20836B" /><text x="1061" y="284" text-anchor="middle" font-size="19" fill="#18272F">保留特征 + 原始位置 + 问题</text>
+<line x1="1060" y1="315" x2="1060" y2="343" stroke="#2379AB" stroke-width="2" marker-end="url(#arrow)" />
+<rect x="916" y="355" width="290" height="74" rx="10" fill="#20836B" /><text x="1061" y="400" text-anchor="middle" font-size="26" font-weight="bold" fill="#FFFFFF">Qwen2.5-VL → 答案</text>
+<text x="914" y="469" font-size="19" fill="#18272F">Q2 / Q3 复用保留视觉特征</text><text x="914" y="504" font-size="19" fill="#42545F">每个问题仍执行语言模型推理</text>
+</g>
+<g id="method-boundary" data-pptx-bounds="48 558 1184 79"><rect x="48" y="564" width="1184" height="67" rx="10" fill="#F5F8FA" /><text x="72" y="594" font-size="19" fill="#18272F">有界的是保留视觉特征；帧边界 Token、位置元数据与解码 KV 仍会随输入增长</text><text x="72" y="621" font-size="16" fill="#42545F">图为当前机制示意。Run 11/12 离线选择实验与 Run 14 真正逐块编码实验分开报告</text></g>
+<line id="footer-divider" data-pptx-role="decoration" x1="48" y1="656" x2="1232" y2="656" stroke="#E4EAEE"/>
+<g id="footer" data-pptx-bounds="48 664 1184 28" font-size="13" fill="#42545F"><text x="48" y="684">来源：run_probes.py / StreamingVisualMemoryBuffer、run_probe1_streaming_online；实验记录 Run 11–14</text><text x="1200" y="684">05</text></g>
+</svg>

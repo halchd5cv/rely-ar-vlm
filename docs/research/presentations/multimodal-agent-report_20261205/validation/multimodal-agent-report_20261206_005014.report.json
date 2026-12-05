@@ -1,0 +1,214 @@
+{
+  "schema": "ppt-master.pptx-postflight-report.v1",
+  "status": "passed",
+  "output": {
+    "path": "D:\\OneDrive\\文档\\ChatGPT\\衣来rely\\docs\\research\\presentations\\multimodal-agent-report_20261205\\exports\\multimodal-agent-report_20261206_005014.pptx",
+    "bytes": 71749
+  },
+  "source": {
+    "svg_slide_count": 10,
+    "layout_definition_count": 0,
+    "fingerprint": {
+      "algorithm": "sha256",
+      "digest": "5f710bdc799984c63e98136154bbf5df7336e5f6d4abfa1480d9c619f828b3a2",
+      "file_count": 10,
+      "files": [
+        {
+          "file": "01_cover.svg",
+          "sha256": "6d16f140fca48120b16b901bcce90fd4eec04723058f27e48c2689f4be61df1d"
+        },
+        {
+          "file": "02_direction.svg",
+          "sha256": "36a82d3429f29e3800169a708420aa80c7857cdb7f7bdcfbffd2c3ec077e777c"
+        },
+        {
+          "file": "03_protocol.svg",
+          "sha256": "d1bc5d6558c05e8b284cb96d00d88218964840226376a1ea94d5ad2f7c0bd586"
+        },
+        {
+          "file": "04_evolution.svg",
+          "sha256": "1950b82146f9d34370c79c3be428a819d46e575ce243fbaabab013e07c564a47"
+        },
+        {
+          "file": "05_architecture.svg",
+          "sha256": "012a288673870bfdaeaa0685a1bfddabb9d1ca9c96a31f64acebedfc7bc104ce"
+        },
+        {
+          "file": "06_offline.svg",
+          "sha256": "9d3458847149a04e77162b877ed7cbdc45e203c8283d50ff6990191006a4ae89"
+        },
+        {
+          "file": "07_memory.svg",
+          "sha256": "33546d439697bc458db982978648a99cbc4a48f51824dadd83450903dd35ecc1"
+        },
+        {
+          "file": "08_latency.svg",
+          "sha256": "e58792b0407354a3b20b0ffc760f6f14a2ea5928b7bc0ee8352679d6b1ca6f5e"
+        },
+        {
+          "file": "09_accuracy.svg",
+          "sha256": "3d27327991d9212b2e6ad3a7dc5d553d404ce67777f92a21d861abe36235c97e"
+        },
+        {
+          "file": "10_next.svg",
+          "sha256": "0a58cb0f761a2a46f9158dbfc23e07e61ffd603f73c05f86dd3180e4485a7b55"
+        }
+      ]
+    },
+    "authoring_roundtrip": null
+  },
+  "package": {
+    "zip_integrity": "passed",
+    "corrupt_member": null,
+    "slides": 10,
+    "notes": 10,
+    "masters": 1,
+    "layouts": 1
+  },
+  "checks": {
+    "zip_integrity": "passed",
+    "slide_count": "passed",
+    "internal_relationships": "enforced-at-build",
+    "structured_package": "not-applicable",
+    "transitions": "enforced-at-build",
+    "animations": "enforced-at-build",
+    "project_svg_contract": "enforced-at-build",
+    "compatibility_normalization": "not-applicable",
+    "authoring_roundtrip": "not-applicable",
+    "quality_gate": "passed",
+    "quality_warnings": "passed",
+    "template_tokens": "passed",
+    "external_images": "passed",
+    "font_portability": "passed"
+  },
+  "quality": {
+    "status": "loaded",
+    "path": "D:\\OneDrive\\文档\\ChatGPT\\衣来rely\\docs\\research\\presentations\\multimodal-agent-report_20261205\\validation\\svg_quality_report.json",
+    "schema": "ppt-master.svg-quality-report.v1",
+    "stage": "final",
+    "source_match": "passed",
+    "source_fingerprint": {
+      "algorithm": "sha256",
+      "digest": "5f710bdc799984c63e98136154bbf5df7336e5f6d4abfa1480d9c619f828b3a2",
+      "file_count": 10,
+      "files": [
+        {
+          "file": "01_cover.svg",
+          "sha256": "6d16f140fca48120b16b901bcce90fd4eec04723058f27e48c2689f4be61df1d"
+        },
+        {
+          "file": "02_direction.svg",
+          "sha256": "36a82d3429f29e3800169a708420aa80c7857cdb7f7bdcfbffd2c3ec077e777c"
+        },
+        {
+          "file": "03_protocol.svg",
+          "sha256": "d1bc5d6558c05e8b284cb96d00d88218964840226376a1ea94d5ad2f7c0bd586"
+        },
+        {
+          "file": "04_evolution.svg",
+          "sha256": "1950b82146f9d34370c79c3be428a819d46e575ce243fbaabab013e07c564a47"
+        },
+        {
+          "file": "05_architecture.svg",
+          "sha256": "012a288673870bfdaeaa0685a1bfddabb9d1ca9c96a31f64acebedfc7bc104ce"
+        },
+        {
+          "file": "06_offline.svg",
+          "sha256": "9d3458847149a04e77162b877ed7cbdc45e203c8283d50ff6990191006a4ae89"
+        },
+        {
+          "file": "07_memory.svg",
+          "sha256": "33546d439697bc458db982978648a99cbc4a48f51824dadd83450903dd35ecc1"
+        },
+        {
+          "file": "08_latency.svg",
+          "sha256": "e58792b0407354a3b20b0ffc760f6f14a2ea5928b7bc0ee8352679d6b1ca6f5e"
+        },
+        {
+          "file": "09_accuracy.svg",
+          "sha256": "3d27327991d9212b2e6ad3a7dc5d553d404ce67777f92a21d861abe36235c97e"
+        },
+        {
+          "file": "10_next.svg",
+          "sha256": "0a58cb0f761a2a46f9158dbfc23e07e61ffd603f73c05f86dd3180e4485a7b55"
+        }
+      ]
+    },
+    "summary": {
+      "total": 10,
+      "passed": 10,
+      "warnings": 0,
+      "errors": 0
+    },
+    "categories": {
+      "blocking": {
+        "count": 0,
+        "issues": []
+      },
+      "introduced": {
+        "count": 0,
+        "issues": []
+      },
+      "inherited": {
+        "count": 0,
+        "issues": []
+      },
+      "source-import": {
+        "count": 0,
+        "summary": {
+          "warning_count": 0,
+          "by_code": {}
+        }
+      }
+    }
+  },
+  "resources": {
+    "unresolved_template_tokens": [],
+    "fonts": {
+      "stacks": [
+        "Microsoft YaHei"
+      ],
+      "generic_only_stacks": [],
+      "unsafe_exported_faces": []
+    },
+    "images": {
+      "data_uri": 0,
+      "local": 0,
+      "external": 0,
+      "external_references": []
+    }
+  },
+  "export_policy": {
+    "project_svg_contract": "strict",
+    "dangerous_normalization_count": 0
+  },
+  "deck_motion": {
+    "transition": {
+      "effect": null,
+      "effect_options": {},
+      "duration": 0.4,
+      "auto_advance": null,
+      "sound": null
+    },
+    "animation": {
+      "effect": "none",
+      "effect_request": null,
+      "duration": 0.4,
+      "stagger": 0.5,
+      "trigger": "after-previous"
+    },
+    "cli_overrides": {
+      "transition": false,
+      "transition_duration": false,
+      "auto_advance": false,
+      "transition_sound": false,
+      "animation": false,
+      "animation_duration": false,
+      "animation_stagger": false,
+      "animation_trigger": false
+    },
+    "narration_timings": false
+  },
+  "backup_path": "D:\\OneDrive\\文档\\ChatGPT\\衣来rely\\docs\\research\\presentations\\multimodal-agent-report_20261205\\backup\\20261206_005014\\svg_output",
+  "conversion_trace_path": null
+}
