@@ -1302,8 +1302,8 @@ def test_streaming_zero_probe_budget_and_strict_prefix_causality() -> None:
     evict = run_probes._evict_streaming_buffer_np
     def prefix_trace(features):
         trace = []
-        def capture(indices, units, scores, frames, budget):
-            state = evict(indices, units, scores, frames, budget)
+        def capture(indices, units, scores, frames, budget, **kwargs):
+            state = evict(indices, units, scores, frames, budget, **kwargs)
             if frames.max() <= 2:
                 trace.append(tuple(arr.copy() for arr in state))
             return state
@@ -1452,3 +1452,100 @@ def test_probe_pair_integrity():
         with pytest.raises(ValueError, match=message):
             summarize_probe2_adaptive({16: [a, b], 32: changed})
     assert summarize_probe2_adaptive({16: [a, b], 32: [b, a]}, pairs=())["num_questions"] == 2
+
+
+def test_streaming_balance_boundary_ablations_and_online_buffer() -> None:
+    from research.visual_memory.run_probes import StreamingVisualMemoryBuffer, select_streaming_zero_probe
+
+    static_vis = np.tile(np.array([[1.0] + [0.0] * 15], dtype=np.float32), (200, 1))
+    static_ts = np.repeat(np.arange(10, dtype=np.float32), 20)
+
+    # Default (decay=1.0, balanced tie-break): neither head nor tail frames dominate.
+    kept = select_streaming_zero_probe(static_vis, static_ts, budget=40)
+    counts = np.bincount(static_ts[kept].astype(int), minlength=10)
+    assert counts.min() >= 3 and counts.max() <= 5
+
+    # Legacy configuration reproduces the documented tail-domination (#47) for the ablation.
+    legacy = select_streaming_zero_probe(static_vis, static_ts, budget=40, decay=0.98, balanced_tie_break=False)
+    legacy_counts = np.bincount(static_ts[legacy].astype(int), minlength=10)
+    assert legacy_counts[-2:].sum() > 25
+
+    # capacity < number of frames: exactly `budget` unique tokens from distinct frames.
+    rng = np.random.default_rng(7)
+    vis = rng.normal(size=(40, 8)).astype(np.float32)
+    ts = np.repeat(np.arange(10, dtype=np.float32), 4)
+    small = select_streaming_zero_probe(vis, ts, budget=6)
+    assert small.shape == (6,) and np.all(np.diff(small) > 0)
+    assert np.unique(ts[small]).size == 6
+
+    # Each single-variable switch keeps the budget invariant.
+    for kw in (
+        {"use_intra_frame_dedup": False},
+        {"use_frame_anchor": False},
+        {"use_neutral_frame0": False},
+        {"decay": 0.98, "balanced_tie_break": False},
+    ):
+        out = select_streaming_zero_probe(vis, ts, budget=12, **kw)
+        assert out.shape == (12,) and np.all(np.diff(out) > 0), kw
+
+    # Online buffer: bounded after every frame and strictly prefix-causal, incl. kept raw features.
+    seq_a = rng.normal(size=(6, 4, 8)).astype(np.float32)
+    seq_b = seq_a.copy()
+    seq_b[3:] = rng.normal(size=(3, 4, 8)).astype(np.float32)
+    buf_a, buf_b = StreamingVisualMemoryBuffer(capacity=6), StreamingVisualMemoryBuffer(capacity=6)
+    for fid in range(6):
+        buf_a.ingest_frame(seq_a[fid], fid, store_features=True)
+        buf_b.ingest_frame(seq_b[fid], fid, store_features=True)
+        assert buf_a.size <= 6 and buf_b.size <= 6
+        if fid < 3:
+            for name in ("buf_indices", "buf_scores", "buf_frames", "buf_slots", "buf_features"):
+                np.testing.assert_array_equal(getattr(buf_a, name), getattr(buf_b, name))
+    # Kept features correspond exactly to the original rows of the kept global indices.
+    flat_a = seq_a.reshape(-1, 8)
+    np.testing.assert_array_equal(buf_a.get_features(), flat_a[buf_a.buf_indices])
+
+    # Torch path (GPU/CPU, when torch is installed) matches NumPy for every configuration.
+    try:
+        import torch
+    except ImportError:
+        return
+    for features, stamps, budget in ((vis, ts, 6), (static_vis, static_ts, 40), (vis, ts, 12)):
+        for kw in ({}, {"decay": 0.98, "balanced_tie_break": False}, {"use_frame_anchor": False}):
+            np.testing.assert_array_equal(
+                select_streaming_zero_probe(features, stamps, budget, **kw),
+                select_streaming_zero_probe(torch.from_numpy(features), stamps, budget, **kw),
+            )
+
+
+def test_probe1_summary_with_full_baseline_and_streaming_ablations() -> None:
+    from research.visual_memory.run_probes import summarize_probe1_results
+
+    def rows(method, budget, preds, extra=None):
+        out = []
+        for i, pred in enumerate(preds):
+            r = {
+                "video_id": f"v{i // 2}", "question_id": f"q{i}", "method": method, "budget_ratio": budget,
+                "answer": "A", "pred": pred, "correct": int(pred == "A"), "wall_ms": 10.0,
+                "kept_visual_tokens": 5, "kv_mib": 1.0,
+            }
+            r.update(extra or {})
+            out.append(r)
+        return out
+
+    preds = ["A", "A", "B", "A"]
+    core = []
+    for b in (0.125, 0.25):
+        core += rows("UniformTemporalPruner", b, ["A", "B", "B", "A"])
+        core += rows("StreamingZeroProbe", b, preds, {"select_ms": 4.0, "decode_ms": 6.0})
+        core += rows("FastV", b, ["B", "A", "B", "A"], {"fastv_attn_fallback": False})
+    legacy = summarize_probe1_results(core, budgets=(0.125, 0.25))
+    assert not any(c["comparison"].endswith("FullMemoryBaseline") for c in legacy["comparisons"])
+
+    extra = rows("FullMemoryBaseline", 1.0, ["A", "A", "A", "A"])
+    for b in (0.125, 0.25):
+        extra += rows("Streaming_wo_Anchor", b, ["A", "B", "B", "A"])
+    full = summarize_probe1_results(core + extra, budgets=(0.125, 0.25))
+    names = {c["comparison"] for c in full["comparisons"]}
+    assert {"StreamingZeroProbe_vs_FullMemoryBaseline", "StreamingZeroProbe_vs_Streaming_wo_Anchor"} <= names
+    zp = [r for r in full["per_budget"] if r["method"] == "StreamingZeroProbe"][0]
+    assert zp["mean_select_ms"] == 4.0 and zp["mean_decode_ms"] == 6.0

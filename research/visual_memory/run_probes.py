@@ -52,232 +52,447 @@ def _evict_streaming_buffer_np(
     buf_scores: np.ndarray,
     buf_frames: np.ndarray,
     budget: int,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """Evicts excess buffer items while protecting each frame's top-1 anchor."""
-    # Sort descending by score, then descending by frame recency, then ascending by index.
-    rank = np.lexsort((buf_indices, -buf_frames, -buf_scores))
-    seen_frames: set[int] = set()
-    anchors: list[int] = []
-    rest: list[int] = []
-    for pos in rank:
-        fid = int(buf_frames[pos])
-        if fid not in seen_frames:
-            seen_frames.add(fid)
-            anchors.append(int(pos))
-        else:
-            rest.append(int(pos))
-    keep_pos = np.array((anchors + rest)[:budget], dtype=np.int64)
+    *,
+    buf_slots: np.ndarray | None = None,
+    buf_features: np.ndarray | None = None,
+    use_frame_anchor: bool = True,
+    balanced_tie_break: bool = True,
+) -> tuple[Any, ...]:
+    """Evicts excess buffer items, optionally protecting per-frame anchors and slot balance."""
+    sec_key = buf_slots if (balanced_tie_break and buf_slots is not None) else -buf_frames
+    rank = np.lexsort((buf_indices, sec_key, -buf_scores))
+    if use_frame_anchor:
+        seen_frames: set[int] = set()
+        anchors: list[int] = []
+        rest: list[int] = []
+        for pos in rank:
+            fid = int(buf_frames[pos])
+            if fid not in seen_frames:
+                seen_frames.add(fid)
+                anchors.append(int(pos))
+            else:
+                rest.append(int(pos))
+        keep_pos = np.array((anchors + rest)[:budget], dtype=np.int64)
+    else:
+        keep_pos = np.asarray(rank[:budget], dtype=np.int64)
     keep_pos = keep_pos[np.argsort(buf_indices[keep_pos])]
-    return buf_indices[keep_pos], buf_units[keep_pos], buf_scores[keep_pos], buf_frames[keep_pos]
+    out = [buf_indices[keep_pos], buf_units[keep_pos], buf_scores[keep_pos], buf_frames[keep_pos]]
+    if buf_slots is not None:
+        out.append(buf_slots[keep_pos])
+    if buf_features is not None:
+        out.append(buf_features[keep_pos])
+    return tuple(out)
 
 
-def _select_streaming_zero_probe_torch(
-    vis_tensor: Any,
-    timestamps: Any,
+def _evict_keep_pos_torch(
+    buf_indices: Any,
+    buf_scores: Any,
+    buf_frames: Any,
+    buf_slots: Any,
     budget: int,
-    decay: float = 0.98,
-) -> np.ndarray:
-    """GPU-native strict-causal streaming selector matching `select_streaming_zero_probe`."""
+    max_frame_id: int,
+    *,
+    use_frame_anchor: bool = True,
+    balanced_tie_break: bool = True,
+) -> Any:
+    """Zero-CPU-sync GPU eviction preserving optional per-frame top-1 anchors."""
     import torch
 
-    n = int(vis_tensor.shape[0])
-    if n == 0 or budget <= 0:
-        return np.empty(0, dtype=np.int64)
-    if budget >= n:
-        return np.arange(n, dtype=np.int64)
+    length = int(buf_indices.numel())
+    device = buf_indices.device
+    order = torch.argsort(buf_indices, stable=True)
+    if balanced_tie_break:
+        order = order[torch.argsort(buf_slots[order], stable=True)]
+    else:
+        order = order[torch.argsort(-buf_frames[order], stable=True)]
+    order = order[torch.argsort(-buf_scores[order], stable=True)]
 
-    device = vis_tensor.device
-    vis_f = vis_tensor.float()
-    unit = vis_f / torch.clamp(torch.linalg.norm(vis_f, dim=1, keepdim=True), min=1e-8)
-    ts_np = np.asarray(timestamps, dtype=np.float32)
-    unique_ts = np.unique(ts_np)
-    ts_t = torch.as_tensor(ts_np, device=device, dtype=torch.float32)
+    if use_frame_anchor:
+        rank_pos = torch.arange(length, device=device, dtype=torch.long)
+        min_rank = torch.full((max_frame_id + 1,), length, device=device, dtype=torch.long)
+        min_rank.scatter_reduce_(0, buf_frames[order], rank_pos, reduce="amin", include_self=True)
+        is_anchor = rank_pos == min_rank[buf_frames[order]]
+        order = order[torch.argsort((~is_anchor).to(torch.int8), stable=True)]
 
-    running_sum = torch.zeros(vis_f.shape[1], device=device, dtype=torch.float64)
-    prev_unit: Any = None
+    keep_pos = order[:budget]
+    return keep_pos[torch.argsort(buf_indices[keep_pos], stable=True)]
 
-    buf_indices = torch.empty(0, device=device, dtype=torch.long)
-    buf_units = torch.empty((0, vis_f.shape[1]), device=device, dtype=torch.float32)
-    buf_scores = torch.empty(0, device=device, dtype=torch.float32)
-    buf_frames = torch.empty(0, device=device, dtype=torch.long)
 
-    for frame_id, t_val in enumerate(unique_ts):
-        cur_idx = torch.nonzero(ts_t == float(t_val), as_tuple=False).squeeze(1)
-        cur_unit = unit[cur_idx]
-        m = int(cur_idx.numel())
+class StreamingVisualMemoryBuffer:
+    """Strict-causal bounded visual memory buffer supporting frame-by-frame online ingestion.
 
-        # 1. Causal running mean distinctiveness
-        running_sum = running_sum + torch.sum(cur_unit.double(), dim=0)
-        mu_norm = torch.clamp(torch.linalg.norm(running_sum), min=1e-8)
-        mu_hat = (running_sum / mu_norm).float()
-        distinct = torch.clamp(0.5 * (1.0 - torch.matmul(cur_unit, mu_hat)), 0.0, 1.0)
+    Maintains at most ``capacity`` tokens (and optionally their raw features) at every
+    step, with zero access to future frames or text queries. Supports both NumPy arrays
+    and PyTorch tensors (pure-GPU eviction with zero host synchronization).
+    """
 
-        # 2. Causal inter-frame motion (0.0 on frame 0 so frame 0 gets no fake motion boost)
-        if prev_unit is None:
-            motion = torch.zeros(m, device=device, dtype=torch.float32)
-        elif m == int(prev_unit.shape[0]):
-            cos_sim = torch.clamp(torch.sum(cur_unit * prev_unit, dim=1), -1.0, 1.0)
-            motion = torch.clamp(0.5 * (1.0 - cos_sim), 0.0, 1.0)
-        else:
-            prev_mean = torch.mean(prev_unit, dim=0)
-            prev_mean = prev_mean / torch.clamp(torch.linalg.norm(prev_mean), min=1e-8)
-            cos_sim = torch.clamp(torch.matmul(cur_unit, prev_mean), -1.0, 1.0)
-            motion = torch.clamp(0.5 * (1.0 - cos_sim), 0.0, 1.0)
+    def __init__(
+        self,
+        capacity: int,
+        *,
+        decay: float = 1.0,
+        use_intra_frame_dedup: bool = True,
+        use_frame_anchor: bool = True,
+        use_neutral_frame0: bool = True,
+        balanced_tie_break: bool = True,
+    ) -> None:
+        self.capacity = int(capacity)
+        self.decay = float(decay)
+        self.use_intra_frame_dedup = bool(use_intra_frame_dedup)
+        self.use_frame_anchor = bool(use_frame_anchor)
+        self.use_neutral_frame0 = bool(use_neutral_frame0)
+        self.balanced_tie_break = bool(balanced_tie_break)
 
-        # 3. Causal bounded-buffer + causal intra-frame novelty
-        within_sim = torch.matmul(cur_unit, cur_unit.transpose(0, 1))
-        causal_mask = torch.tril(torch.ones((m, m), device=device, dtype=torch.bool), diagonal=-1)
-        within_masked = torch.where(causal_mask, within_sim, torch.full_like(within_sim, -1.0))
-        has_within = torch.any(causal_mask, dim=1)
-        max_sim = torch.zeros(m, device=device, dtype=torch.float32)
-        if torch.any(has_within):
-            max_sim[has_within] = torch.clamp(torch.max(within_masked[has_within], dim=1).values, min=0.0)
-        if buf_units.shape[0] > 0:
-            buf_sim = torch.clamp(torch.max(torch.matmul(cur_unit, buf_units.transpose(0, 1)), dim=1).values, min=0.0)
-            max_sim = torch.maximum(max_sim, buf_sim)
-            novelty = 1.0 - torch.clamp(max_sim, 0.0, 1.0)
-        else:
-            novelty = torch.where(
-                ~has_within,
-                torch.full((m,), 0.5, device=device, dtype=torch.float32),
-                1.0 - torch.clamp(max_sim, 0.0, 1.0),
-            )
+        self._is_torch: bool | None = None
+        self._dim: int | None = None
+        self._total_seen = 0
+        self._max_frame_id = -1
+        self._running_sum: Any = None
+        self._prev_unit: Any = None
+        self.buf_indices: Any = None
+        self.buf_units: Any = None
+        self.buf_scores: Any = None
+        self.buf_frames: Any = None
+        self.buf_slots: Any = None
+        self.buf_features: Any = None
 
-        scores = 0.45 * novelty + 0.30 * motion + 0.25 * distinct
-        if buf_scores.numel() > 0:
-            buf_scores = buf_scores * float(decay)
+    @property
+    def size(self) -> int:
+        if self.buf_indices is None:
+            return 0
+        return int(self.buf_indices.numel()) if self._is_torch else int(self.buf_indices.size)
 
-        cur_frames = torch.full((m,), frame_id, device=device, dtype=torch.long)
-        buf_indices = torch.cat([buf_indices, cur_idx], dim=0)
-        buf_units = torch.cat([buf_units, cur_unit], dim=0)
-        buf_scores = torch.cat([buf_scores, scores], dim=0)
-        buf_frames = torch.cat([buf_frames, cur_frames], dim=0)
+    def _init_torch_state(self, frame_features: Any, store_features: bool) -> None:
+        import torch
 
-        if int(buf_indices.numel()) > budget:
-            # Transfer tiny O(budget) metadata to sort deterministically with per-frame top-1 floor
-            b_idx_np = buf_indices.cpu().numpy()
-            b_scr_np = buf_scores.cpu().numpy()
-            b_frm_np = buf_frames.cpu().numpy()
-            rank = np.lexsort((b_idx_np, -b_frm_np, -b_scr_np))
-            seen_frames: set[int] = set()
-            anchors: list[int] = []
-            rest: list[int] = []
-            for pos in rank:
-                fid = int(b_frm_np[pos])
-                if fid not in seen_frames:
-                    seen_frames.add(fid)
-                    anchors.append(int(pos))
+        device = frame_features.device
+        dim = int(frame_features.shape[1])
+        self._is_torch = True
+        self._dim = dim
+        self._running_sum = torch.zeros(dim, device=device, dtype=torch.float64)
+        self.buf_indices = torch.empty(0, device=device, dtype=torch.long)
+        self.buf_units = torch.empty((0, dim), device=device, dtype=torch.float32)
+        self.buf_scores = torch.empty(0, device=device, dtype=torch.float32)
+        self.buf_frames = torch.empty(0, device=device, dtype=torch.long)
+        self.buf_slots = torch.empty(0, device=device, dtype=torch.long)
+        if store_features:
+            self.buf_features = torch.empty((0, dim), device=device, dtype=frame_features.dtype)
+
+    def _init_numpy_state(self, frame_features: np.ndarray, store_features: bool) -> None:
+        dim = int(frame_features.shape[1])
+        self._is_torch = False
+        self._dim = dim
+        self._running_sum = np.zeros(dim, dtype=np.float64)
+        self.buf_indices = np.empty(0, dtype=np.int64)
+        self.buf_units = np.empty((0, dim), dtype=np.float32)
+        self.buf_scores = np.empty(0, dtype=np.float32)
+        self.buf_frames = np.empty(0, dtype=np.int64)
+        self.buf_slots = np.empty(0, dtype=np.int64)
+        if store_features:
+            self.buf_features = np.empty((0, dim), dtype=frame_features.dtype)
+
+    def ingest_frame(
+        self,
+        frame_features: Any,
+        frame_id: int,
+        token_indices: Any = None,
+        *,
+        store_features: bool = False,
+    ) -> None:
+        """Ingests one frame's visual tokens and evicts excess entries within capacity."""
+        is_torch = hasattr(frame_features, "detach") and hasattr(frame_features, "device")
+        m = int(frame_features.shape[0])
+        if m == 0:
+            return
+        fid = int(frame_id)
+        if fid < 0:
+            raise ValueError(f"frame_id must be non-negative, got {fid}")
+        self._max_frame_id = max(self._max_frame_id, fid)
+
+        if self.capacity <= 0:
+            self._total_seen += m
+            return
+
+        if is_torch:
+            import torch
+
+            if self._is_torch is None:
+                self._init_torch_state(frame_features, store_features=store_features)
+            device = frame_features.device
+            if token_indices is None:
+                cur_idx = torch.arange(self._total_seen, self._total_seen + m, device=device, dtype=torch.long)
+            else:
+                cur_idx = torch.as_tensor(token_indices, device=device, dtype=torch.long)
+            self._total_seen += m
+
+            cur_f = frame_features.float()
+            cur_unit = cur_f / torch.clamp(torch.linalg.norm(cur_f, dim=1, keepdim=True), min=1e-8)
+
+            self._running_sum = self._running_sum + torch.sum(cur_unit.double(), dim=0)
+            mu_norm = torch.clamp(torch.linalg.norm(self._running_sum), min=1e-8)
+            mu_hat = (self._running_sum / mu_norm).float()
+            distinct = torch.clamp(0.5 * (1.0 - torch.matmul(cur_unit, mu_hat)), 0.0, 1.0)
+
+            if self._prev_unit is None:
+                init_motion = 0.0 if self.use_neutral_frame0 else 0.5
+                motion = torch.full((m,), init_motion, device=device, dtype=torch.float32)
+            elif m == int(self._prev_unit.shape[0]):
+                cos_sim = torch.clamp(torch.sum(cur_unit * self._prev_unit, dim=1), -1.0, 1.0)
+                motion = torch.clamp(0.5 * (1.0 - cos_sim), 0.0, 1.0)
+            else:
+                prev_mean = torch.mean(self._prev_unit, dim=0)
+                prev_mean = prev_mean / torch.clamp(torch.linalg.norm(prev_mean), min=1e-8)
+                cos_sim = torch.clamp(torch.matmul(cur_unit, prev_mean), -1.0, 1.0)
+                motion = torch.clamp(0.5 * (1.0 - cos_sim), 0.0, 1.0)
+
+            max_sim = torch.zeros(m, device=device, dtype=torch.float32)
+            if self.use_intra_frame_dedup:
+                within_sim = torch.matmul(cur_unit, cur_unit.transpose(0, 1))
+                causal_mask = torch.tril(torch.ones((m, m), device=device, dtype=torch.bool), diagonal=-1)
+                within_masked = torch.where(causal_mask, within_sim, torch.full_like(within_sim, -1.0))
+                has_within = torch.any(causal_mask, dim=1)
+                if torch.any(has_within):
+                    max_sim[has_within] = torch.clamp(torch.max(within_masked[has_within], dim=1).values, min=0.0)
+            else:
+                has_within = torch.zeros(m, device=device, dtype=torch.bool)
+
+            if self.buf_units.shape[0] > 0:
+                buf_len = int(self.buf_units.shape[0])
+                if buf_len <= 2048:
+                    buf_sim = torch.clamp(torch.max(torch.matmul(cur_unit, self.buf_units.transpose(0, 1)), dim=1).values, min=0.0)
                 else:
-                    rest.append(int(pos))
-            keep_pos = np.array((anchors + rest)[:budget], dtype=np.int64)
-            keep_pos = keep_pos[np.argsort(b_idx_np[keep_pos])]
-            keep_t = torch.as_tensor(keep_pos, device=device, dtype=torch.long)
-            buf_indices = buf_indices[keep_t]
-            buf_units = buf_units[keep_t]
-            buf_scores = buf_scores[keep_t]
-            buf_frames = buf_frames[keep_t]
+                    buf_sim = torch.zeros(m, device=device, dtype=torch.float32)
+                    for st in range(0, buf_len, 2048):
+                        blk = torch.matmul(cur_unit, self.buf_units[st : st + 2048].transpose(0, 1))
+                        buf_sim = torch.maximum(buf_sim, torch.clamp(torch.max(blk, dim=1).values, min=0.0))
+                max_sim = torch.maximum(max_sim, buf_sim)
+                novelty = 1.0 - torch.clamp(max_sim, 0.0, 1.0)
+            else:
+                first_nov = 0.5 if self.use_neutral_frame0 else 1.0
+                novelty = torch.where(
+                    ~has_within,
+                    torch.full((m,), first_nov, device=device, dtype=torch.float32),
+                    1.0 - torch.clamp(max_sim, 0.0, 1.0),
+                )
 
-        prev_unit = cur_unit
+            scores = 0.45 * novelty + 0.30 * motion + 0.25 * distinct
+            order_f = torch.argsort(cur_idx, stable=True)
+            order_f = order_f[torch.argsort(-scores[order_f], stable=True)]
+            cur_slots = torch.empty(m, device=device, dtype=torch.long)
+            cur_slots[order_f] = torch.arange(m, device=device, dtype=torch.long)
 
-    return np.sort(buf_indices.detach().cpu().numpy().astype(np.int64))
+            if self.decay != 1.0 and self.buf_scores.numel() > 0:
+                self.buf_scores = self.buf_scores * self.decay
+
+            cur_frames = torch.full((m,), fid, device=device, dtype=torch.long)
+            self.buf_indices = torch.cat([self.buf_indices, cur_idx], dim=0)
+            self.buf_units = torch.cat([self.buf_units, cur_unit], dim=0)
+            self.buf_scores = torch.cat([self.buf_scores, scores], dim=0)
+            self.buf_frames = torch.cat([self.buf_frames, cur_frames], dim=0)
+            self.buf_slots = torch.cat([self.buf_slots, cur_slots], dim=0)
+            if store_features:
+                if self.buf_features is None:
+                    self.buf_features = frame_features.detach().clone()
+                else:
+                    self.buf_features = torch.cat([self.buf_features, frame_features.detach()], dim=0)
+
+            if int(self.buf_indices.numel()) > self.capacity:
+                keep_t = _evict_keep_pos_torch(
+                    self.buf_indices,
+                    self.buf_scores,
+                    self.buf_frames,
+                    self.buf_slots,
+                    budget=self.capacity,
+                    max_frame_id=self._max_frame_id,
+                    use_frame_anchor=self.use_frame_anchor,
+                    balanced_tie_break=self.balanced_tie_break,
+                )
+                self.buf_indices = self.buf_indices[keep_t]
+                self.buf_units = self.buf_units[keep_t]
+                self.buf_scores = self.buf_scores[keep_t]
+                self.buf_frames = self.buf_frames[keep_t]
+                self.buf_slots = self.buf_slots[keep_t]
+                if self.buf_features is not None:
+                    self.buf_features = self.buf_features[keep_t]
+
+            self._prev_unit = cur_unit
+            return
+
+        # NumPy path
+        feats_arr = np.asarray(frame_features)
+        if self._is_torch is None:
+            self._init_numpy_state(feats_arr, store_features=store_features)
+        if token_indices is None:
+            cur_idx_np = np.arange(self._total_seen, self._total_seen + m, dtype=np.int64)
+        else:
+            cur_idx_np = np.asarray(token_indices, dtype=np.int64)
+        self._total_seen += m
+
+        cur_f_np = feats_arr.astype(np.float32, copy=False)
+        norms = np.linalg.norm(cur_f_np, axis=1, keepdims=True)
+        cur_unit_np = (cur_f_np / np.maximum(norms, 1e-8)).astype(np.float32)
+
+        self._running_sum += np.sum(cur_unit_np, axis=0, dtype=np.float64)
+        mu_norm = max(float(np.linalg.norm(self._running_sum)), 1e-8)
+        mu_hat_np = (self._running_sum / mu_norm).astype(np.float32)
+        distinct_np = np.clip(0.5 * (1.0 - (cur_unit_np @ mu_hat_np)), 0.0, 1.0).astype(np.float32)
+
+        if self._prev_unit is None:
+            init_motion = 0.0 if self.use_neutral_frame0 else 0.5
+            motion_np = np.full(m, init_motion, dtype=np.float32)
+        elif m == self._prev_unit.shape[0]:
+            cos_sim = np.sum(cur_unit_np * self._prev_unit, axis=1)
+            motion_np = np.clip(0.5 * (1.0 - np.clip(cos_sim, -1.0, 1.0)), 0.0, 1.0).astype(np.float32)
+        else:
+            prev_mean = np.mean(self._prev_unit, axis=0)
+            prev_mean /= max(float(np.linalg.norm(prev_mean)), 1e-8)
+            cos_sim = cur_unit_np @ prev_mean
+            motion_np = np.clip(0.5 * (1.0 - np.clip(cos_sim, -1.0, 1.0)), 0.0, 1.0).astype(np.float32)
+
+        max_sim_np = np.zeros(m, dtype=np.float32)
+        if self.use_intra_frame_dedup:
+            within_sim = cur_unit_np @ cur_unit_np.T
+            causal_mask = np.tril(np.ones((m, m), dtype=bool), k=-1)
+            within_masked = np.where(causal_mask, within_sim, -1.0)
+            has_within = np.any(causal_mask, axis=1)
+            if np.any(has_within):
+                max_sim_np[has_within] = np.clip(np.max(within_masked[has_within], axis=1), 0.0, 1.0)
+        else:
+            has_within = np.zeros(m, dtype=bool)
+
+        if self.buf_units.shape[0] > 0:
+            buf_sim = np.clip(np.max(cur_unit_np @ self.buf_units.T, axis=1), 0.0, 1.0)
+            max_sim_np = np.maximum(max_sim_np, buf_sim)
+            novelty_np = (1.0 - np.clip(max_sim_np, 0.0, 1.0)).astype(np.float32)
+        else:
+            first_nov = 0.5 if self.use_neutral_frame0 else 1.0
+            novelty_np = np.where(
+                ~has_within,
+                first_nov,
+                1.0 - np.clip(max_sim_np, 0.0, 1.0),
+            ).astype(np.float32)
+
+        scores_np = (0.45 * novelty_np + 0.30 * motion_np + 0.25 * distinct_np).astype(np.float32)
+        order_f = np.lexsort((cur_idx_np, -scores_np))
+        cur_slots_np = np.empty(m, dtype=np.int64)
+        cur_slots_np[order_f] = np.arange(m, dtype=np.int64)
+
+        if self.decay != 1.0 and self.buf_scores.size > 0:
+            self.buf_scores = (self.buf_scores * self.decay).astype(np.float32)
+
+        cur_frames_np = np.full(m, fid, dtype=np.int64)
+        self.buf_indices = np.concatenate([self.buf_indices, cur_idx_np], axis=0)
+        self.buf_units = np.concatenate([self.buf_units, cur_unit_np], axis=0)
+        self.buf_scores = np.concatenate([self.buf_scores, scores_np], axis=0)
+        self.buf_frames = np.concatenate([self.buf_frames, cur_frames_np], axis=0)
+        self.buf_slots = np.concatenate([self.buf_slots, cur_slots_np], axis=0)
+        if store_features:
+            if self.buf_features is None:
+                self.buf_features = feats_arr.copy()
+            else:
+                self.buf_features = np.concatenate([self.buf_features, feats_arr], axis=0)
+
+        if self.buf_indices.size > self.capacity:
+            evicted = _evict_streaming_buffer_np(
+                self.buf_indices,
+                self.buf_units,
+                self.buf_scores,
+                self.buf_frames,
+                self.capacity,
+                buf_slots=self.buf_slots,
+                buf_features=self.buf_features,
+                use_frame_anchor=self.use_frame_anchor,
+                balanced_tie_break=self.balanced_tie_break,
+            )
+            self.buf_indices, self.buf_units, self.buf_scores, self.buf_frames, self.buf_slots = evicted[:5]
+            if store_features:
+                self.buf_features = evicted[5]
+
+        self._prev_unit = cur_unit_np
+
+    def get_indices(self) -> np.ndarray:
+        if self.buf_indices is None or self.size == 0:
+            return np.empty(0, dtype=np.int64)
+        if self._is_torch:
+            return np.sort(self.buf_indices.detach().cpu().numpy().astype(np.int64))
+        return np.sort(self.buf_indices.astype(np.int64))
+
+    def get_features(self) -> Any:
+        return self.buf_features
 
 
 def select_streaming_zero_probe(
     vis_tokens: Any,
     timestamps: Sequence[float] | np.ndarray,
     budget: int,
-    decay: float = 0.98,
+    decay: float = 1.0,
+    *,
+    use_intra_frame_dedup: bool = True,
+    use_frame_anchor: bool = True,
+    use_neutral_frame0: bool = True,
+    balanced_tie_break: bool = True,
 ) -> np.ndarray:
     """Strict-causal streaming visual token selector with an O(budget) buffer.
 
-    Accepts either a GPU/CPU ``torch.Tensor`` or a ``np.ndarray``. Fixes early-frame
-    domination via neutral frame-0 priors (``motion=0.0``, first-token ``novelty=0.5``),
-    causal intra-frame duplicate suppression, per-frame exponential score decay,
-    and a strict-causal per-frame top-1 anchor floor in the bounded buffer.
+    Accepts either a GPU/CPU ``torch.Tensor`` or a ``np.ndarray``. Uses neutral
+    frame-0 priors, causal intra-frame duplicate suppression, per-frame top-1
+    anchor protection, and balanced slot tie-breaking (default ``decay=1.0``)
+    so neither early frames nor tail frames dominate the bounded buffer.
     """
-    if hasattr(vis_tokens, "detach") and hasattr(vis_tokens, "device"):
-        return _select_streaming_zero_probe_torch(vis_tokens, timestamps, budget=budget, decay=decay)
-
-    tokens = np.asarray(vis_tokens, dtype=np.float32)
-    ts = np.asarray(timestamps, dtype=np.float32)
-    n = int(tokens.shape[0])
+    n = int(vis_tokens.shape[0])
     if n == 0 or budget <= 0:
         return np.empty(0, dtype=np.int64)
     if budget >= n:
         return np.arange(n, dtype=np.int64)
 
-    norms = np.linalg.norm(tokens, axis=1, keepdims=True)
-    unit = tokens / np.maximum(norms, 1e-8)
+    ts_np = np.asarray(timestamps, dtype=np.float32)
+    is_torch = hasattr(vis_tokens, "detach") and hasattr(vis_tokens, "device")
+    buf = StreamingVisualMemoryBuffer(
+        capacity=budget,
+        decay=decay,
+        use_intra_frame_dedup=use_intra_frame_dedup,
+        use_frame_anchor=use_frame_anchor,
+        use_neutral_frame0=use_neutral_frame0,
+        balanced_tie_break=balanced_tie_break,
+    )
 
-    unique_ts = np.unique(ts)
-    running_sum = np.zeros(tokens.shape[1], dtype=np.float64)
-    prev_unit: np.ndarray | None = None
+    # Fast contiguous frame slicing avoids per-frame full-tensor nonzero scans.
+    is_non_decreasing = bool(np.all(np.diff(ts_np) >= 0)) if n > 1 else True
+    if is_non_decreasing:
+        _, first_idx, counts = np.unique(ts_np, return_index=True, return_counts=True)
+        order = np.argsort(first_idx)
+        first_idx = first_idx[order]
+        counts = counts[order]
+        if is_torch:
+            import torch
 
-    buf_indices = np.empty(0, dtype=np.int64)
-    buf_units = np.empty((0, tokens.shape[1]), dtype=np.float32)
-    buf_scores = np.empty(0, dtype=np.float32)
-    buf_frames = np.empty(0, dtype=np.int64)
-
-    for frame_id, t_val in enumerate(unique_ts):
-        cur_idx = np.flatnonzero(ts == t_val).astype(np.int64)
-        cur_unit = unit[cur_idx]
-        m = cur_idx.size
-
-        # 1. Causal running mean distinctiveness
-        running_sum += np.sum(cur_unit, axis=0, dtype=np.float64)
-        mu_norm = max(float(np.linalg.norm(running_sum)), 1e-8)
-        mu_hat = (running_sum / mu_norm).astype(np.float32)
-        distinct = np.clip(0.5 * (1.0 - (cur_unit @ mu_hat)), 0.0, 1.0).astype(np.float32)
-
-        # 2. Causal inter-frame motion (0.0 on frame 0)
-        if prev_unit is None:
-            motion = np.zeros(m, dtype=np.float32)
-        elif cur_unit.shape[0] == prev_unit.shape[0]:
-            cos_sim = np.sum(cur_unit * prev_unit, axis=1)
-            motion = np.clip(0.5 * (1.0 - np.clip(cos_sim, -1.0, 1.0)), 0.0, 1.0).astype(np.float32)
+            all_idx = torch.arange(n, device=vis_tokens.device, dtype=torch.long)
+            for fid, (st, cnt) in enumerate(zip(first_idx.tolist(), counts.tolist())):
+                buf.ingest_frame(vis_tokens[st : st + cnt], frame_id=fid, token_indices=all_idx[st : st + cnt])
         else:
-            prev_mean = np.mean(prev_unit, axis=0)
-            prev_mean /= max(float(np.linalg.norm(prev_mean)), 1e-8)
-            cos_sim = cur_unit @ prev_mean
-            motion = np.clip(0.5 * (1.0 - np.clip(cos_sim, -1.0, 1.0)), 0.0, 1.0).astype(np.float32)
+            tokens_arr = np.asarray(vis_tokens, dtype=np.float32)
+            for fid, (st, cnt) in enumerate(zip(first_idx.tolist(), counts.tolist())):
+                buf.ingest_frame(
+                    tokens_arr[st : st + cnt],
+                    frame_id=fid,
+                    token_indices=np.arange(st, st + cnt, dtype=np.int64),
+                )
+    else:
+        unique_ts = np.unique(ts_np)
+        if is_torch:
+            import torch
 
-        # 3. Causal bounded-buffer + causal intra-frame novelty
-        within_sim = cur_unit @ cur_unit.T
-        causal_mask = np.tril(np.ones((m, m), dtype=bool), k=-1)
-        within_masked = np.where(causal_mask, within_sim, -1.0)
-        has_within = np.any(causal_mask, axis=1)
-        max_sim = np.zeros(m, dtype=np.float32)
-        if np.any(has_within):
-            max_sim[has_within] = np.clip(np.max(within_masked[has_within], axis=1), 0.0, 1.0)
-        if buf_units.shape[0] > 0:
-            buf_sim = np.clip(np.max(cur_unit @ buf_units.T, axis=1), 0.0, 1.0)
-            max_sim = np.maximum(max_sim, buf_sim)
-            novelty = (1.0 - np.clip(max_sim, 0.0, 1.0)).astype(np.float32)
+            ts_t = torch.as_tensor(ts_np, device=vis_tokens.device, dtype=torch.float32)
+            for fid, t_val in enumerate(unique_ts.tolist()):
+                cur_idx = torch.nonzero(ts_t == float(t_val), as_tuple=False).squeeze(1)
+                buf.ingest_frame(vis_tokens[cur_idx], frame_id=fid, token_indices=cur_idx)
         else:
-            novelty = np.where(
-                ~has_within,
-                0.5,
-                1.0 - np.clip(max_sim, 0.0, 1.0),
-            ).astype(np.float32)
+            tokens_arr = np.asarray(vis_tokens, dtype=np.float32)
+            for fid, t_val in enumerate(unique_ts.tolist()):
+                cur_idx = np.flatnonzero(ts_np == float(t_val)).astype(np.int64)
+                buf.ingest_frame(tokens_arr[cur_idx], frame_id=fid, token_indices=cur_idx)
 
-        scores = (0.45 * novelty + 0.30 * motion + 0.25 * distinct).astype(np.float32)
-        if buf_scores.size > 0:
-            buf_scores = (buf_scores * float(decay)).astype(np.float32)
-
-        cur_frames = np.full(m, frame_id, dtype=np.int64)
-        buf_indices = np.concatenate([buf_indices, cur_idx], axis=0)
-        buf_units = np.concatenate([buf_units, cur_unit], axis=0)
-        buf_scores = np.concatenate([buf_scores, scores], axis=0)
-        buf_frames = np.concatenate([buf_frames, cur_frames], axis=0)
-
-        if buf_indices.size > budget:
-            buf_indices, buf_units, buf_scores, buf_frames = _evict_streaming_buffer_np(
-                buf_indices, buf_units, buf_scores, buf_frames, budget=budget
-            )
-
-        prev_unit = cur_unit
-
-    return np.sort(buf_indices.astype(np.int64))
+    return buf.get_indices()
 
 
 def _paired_probe_rows(groups):
@@ -320,13 +535,25 @@ def summarize_probe1_results(
     seed: int = 42,
 ) -> dict[str, Any]:
     """Aggregates Probe 1 predictions by budget and computes paired stats vs baselines."""
-    methods = ("UniformTemporalPruner", "StreamingZeroProbe", "FastV")
+    core = ("UniformTemporalPruner", "StreamingZeroProbe", "FastV")
+    full_rows = [r for r in records if r["method"] == "FullMemoryBaseline"]
+    records = [r for r in records if r["method"] != "FullMemoryBaseline"]
+    present = {r["method"] for r in records}
+    # Core methods are optional only in streaming-only runs; ablations are auto-detected.
+    methods = tuple(m for m in core if m in present or m == "StreamingZeroProbe") + tuple(
+        sorted(present - set(core))
+    )
     groups = {(float(b), method): [] for b in budgets for method in methods}
     for row in records:
         group = (float(row["budget_ratio"]), row["method"])
         if group not in groups:
             raise ValueError(f"Unexpected budget/method {group}")
         groups[group].append(row)
+    # Full is budget-independent: replicate the same-entry reference under every budget.
+    if full_rows:
+        for b in budgets:
+            groups[(float(b), "FullMemoryBaseline")] = list(full_rows)
+        methods = methods + ("FullMemoryBaseline",)
     by_budget_method = _paired_probe_rows(groups)
     per_budget_rows: list[dict[str, Any]] = []
     comparisons: list[dict[str, Any]] = []
@@ -343,6 +570,10 @@ def summarize_probe1_results(
                     "correct": int(sum(int(r["correct"]) for r in vals)),
                     "accuracy": float(np.mean([r["correct"] for r in vals])),
                     "mean_wall_ms": float(np.mean([r["wall_ms"] for r in vals])),
+                    "mean_select_ms": float(np.mean([r["select_ms"] for r in vals]))
+                    if all("select_ms" in r for r in vals) else None,
+                    "mean_decode_ms": float(np.mean([r["decode_ms"] for r in vals]))
+                    if all("decode_ms" in r for r in vals) else None,
                     "mean_kept_tokens": float(np.mean([r["kept_visual_tokens"] for r in vals])),
                     "mean_kv_mib": float(np.mean([r["kv_mib"] for r in vals])),
                     "fastv_fallback_count": sum(r["fastv_attn_fallback"] for r in vals)
@@ -355,7 +586,11 @@ def summarize_probe1_results(
         group_ids = [k[0] for k in sorted_keys]
         ours_scores = [float(ours_map[k]["correct"]) for k in sorted_keys]
 
-        for base_m in ("UniformTemporalPruner", "FastV"):
+        base_methods = [
+            m for m in methods
+            if m != "StreamingZeroProbe" and (m in core or m == "FullMemoryBaseline" or m.startswith("Streaming_"))
+        ]
+        for base_m in base_methods:
             base_map = by_budget_method[(float(b), base_m)]
             base_scores = [float(base_map[k]["correct"]) for k in sorted_keys]
             bs = grouped_paired_bootstrap(group_ids, ours_scores, base_scores, n_boot=n_boot, seed=seed)
@@ -419,8 +654,10 @@ def run_probe1(
     dtype_name: str = "bfloat16",
     probe_layer: int = 2,
     attn_implementation: str | None = None,
+    streaming_decay: float = 1.0,
+    include_streaming_ablations: bool = False,
 ) -> dict[str, Any]:
-    """Runs Probe 1 on a high-frame manifest comparing Uniform, StreamingZeroProbe, and FastV."""
+    """Runs Probe 1 comparing Full, Uniform, StreamingZeroProbe (+optional ablations), and FastV."""
     import inspect
     import torch
     from PIL import Image
@@ -526,6 +763,37 @@ def run_probe1(
 
             ans = str(item["answer"]).strip().upper()
 
+            # 0) FullMemoryBaseline on the same input/scoring entry (budget-independent, stored at 1.0)
+            if torch.cuda.is_available():
+                torch.cuda.synchronize()
+            t0 = time.perf_counter()
+            f_out = submods["language_model"](
+                inputs_embeds=inputs_embeds, attention_mask=attention_mask, position_ids=position_ids, use_cache=True
+            )
+            f_logits = submods["lm_head"](f_out.last_hidden_state[:, -1:, :])[0, 0]
+            if torch.cuda.is_available():
+                torch.cuda.synchronize()
+            f_ms = (time.perf_counter() - t0) * 1000.0
+            f_pred, _, _, f_inv = _score_option_logits(f_logits, option_token_ids)
+            f_kv_bytes, _ = _measure_kv_cache_bytes(getattr(f_out, "past_key_values", None) or getattr(f_out, "cache", None))
+            rec_f = {
+                "video_id": item["video_id"],
+                "question_id": item["question_id"],
+                "duration": item["duration"],
+                "method": "FullMemoryBaseline",
+                "budget_ratio": 1.0,
+                "answer": ans,
+                "pred": f_pred,
+                "correct": int(not f_inv and f_pred == ans),
+                "wall_ms": f_ms,
+                "original_visual_tokens": num_vis,
+                "kept_visual_tokens": num_vis,
+                "kv_mib": float(f_kv_bytes / (1024.0 * 1024.0)),
+            }
+            all_records.append(rec_f)
+            pred_f.write(json.dumps(_sanitize_json_value(rec_f), ensure_ascii=False, allow_nan=False) + "\n")
+            del f_out
+
             for b in budget_grid:
                 budget = max(1, int(round(num_vis * float(b))))
 
@@ -566,42 +834,60 @@ def run_probe1(
                 all_records.append(rec_u)
                 pred_f.write(json.dumps(_sanitize_json_value(rec_u), ensure_ascii=False, allow_nan=False) + "\n")
 
-                # 2) StreamingZeroProbe (GPU-native strict causal bounded buffer)
-                if torch.cuda.is_available():
-                    torch.cuda.synchronize()
-                t0 = time.perf_counter()
-                s_idx = select_streaming_zero_probe(vis_feats, timestamps_np, budget=budget)
-                s_mask = build_keep_mask_from_visual_indices(visual_mask_np, s_idx)
-                s_t = torch.from_numpy(s_mask).to(device=inputs_embeds.device)
-                s_pos = position_ids[:, :, s_t] if position_ids.ndim == 3 else position_ids[:, s_t]
-                s_out = submods["language_model"](
-                    inputs_embeds=inputs_embeds[:, s_t, :],
-                    attention_mask=attention_mask[:, s_t],
-                    position_ids=s_pos,
-                    use_cache=True,
-                )
-                s_logits = submods["lm_head"](s_out.last_hidden_state[:, -1:, :])[0, 0]
-                if torch.cuda.is_available():
-                    torch.cuda.synchronize()
-                s_ms = (time.perf_counter() - t0) * 1000.0
-                s_pred, _, _, s_inv = _score_option_logits(s_logits, option_token_ids)
-                s_kv_bytes, _ = _measure_kv_cache_bytes(getattr(s_out, "past_key_values", None) or getattr(s_out, "cache", None))
-                rec_s = {
-                    "video_id": item["video_id"],
-                    "question_id": item["question_id"],
-                    "duration": item["duration"],
-                    "method": "StreamingZeroProbe",
-                    "budget_ratio": float(b),
-                    "answer": ans,
-                    "pred": s_pred,
-                    "correct": int(not s_inv and s_pred == ans),
-                    "wall_ms": s_ms,
-                    "original_visual_tokens": num_vis,
-                    "kept_visual_tokens": int(s_idx.size),
-                    "kv_mib": float(s_kv_bytes / (1024.0 * 1024.0)),
-                }
-                all_records.append(rec_s)
-                pred_f.write(json.dumps(_sanitize_json_value(rec_s), ensure_ascii=False, allow_nan=False) + "\n")
+                # 2) StreamingZeroProbe (+ optional single-variable ablations); select/decode timed separately
+                variants: list[tuple[str, dict[str, Any]]] = [
+                    ("StreamingZeroProbe", {"decay": streaming_decay}),
+                ]
+                if include_streaming_ablations:
+                    variants += [
+                        ("Streaming_Decay098", {"decay": 0.98, "balanced_tie_break": False}),
+                        ("Streaming_wo_IntraDedup", {"decay": streaming_decay, "use_intra_frame_dedup": False}),
+                        ("Streaming_wo_Anchor", {"decay": streaming_decay, "use_frame_anchor": False}),
+                        ("Streaming_wo_NeutralF0", {"decay": streaming_decay, "use_neutral_frame0": False}),
+                    ]
+                for v_name, v_kwargs in variants:
+                    if torch.cuda.is_available():
+                        torch.cuda.synchronize()
+                    t0 = time.perf_counter()
+                    s_idx = select_streaming_zero_probe(vis_feats, timestamps_np, budget=budget, **v_kwargs)
+                    if torch.cuda.is_available():
+                        torch.cuda.synchronize()
+                    select_ms = (time.perf_counter() - t0) * 1000.0
+                    t1 = time.perf_counter()
+                    s_mask = build_keep_mask_from_visual_indices(visual_mask_np, s_idx)
+                    s_t = torch.from_numpy(s_mask).to(device=inputs_embeds.device)
+                    s_pos = position_ids[:, :, s_t] if position_ids.ndim == 3 else position_ids[:, s_t]
+                    s_out = submods["language_model"](
+                        inputs_embeds=inputs_embeds[:, s_t, :],
+                        attention_mask=attention_mask[:, s_t],
+                        position_ids=s_pos,
+                        use_cache=True,
+                    )
+                    s_logits = submods["lm_head"](s_out.last_hidden_state[:, -1:, :])[0, 0]
+                    if torch.cuda.is_available():
+                        torch.cuda.synchronize()
+                    decode_ms = (time.perf_counter() - t1) * 1000.0
+                    s_pred, _, _, s_inv = _score_option_logits(s_logits, option_token_ids)
+                    s_kv_bytes, _ = _measure_kv_cache_bytes(getattr(s_out, "past_key_values", None) or getattr(s_out, "cache", None))
+                    rec_s = {
+                        "video_id": item["video_id"],
+                        "question_id": item["question_id"],
+                        "duration": item["duration"],
+                        "method": v_name,
+                        "budget_ratio": float(b),
+                        "answer": ans,
+                        "pred": s_pred,
+                        "correct": int(not s_inv and s_pred == ans),
+                        "wall_ms": select_ms + decode_ms,
+                        "select_ms": select_ms,
+                        "decode_ms": decode_ms,
+                        "original_visual_tokens": num_vis,
+                        "kept_visual_tokens": int(s_idx.size),
+                        "kv_mib": float(s_kv_bytes / (1024.0 * 1024.0)),
+                        "frames_kept": int(np.unique(timestamps_np[s_idx]).size),
+                    }
+                    all_records.append(rec_s)
+                    pred_f.write(json.dumps(_sanitize_json_value(rec_s), ensure_ascii=False, allow_nan=False) + "\n")
 
                 # 3) FastV (layer-2 GQA text-to-visual attention top-K in-flight pruning)
                 if torch.cuda.is_available():
@@ -860,6 +1146,8 @@ def run_probe2(
                 ans = str(item["answer"]).strip().upper()
                 rec = {
                     "num_frames": f_int,
+                    "sample_frame_paths": [sub_paths[0], sub_paths[len(sub_paths) // 2], sub_paths[-1]],
+                    "sample_frame_sizes": [list(pil_frames[i].size) for i in (0, len(pil_frames) // 2, -1)],
                     "video_id": item["video_id"],
                     "question_id": item["question_id"],
                     "duration": item["duration"],
@@ -1119,6 +1407,9 @@ def run_probe2_resolution(
                     "frame_size": res,
                     "num_frames": len(sub_paths),
                     "visual_tokens": vis_tokens,
+                    "sample_frame_paths": [sub_paths[0], sub_paths[len(sub_paths) // 2], sub_paths[-1]],
+                    "sample_frame_sizes": [list(pil_frames[i].size) for i in (0, len(pil_frames) // 2, -1)],
+                    "used_premade_low_manifest": bool(use_pre_low),
                     "video_id": item["video_id"],
                     "question_id": item["question_id"],
                     "duration": item["duration"],
@@ -1151,6 +1442,199 @@ def run_probe2_resolution(
     return summary
 
 
+def run_probe1_streaming_online(
+    *,
+    manifest_path: Path,
+    model_name: str,
+    out_dir: Path,
+    budget_grid: Sequence[float] = (0.125, 0.25),
+    chunk_frames: int = 8,
+    fixed_capacities: Sequence[int] | None = None,
+    max_samples: int | None = None,
+    dtype_name: str = "bfloat16",
+    attn_implementation: str | None = None,
+    streaming_decay: float = 1.0,
+) -> dict[str, Any]:
+    """Chunked online StreamingZeroProbe: ViT features are never concatenated across the video.
+
+    Frames are encoded ``chunk_frames`` at a time and fed straight into a fixed-capacity
+    ``StreamingVisualMemoryBuffer``; only kept-token features survive. Capacity is either the
+    budget ratio times the video token count (``fixed_capacities=None``) or an absolute value
+    independent of video length. Questions of the same video reuse the cached compressed memory
+    (ViT/selection skipped on hits). Logs per-request peak GPU memory.
+    """
+    import torch
+    from PIL import Image
+
+    if chunk_frames < 1:
+        raise ValueError("chunk_frames must be positive")
+    raw_items = [json.loads(l) for l in manifest_path.read_text(encoding="utf-8").splitlines() if l.strip()]
+    items = validate_manifest_items(raw_items, require_frames=True)
+    if max_samples is not None:
+        if max_samples < 1:
+            raise ValueError("max_samples must be positive")
+        items = items[: int(max_samples)]
+    settings: list[tuple[str, float, int | None]] = (
+        [(f"cap{int(c)}", float(c), int(c)) for c in fixed_capacities]
+        if fixed_capacities
+        else [(f"b{float(b)}", float(b), None) for b in budget_grid]
+    )
+
+    processor, model, submods, option_token_ids, image_token_id, spatial_merge_size = _load_qwen_model(
+        model_name, dtype_name, attn_implementation
+    )
+    torch_dtype = next(model.parameters()).dtype
+    merge_sq = max(int(spatial_merge_size) ** 2, 1)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    pred_path = out_dir / "probe1_online_predictions.jsonl"
+    records: list[dict[str, Any]] = []
+    cache: dict[str, Any] = {"video_id": None, "mem": {}}
+
+    with pred_path.open("w", encoding="utf-8") as pred_f, torch.inference_mode():
+        for q_idx, item in enumerate(items):
+            if torch.cuda.is_available():
+                torch.cuda.reset_peak_memory_stats()
+                torch.cuda.synchronize()
+            t_req = time.perf_counter()
+            pil_frames = [Image.open(p).convert("RGB") for p in item["frame_paths"]]
+            prompt_text = build_mcqa_prompt(item["question"], item["options"])
+            content = [{"type": "image", "image": img} for img in pil_frames]
+            content.append({"type": "text", "text": prompt_text})
+            chat_text = processor.apply_chat_template(
+                [{"role": "user", "content": content}], tokenize=False, add_generation_prompt=True
+            )
+            inputs = processor(text=[chat_text], images=pil_frames, padding=True, return_tensors="pt").to(model.device)
+            input_ids = inputs["input_ids"]
+            attention_mask = inputs["attention_mask"]
+            image_grid_thw = inputs.get("image_grid_thw")
+            visual_mask_t = input_ids[0] == int(image_token_id)
+            visual_mask_np = visual_mask_t.detach().cpu().numpy()
+            vis_pos = np.flatnonzero(visual_mask_np)
+            num_vis = int(vis_pos.size)
+            position_ids = _compute_rope_position_ids(
+                submods["get_rope_index"],
+                input_ids=input_ids,
+                attention_mask=attention_mask,
+                image_grid_thw=image_grid_thw,
+                mm_token_type_ids=inputs.get("mm_token_type_ids"),
+                visual_mask=visual_mask_t,
+            )
+            base_embeds = submods["embed_tokens"](input_ids).clone()
+            ans = str(item["answer"]).strip().upper()
+
+            cache_hit = cache["video_id"] == item["video_id"]
+            encode_ms = 0.0
+            if not cache_hit:
+                cache = {"video_id": item["video_id"], "mem": {}}
+                pixel_values = inputs["pixel_values"].to(dtype=torch_dtype)
+                grid = image_grid_thw.detach().cpu().numpy()
+                per_frame_rows = (grid[:, 0] * grid[:, 1] * grid[:, 2]).astype(int)
+                per_frame_tokens = per_frame_rows // merge_sq
+                row_off = np.concatenate([[0], np.cumsum(per_frame_rows)])
+                tok_off = np.concatenate([[0], np.cumsum(per_frame_tokens)])
+                bufs = {}
+                for name, val, cap in settings:
+                    capacity = cap if cap is not None else max(1, int(round(num_vis * val)))
+                    bufs[name] = StreamingVisualMemoryBuffer(capacity=capacity, decay=streaming_decay)
+                if torch.cuda.is_available():
+                    torch.cuda.synchronize()
+                t_enc = time.perf_counter()
+                for c0 in range(0, len(per_frame_rows), int(chunk_frames)):
+                    c1 = min(c0 + int(chunk_frames), len(per_frame_rows))
+                    pix = pixel_values[int(row_off[c0]) : int(row_off[c1])]
+                    vis_out = (
+                        model.get_image_features(pix, image_grid_thw[c0:c1])
+                        if hasattr(model, "get_image_features")
+                        else submods["visual"](pix, grid_thw=image_grid_thw[c0:c1])
+                    )
+                    chunk_feats = _unwrap_visual_features(vis_out).to(device=base_embeds.device, dtype=base_embeds.dtype)
+                    for fid in range(c0, c1):
+                        lo, hi = int(tok_off[fid] - tok_off[c0]), int(tok_off[fid + 1] - tok_off[c0])
+                        gidx = torch.arange(int(tok_off[fid]), int(tok_off[fid + 1]), device=chunk_feats.device)
+                        for b in bufs.values():
+                            b.ingest_frame(chunk_feats[lo:hi], frame_id=fid, token_indices=gidx, store_features=True)
+                    del chunk_feats, vis_out
+                if torch.cuda.is_available():
+                    torch.cuda.synchronize()
+                encode_ms = (time.perf_counter() - t_enc) * 1000.0
+                for name, b in bufs.items():
+                    order = torch.argsort(b.buf_indices)
+                    cache["mem"][name] = (b.buf_indices[order].cpu().numpy(), b.buf_features[order].clone())
+                del bufs, pixel_values
+
+            for name, val, cap in settings:
+                kept_idx, kept_feats = cache["mem"][name]
+                t0 = time.perf_counter()
+                embeds = base_embeds.clone()
+                embeds[0, torch.as_tensor(vis_pos[kept_idx], device=embeds.device)] = kept_feats.to(embeds.dtype)
+                keep_mask = build_keep_mask_from_visual_indices(visual_mask_np, kept_idx)
+                k_t = torch.from_numpy(keep_mask).to(device=embeds.device)
+                k_pos = position_ids[:, :, k_t] if position_ids.ndim == 3 else position_ids[:, k_t]
+                out = submods["language_model"](
+                    inputs_embeds=embeds[:, k_t, :], attention_mask=attention_mask[:, k_t], position_ids=k_pos, use_cache=True
+                )
+                logits = submods["lm_head"](out.last_hidden_state[:, -1:, :])[0, 0]
+                if torch.cuda.is_available():
+                    torch.cuda.synchronize()
+                decode_ms = (time.perf_counter() - t0) * 1000.0
+                pred, _, _, inv = _score_option_logits(logits, option_token_ids)
+                rec = {
+                    "video_id": item["video_id"],
+                    "question_id": item["question_id"],
+                    "duration": item["duration"],
+                    "method": "StreamingZeroProbe_Online",
+                    "setting": name,
+                    "budget_ratio": val,
+                    "capacity": int(kept_idx.size),
+                    "answer": ans,
+                    "pred": pred,
+                    "correct": int(not inv and pred == ans),
+                    "cache_hit": bool(cache_hit),
+                    "chunk_frames": int(chunk_frames),
+                    "encode_stream_ms": encode_ms,
+                    "decode_ms": decode_ms,
+                    "total_request_ms": (time.perf_counter() - t_req) * 1000.0,
+                    "peak_gpu_mib": float(torch.cuda.max_memory_allocated() / (1024.0 * 1024.0)) if torch.cuda.is_available() else 0.0,
+                    "original_visual_tokens": num_vis,
+                    "kept_visual_tokens": int(kept_idx.size),
+                }
+                records.append(rec)
+                pred_f.write(json.dumps(_sanitize_json_value(rec), ensure_ascii=False, allow_nan=False) + "\n")
+                del out, embeds
+            del inputs, base_embeds
+            if (q_idx + 1) % 5 == 0 or q_idx + 1 == len(items):
+                print(f"[probe1-online] Processed {q_idx + 1}/{len(items)} questions")
+
+    rows = []
+    for name, val, cap in settings:
+        sub = [r for r in records if r["setting"] == name]
+        rows.append(
+            {
+                "setting": name,
+                "num_questions": len(sub),
+                "correct": int(sum(r["correct"] for r in sub)),
+                "accuracy": float(np.mean([r["correct"] for r in sub])),
+                "mean_total_request_ms": float(np.mean([r["total_request_ms"] for r in sub])),
+                "mean_decode_ms": float(np.mean([r["decode_ms"] for r in sub])),
+                "mean_encode_stream_ms_cold": float(np.mean([r["encode_stream_ms"] for r in sub if not r["cache_hit"]])),
+                "max_peak_gpu_mib": float(max(r["peak_gpu_mib"] for r in sub)),
+                "cache_hit_rate": float(np.mean([r["cache_hit"] for r in sub])),
+            }
+        )
+    md = ["# Probe 1 Online: chunked StreamingZeroProbe", "", "| Setting | Correct / Total | Acc | Request (ms) | Decode (ms) | Cold stream-encode (ms) | Peak GPU (MiB) | Cache hit |", "|---|---:|---:|---:|---:|---:|---:|---:|"]
+    for r in rows:
+        md.append(
+            f"| `{r['setting']}` | {r['correct']} / {r['num_questions']} | {r['accuracy']:.3f} | {r['mean_total_request_ms']:.1f} | "
+            f"{r['mean_decode_ms']:.1f} | {r['mean_encode_stream_ms_cold']:.1f} | {r['max_peak_gpu_mib']:.0f} | {r['cache_hit_rate']:.2f} |"
+        )
+    summary = {"task": "probe1_online", "model": model_name, "dtype": dtype_name, "chunk_frames": int(chunk_frames), "rows": rows, "markdown": "\n".join(md) + "\n"}
+    (out_dir / "probe1_online_summary.json").write_text(
+        json.dumps(_sanitize_json_value(summary), indent=2, ensure_ascii=False, allow_nan=False), encoding="utf-8"
+    )
+    (out_dir / "PROBE1_ONLINE.md").write_text(summary["markdown"], encoding="utf-8")
+    return summary
+
+
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Run Probe 1 (StreamingZeroProbe) and Probe 2 (Adaptive Escalation)")
     parser.add_argument("--probe", choices=["1", "2", "all"], required=True)
@@ -1167,6 +1651,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--dtype", choices=["bfloat16", "float16", "float32"], default="bfloat16")
     parser.add_argument("--probe-layer", type=int, default=2)
     parser.add_argument("--attn-implementation", choices=["sdpa", "eager", "flash_attention_2"], default=None)
+    parser.add_argument("--streaming-decay", type=float, default=1.0)
+    parser.add_argument("--include-streaming-ablations", action="store_true")
+    parser.add_argument("--stream-chunk-frames", type=int, default=0, help=">0: chunked online mode (Probe 1 only)")
+    parser.add_argument("--fixed-capacities", default="", help="e.g. 950,1900 (online mode; length-independent)")
     return parser.parse_args(argv)
 
 
@@ -1180,17 +1668,35 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.probe in ("1", "all"):
         p1_dir = out_dir / "probe1" if args.probe == "all" else out_dir
-        run_probe1(
-            manifest_path=manifest_path,
-            model_name=args.model,
-            out_dir=p1_dir,
-            budget_grid=budgets,
-            max_samples=args.max_samples,
-            dtype_name=args.dtype,
-            probe_layer=int(args.probe_layer),
-            attn_implementation=args.attn_implementation,
-        )
-        print(f"[probe1] Completed -> {p1_dir / 'PROBE1.md'}")
+        if int(args.stream_chunk_frames) > 0:
+            caps = tuple(int(x) for x in args.fixed_capacities.split(",") if x.strip()) or None
+            run_probe1_streaming_online(
+                manifest_path=manifest_path,
+                model_name=args.model,
+                out_dir=p1_dir,
+                budget_grid=budgets,
+                chunk_frames=int(args.stream_chunk_frames),
+                fixed_capacities=caps,
+                max_samples=args.max_samples,
+                dtype_name=args.dtype,
+                attn_implementation=args.attn_implementation,
+                streaming_decay=float(args.streaming_decay),
+            )
+            print(f"[probe1] Online completed -> {p1_dir / 'PROBE1_ONLINE.md'}")
+        else:
+            run_probe1(
+                manifest_path=manifest_path,
+                model_name=args.model,
+                out_dir=p1_dir,
+                budget_grid=budgets,
+                max_samples=args.max_samples,
+                dtype_name=args.dtype,
+                probe_layer=int(args.probe_layer),
+                attn_implementation=args.attn_implementation,
+                streaming_decay=float(args.streaming_decay),
+                include_streaming_ablations=bool(args.include_streaming_ablations),
+            )
+            print(f"[probe1] Completed -> {p1_dir / 'PROBE1.md'}")
 
     if args.probe in ("2", "all"):
         p2_dir = out_dir / "probe2" if args.probe == "all" else out_dir
