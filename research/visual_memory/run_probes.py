@@ -17,7 +17,10 @@ Paper Story C+ (confidence-calibrated adaptive re-sampling):
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import shutil
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -204,6 +207,8 @@ class StreamingVisualMemoryBuffer:
         m = int(frame_features.shape[0])
         if m == 0:
             return
+        if self._is_torch is not None and store_features != (self.buf_features is not None):
+            raise ValueError("store_features must stay constant within a buffer")
         fid = int(frame_id)
         if fid < 0:
             raise ValueError(f"frame_id must be non-negative, got {fid}")
@@ -251,8 +256,7 @@ class StreamingVisualMemoryBuffer:
                 causal_mask = torch.tril(torch.ones((m, m), device=device, dtype=torch.bool), diagonal=-1)
                 within_masked = torch.where(causal_mask, within_sim, torch.full_like(within_sim, -1.0))
                 has_within = torch.any(causal_mask, dim=1)
-                if torch.any(has_within):
-                    max_sim[has_within] = torch.clamp(torch.max(within_masked[has_within], dim=1).values, min=0.0)
+                max_sim = torch.clamp(within_masked.amax(dim=1), min=0.0)
             else:
                 has_within = torch.zeros(m, device=device, dtype=torch.bool)
 
@@ -437,7 +441,7 @@ def select_streaming_zero_probe(
     Accepts either a GPU/CPU ``torch.Tensor`` or a ``np.ndarray``. Uses neutral
     frame-0 priors, causal intra-frame duplicate suppression, per-frame top-1
     anchor protection, and balanced slot tie-breaking (default ``decay=1.0``)
-    so neither early frames nor tail frames dominate the bounded buffer.
+    with earlier global indices winning exact ties when anchors exceed capacity.
     """
     n = int(vis_tokens.shape[0])
     if n == 0 or budget <= 0:
@@ -531,11 +535,15 @@ def summarize_probe1_results(
     records: Sequence[dict[str, Any]],
     *,
     budgets: Sequence[float],
+    required_methods: Sequence[str] = ("StreamingZeroProbe", "UniformTemporalPruner", "FastV"),
     n_boot: int = 2000,
     seed: int = 42,
 ) -> dict[str, Any]:
     """Aggregates Probe 1 predictions by budget and computes paired stats vs baselines."""
     core = ("UniformTemporalPruner", "StreamingZeroProbe", "FastV")
+    missing = set(required_methods) - {r["method"] for r in records}
+    if missing:
+        raise ValueError(f"Missing planned methods: {sorted(missing)}")
     full_rows = [r for r in records if r["method"] == "FullMemoryBaseline"]
     records = [r for r in records if r["method"] != "FullMemoryBaseline"]
     present = {r["method"] for r in records}
@@ -802,6 +810,9 @@ def run_probe1(
                     torch.cuda.synchronize()
                 t0 = time.perf_counter()
                 u_res = uniform_pruner.compress(dummy_batch, budget=budget)
+                if torch.cuda.is_available():
+                    torch.cuda.synchronize()
+                t_uniform_decode = time.perf_counter()
                 u_mask = build_keep_mask_from_visual_indices(visual_mask_np, u_res.kept_indices)
                 u_t = torch.from_numpy(u_mask).to(device=inputs_embeds.device)
                 u_pos = position_ids[:, :, u_t] if position_ids.ndim == 3 else position_ids[:, u_t]
@@ -814,7 +825,8 @@ def run_probe1(
                 u_logits = submods["lm_head"](u_out.last_hidden_state[:, -1:, :])[0, 0]
                 if torch.cuda.is_available():
                     torch.cuda.synchronize()
-                u_ms = (time.perf_counter() - t0) * 1000.0
+                t_end = time.perf_counter()
+                u_ms = (t_end - t0) * 1000.0
                 u_pred, _, _, u_inv = _score_option_logits(u_logits, option_token_ids)
                 u_kv_bytes, _ = _measure_kv_cache_bytes(getattr(u_out, "past_key_values", None) or getattr(u_out, "cache", None))
                 rec_u = {
@@ -827,6 +839,8 @@ def run_probe1(
                     "pred": u_pred,
                     "correct": int(not u_inv and u_pred == ans),
                     "wall_ms": u_ms,
+                    "select_ms": (t_uniform_decode - t0) * 1000.0,
+                    "decode_ms": (t_end - t_uniform_decode) * 1000.0,
                     "original_visual_tokens": num_vis,
                     "kept_visual_tokens": int(u_res.kept_indices.size),
                     "kv_mib": float(u_kv_bytes / (1024.0 * 1024.0)),
@@ -840,6 +854,7 @@ def run_probe1(
                 ]
                 if include_streaming_ablations:
                     variants += [
+                        ("Streaming_DecayOnly098", {"decay": 0.98}),
                         ("Streaming_Decay098", {"decay": 0.98, "balanced_tie_break": False}),
                         ("Streaming_wo_IntraDedup", {"decay": streaming_decay, "use_intra_frame_dedup": False}),
                         ("Streaming_wo_Anchor", {"decay": streaming_decay, "use_frame_anchor": False}),
@@ -938,7 +953,8 @@ def run_probe1(
             if (q_idx + 1) % 5 == 0 or q_idx + 1 == len(items):
                 print(f"[probe1] Processed {q_idx + 1}/{len(items)} questions")
 
-    summary = summarize_probe1_results(all_records, budgets=budget_grid)
+    planned = ["UniformTemporalPruner", "FastV", "FullMemoryBaseline", *(name for name, _ in variants)]
+    summary = summarize_probe1_results(all_records, budgets=budget_grid, required_methods=planned)
     summary.update({"model": model_name, "dtype": dtype_name, "num_questions": len(items), "probe_layer": probe_layer})
     (out_dir / "probe1_summary.json").write_text(
         json.dumps(_sanitize_json_value(summary), indent=2, ensure_ascii=False, allow_nan=False),
@@ -1481,12 +1497,9 @@ def run_probe1_streaming_online(
     Frames are opened, preprocessed, ViT-encoded ``chunk_frames`` at a time, and fed straight
     into a fixed-capacity ``StreamingVisualMemoryBuffer``; raw chunk images/tensors are freed
     before loading the next chunk. Subsequent questions for the same ``video_id`` skip image
-    I/O and preprocessing completely, reusing the cached ``O(capacity)`` memory. Optionally
+    I/O and preprocessing completely, reusing the cached selected features and full-length position metadata. Optionally
     evaluates ``FullMemoryBaseline`` in a separate pass with OOM protection (``include_full=True``).
     """
-    import torch
-    from PIL import Image
-
     if chunk_frames < 1:
         raise ValueError("chunk_frames must be positive")
     raw_items = [json.loads(l) for l in manifest_path.read_text(encoding="utf-8").splitlines() if l.strip()]
@@ -1499,18 +1512,47 @@ def run_probe1_streaming_online(
     # Group by video_id preserving first-seen order so Q1 is cold and Q2/Q3 hit the cache.
     by_video: dict[str, list[dict[str, Any]]] = {}
     for it in items:
-        by_video.setdefault(it["video_id"], []).append(it)
+        group = by_video.setdefault(it["video_id"], [])
+        if group and group[0]["frame_paths"] != it["frame_paths"]:
+            raise ValueError(f"Conflicting ordered frames for {it['video_id']} at {it['question_id']}")
+        group.append(it)
     ordered_items = [it for v_items in by_video.values() for it in v_items]
 
-    settings: list[tuple[str, float, int | None]] = (
-        [(f"cap{int(c)}", float(c), int(c)) for c in fixed_capacities]
-        if fixed_capacities
-        else [(f"b{float(b)}", float(b), None) for b in budget_grid]
-    )
+    if fixed_capacities is not None:
+        if not fixed_capacities or any(type(c) is not int or c < 1 for c in fixed_capacities) or len(set(fixed_capacities)) != len(fixed_capacities):
+            raise ValueError(f"Invalid fixed_capacities: {fixed_capacities}")
+        settings = [(f"cap{c}", None, c) for c in fixed_capacities]
+    else:
+        if not budget_grid or len(set(budget_grid)) != len(budget_grid) or any(not 0 < b <= 1 for b in budget_grid):
+            raise ValueError(f"Invalid budget_grid: {budget_grid}")
+        settings = [(f"b{float(b)}", float(b), None) for b in budget_grid]
+
+    import torch
+    from PIL import Image
 
     processor, model, submods, option_token_ids, image_token_id, spatial_merge_size = _load_qwen_model(
         model_name, dtype_name, attn_implementation
     )
+    out_dir.mkdir(parents=True, exist_ok=True)
+    executed_manifest = out_dir / "probe1_online_manifest.jsonl"
+    with executed_manifest.open("w", encoding="utf-8") as manifest_out:
+        for item in ordered_items:
+            manifest_out.write(json.dumps(item, ensure_ascii=False) + "\n")
+    git = shutil.which("git")
+    revision = subprocess.run([git, "rev-parse", "--verify", "HEAD"], cwd=REPO_ROOT,
+                              capture_output=True, text=True, check=False).stdout.strip() if git else None
+    config = {
+        "git_commit": revision or None,
+        "input_manifest_sha256": hashlib.sha256(manifest_path.read_bytes()).hexdigest(),
+        "manifest_sha256": hashlib.sha256(executed_manifest.read_bytes()).hexdigest(),
+        "runner_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+        "argv": sys.argv, "model": model_name, "dtype": dtype_name,
+        "attention_backend": getattr(model.config, "_attn_implementation", None),
+        "settings": settings, "chunk_frames": chunk_frames, "decay": streaming_decay,
+        "include_full": include_full,
+        "model_baseline_allocated_mib": torch.cuda.memory_allocated() / 2**20 if torch.cuda.is_available() else None,
+    }
+    (out_dir / "probe1_online_config.json").write_text(json.dumps(config, indent=2), encoding="utf-8")
     torch_dtype = next(model.parameters()).dtype
     merge_sq = max(int(spatial_merge_size) ** 2, 1)
     tok = processor.tokenizer
@@ -1525,12 +1567,47 @@ def run_probe1_streaming_online(
     vision_start_id = int(tok.convert_tokens_to_ids("<|vision_start|>"))
     vision_end_id = int(tok.convert_tokens_to_ids("<|vision_end|>"))
 
-    out_dir.mkdir(parents=True, exist_ok=True)
+    # Check splicing against the loaded processor once, outside every timed request.
+    first = ordered_items[0]
+    sample_text = build_mcqa_prompt(first["question"], first["options"])
+    sample_images = [Image.new("RGB", size) for size in ((56, 56), (84, 56))]
+    content = [{"type": "image", "image": im} for im in sample_images] + [{"type": "text", "text": sample_text}]
+    native_chat = processor.apply_chat_template([{"role": "user", "content": content}], tokenize=False, add_generation_prompt=True)
+    native = processor(text=[native_chat], images=sample_images, return_tensors="pt")
+    counts = native["image_grid_thw"].prod(dim=1).tolist()
+    prefix = _build_chunked_vision_prefix_ids(user_prefix_ids, [n // merge_sq for n in counts],
+                                              vision_start_id, image_token_id, vision_end_id)
+
+    def question_suffix(prompt_text):
+        chat = processor.apply_chat_template(
+            [{"role": "user", "content": [{"type": "text", "text": prompt_text}]}],
+            tokenize=False, add_generation_prompt=True,
+        )
+        ids = tok.encode(chat, add_special_tokens=False)
+        if ids[:len(user_prefix_ids)] != user_prefix_ids:
+            raise ValueError("Question template does not match the cached chat prefix")
+        return ids[len(user_prefix_ids):]
+
+    if prefix + question_suffix(sample_text) != native["input_ids"][0].tolist():
+        raise ValueError("Chunked prompt IDs differ from the loaded multimodal processor")
+    native = native.to(model.device)
+    sample_ids = native["input_ids"]
+    image_mask = sample_ids[0] == image_token_id
+    position_args = dict(input_ids=sample_ids, attention_mask=native["attention_mask"],
+                         image_grid_thw=native["image_grid_thw"], visual_mask=image_mask)
+    native_pos = _compute_rope_position_ids(submods["get_rope_index"], **position_args,
+                                            mm_token_type_ids=native.get("mm_token_type_ids"))
+    online_pos = _compute_rope_position_ids(submods["get_rope_index"], **position_args)
+    if not torch.equal(native_pos, online_pos):
+        raise ValueError("Online mRoPE positions differ from the native processor path")
+    del native, sample_images, content, sample_ids, position_args, image_mask, native_pos, online_pos
+
     pred_path = out_dir / "probe1_online_predictions.jsonl"
     records: list[dict[str, Any]] = []
-    cache: dict[str, Any] = {"video_id": None}
 
-    with pred_path.open("w", encoding="utf-8") as pred_f, torch.inference_mode():
+    def run_capacity(name, val, cap, pred_f):
+        cache: dict[str, Any] = {"video_id": None}
+
         for q_idx, item in enumerate(ordered_items):
             if torch.cuda.is_available():
                 torch.cuda.empty_cache()
@@ -1544,7 +1621,9 @@ def run_probe1_streaming_online(
             if not cache_hit:
                 frame_paths = item["frame_paths"]
                 n_frames = len(frame_paths)
-                bufs: dict[str, StreamingVisualMemoryBuffer] = {}
+                cache.clear()
+                buf = None
+                full_chunks = []
                 grid_parts: list[Any] = []
                 frame_tok_counts: list[int] = []
                 global_tok_offset = 0
@@ -1568,22 +1647,29 @@ def run_probe1_streaming_online(
                     chunk_feats = _unwrap_visual_features(vis_out).to(device=model.device, dtype=torch_dtype)
                     grid_np = grid_chunk.detach().cpu().numpy()
                     chunk_toks = ((grid_np[:, 0] * grid_np[:, 1] * grid_np[:, 2]) // merge_sq).astype(int)
-                    if not bufs:
-                        est_total_vis = int(chunk_toks[0]) * n_frames
-                        for name, val, cap in settings:
-                            capacity = cap if cap is not None else max(1, int(round(est_total_vis * val)))
-                            bufs[name] = StreamingVisualMemoryBuffer(capacity=capacity, decay=streaming_decay)
+                    if val == 1.0:
+                        # Cache the complete chunked ViT output for a matched warm Full baseline.
+                        full_chunks.append(chunk_feats)
+                        frame_tok_counts.extend(chunk_toks.tolist())
+                        global_tok_offset += int(chunk_toks.sum())
+                    else:
+                        if buf is None:
+                            first_count = int(chunk_toks[0])
+                            capacity = cap if cap is not None else max(1, round(first_count * n_frames * val))
+                            buf = StreamingVisualMemoryBuffer(capacity=capacity, decay=streaming_decay)
+                        if cap is None and np.any(chunk_toks != first_count):
+                            raise ValueError("Ratio budgets require a uniform frame grid size; use fixed capacities for mixed sizes")
 
-                    local_off = 0
-                    for local_fid, n_tok in enumerate(chunk_toks.tolist()):
-                        fid = c0 + local_fid
-                        gidx = torch.arange(global_tok_offset, global_tok_offset + n_tok, device=chunk_feats.device)
-                        f_feats = chunk_feats[local_off : local_off + n_tok]
-                        for b in bufs.values():
-                            b.ingest_frame(f_feats, frame_id=fid, token_indices=gidx, store_features=True)
-                        local_off += n_tok
-                        global_tok_offset += n_tok
-                        frame_tok_counts.append(n_tok)
+                        local_off = 0
+                        for local_fid, n_tok in enumerate(chunk_toks.tolist()):
+                            fid = c0 + local_fid
+                            gidx = torch.arange(global_tok_offset, global_tok_offset + n_tok, device=chunk_feats.device)
+                            f_feats = chunk_feats[local_off : local_off + n_tok]
+                            buf.ingest_frame(f_feats, frame_id=fid, token_indices=gidx, store_features=True)
+                            local_off += n_tok
+                            global_tok_offset += n_tok
+                            frame_tok_counts.append(n_tok)
+                        del f_feats
 
                     grid_parts.append(grid_chunk.detach().cpu())
                     del chunk_imgs, img_in, pix, grid_chunk, vis_out, chunk_feats
@@ -1594,28 +1680,28 @@ def run_probe1_streaming_online(
                 prefix_ids = _build_chunked_vision_prefix_ids(
                     user_prefix_ids, frame_tok_counts, vision_start_id, image_token_id, vision_end_id
                 )
-                mem = {}
-                for name, b in bufs.items():
-                    order = torch.argsort(b.buf_indices)
-                    mem[name] = (b.buf_indices[order].cpu().numpy(), b.buf_features[order].clone())
+                if val == 1.0:
+                    indices = np.arange(global_tok_offset)
+                    features = torch.cat(full_chunks)
+                    full_chunks.clear()
+                else:
+                    order = torch.argsort(buf.buf_indices)
+                    indices = buf.buf_indices[order].cpu().numpy()
+                    features = buf.buf_features[order]
+                    del buf
                 cache = {
                     "video_id": vid,
                     "vision_prefix_ids": torch.tensor([prefix_ids], device=model.device, dtype=torch.long),
                     "all_grid_thw": torch.cat(grid_parts, dim=0).to(device=model.device),
                     "num_vis": int(global_tok_offset),
-                    "mem": mem,
+                    "indices": indices,
+                    "features": features,
                 }
-                del bufs
+                del features
 
             # Warm and cold share the same zero-image-IO text suffix splicing path.
             prompt_text = build_mcqa_prompt(item["question"], item["options"])
-            q_chat = processor.apply_chat_template(
-                [{"role": "user", "content": [{"type": "text", "text": prompt_text}]}],
-                tokenize=False,
-                add_generation_prompt=True,
-            )
-            q_ids = tok.encode(q_chat, add_special_tokens=False)
-            suffix_ids = q_ids[len(user_prefix_ids) :] if q_ids[: len(user_prefix_ids)] == user_prefix_ids else q_ids
+            suffix_ids = question_suffix(prompt_text)
             suffix_t = torch.tensor([suffix_ids], device=model.device, dtype=torch.long)
             full_input_ids = torch.cat([cache["vision_prefix_ids"], suffix_t], dim=1)
             full_attn = torch.ones_like(full_input_ids)
@@ -1631,61 +1717,138 @@ def run_probe1_streaming_online(
             num_vis = int(cache["num_vis"])
             ans = str(item["answer"]).strip().upper()
 
-            for name, val, cap in settings:
-                kept_idx, kept_feats = cache["mem"][name]
-                if torch.cuda.is_available():
-                    torch.cuda.synchronize()
-                t0 = time.perf_counter()
-                keep_mask = build_keep_mask_from_visual_indices(full_vmask_np, kept_idx)
-                k_t = torch.from_numpy(keep_mask).to(device=model.device)
-                kept_ids = full_input_ids[:, k_t]
-                kept_attn = full_attn[:, k_t]
-                k_pos = full_pos[:, :, k_t] if full_pos.ndim == 3 else full_pos[:, k_t]
-                # Allocate embeddings ONLY at compressed length O(capacity + text_len).
-                embeds = submods["embed_tokens"](kept_ids).clone()
-                embeds[0, kept_ids[0] == int(image_token_id)] = kept_feats.to(embeds.dtype)
-                out = submods["language_model"](
-                    inputs_embeds=embeds, attention_mask=kept_attn, position_ids=k_pos, use_cache=True
-                )
-                logits = submods["lm_head"](out.last_hidden_state[:, -1:, :])[0, 0]
-                if torch.cuda.is_available():
-                    torch.cuda.synchronize()
-                decode_ms = (time.perf_counter() - t0) * 1000.0
-                kv_bytes, _ = _measure_kv_cache_bytes(getattr(out, "past_key_values", None) or getattr(out, "cache", None))
-                pred, _, _, inv = _score_option_logits(logits, option_token_ids)
-                rec = {
-                    "video_id": vid,
-                    "question_id": item["question_id"],
-                    "duration": item["duration"],
-                    "method": "StreamingZeroProbe_Online",
-                    "setting": name,
-                    "budget_ratio": val,
-                    "capacity": int(kept_idx.size),
-                    "answer": ans,
-                    "pred": pred,
-                    "correct": int(not inv and pred == ans),
-                    "cache_hit": bool(cache_hit),
-                    "chunk_frames": int(chunk_frames),
-                    "encode_stream_ms": encode_ms,
-                    "decode_ms": decode_ms,
-                    "total_request_ms": (time.perf_counter() - t_req) * 1000.0,
-                    "kv_mib": float(kv_bytes / (1024.0 * 1024.0)),
-                    "peak_gpu_mib": float(torch.cuda.max_memory_allocated() / (1024.0 * 1024.0)) if torch.cuda.is_available() else 0.0,
-                    "original_visual_tokens": num_vis,
-                    "kept_visual_tokens": int(kept_idx.size),
-                    "oom": False,
-                }
-                records.append(rec)
-                pred_f.write(json.dumps(_sanitize_json_value(rec), ensure_ascii=False, allow_nan=False) + "\n")
-                del out, embeds
+            kept_idx, kept_feats = cache["indices"], cache["features"]
+            if torch.cuda.is_available():
+                torch.cuda.synchronize()
+            t0 = time.perf_counter()
+            keep_mask = build_keep_mask_from_visual_indices(full_vmask_np, kept_idx)
+            k_t = torch.from_numpy(keep_mask).to(device=model.device)
+            kept_ids = full_input_ids[:, k_t]
+            kept_attn = full_attn[:, k_t]
+            k_pos = full_pos[:, :, k_t] if full_pos.ndim == 3 else full_pos[:, k_t]
+            # Allocate embeddings ONLY at compressed length O(capacity + text_len).
+            embeds = submods["embed_tokens"](kept_ids).clone()
+            embeds[0, kept_ids[0] == int(image_token_id)] = kept_feats.to(embeds.dtype)
+            out = submods["language_model"](
+                inputs_embeds=embeds, attention_mask=kept_attn, position_ids=k_pos, use_cache=True
+            )
+            logits = submods["lm_head"](out.last_hidden_state[:, -1:, :])[0, 0]
+            if torch.cuda.is_available():
+                torch.cuda.synchronize()
+            decode_ms = (time.perf_counter() - t0) * 1000.0
+            kv_bytes, _ = _measure_kv_cache_bytes(getattr(out, "past_key_values", None) or getattr(out, "cache", None))
+            pred, _, option_logits, inv = _score_option_logits(logits, option_token_ids)
+            rec = {
+                "video_id": vid,
+                "question_id": item["question_id"],
+                "duration": item["duration"],
+                "method": "FullMemoryBaseline_Cached" if val == 1.0 else "StreamingZeroProbe_Online",
+                "setting": name,
+                "budget_ratio": kept_idx.size / num_vis,
+                "requested_ratio": val,
+                "requested_capacity": cap,
+                "option_logits": option_logits,
+                "cached_feature_bytes": kept_feats.numel() * kept_feats.element_size(),
+                "decoder_tokens": int(kept_ids.shape[1]),
+                "capacity": int(kept_idx.size),
+                "answer": ans,
+                "pred": pred,
+                "correct": int(not inv and pred == ans),
+                "cache_hit": bool(cache_hit),
+                "chunk_frames": int(chunk_frames),
+                "encode_stream_ms": encode_ms,
+                "decode_ms": decode_ms,
+                "total_request_ms": (time.perf_counter() - t_req) * 1000.0,
+                "kv_mib": float(kv_bytes / (1024.0 * 1024.0)),
+                "peak_gpu_mib": float(torch.cuda.max_memory_allocated() / (1024.0 * 1024.0)) if torch.cuda.is_available() else 0.0,
+                "original_visual_tokens": num_vis,
+                "kept_visual_tokens": int(kept_idx.size),
+                "oom": False,
+            }
+            records.append(rec)
+            pred_f.write(json.dumps(_sanitize_json_value(rec), ensure_ascii=False, allow_nan=False) + "\n")
+            del out, embeds, kept_feats
             del full_input_ids, full_attn, full_pos
             if (q_idx + 1) % 5 == 0 or q_idx + 1 == len(ordered_items):
                 print(f"[probe1-online] Processed {q_idx + 1}/{len(ordered_items)} questions")
 
+    def full_request(item, t_req, ans):
+        t_enc = time.perf_counter()
+        pil_frames = [Image.open(p).convert("RGB") for p in item["frame_paths"]]
+        prompt_text = build_mcqa_prompt(item["question"], item["options"])
+        content = [{"type": "image", "image": img} for img in pil_frames]
+        content.append({"type": "text", "text": prompt_text})
+        chat_text = processor.apply_chat_template(
+            [{"role": "user", "content": content}], tokenize=False, add_generation_prompt=True
+        )
+        inputs = processor(text=[chat_text], images=pil_frames, padding=True, return_tensors="pt").to(model.device)
+        input_ids = inputs["input_ids"]
+        attention_mask = inputs["attention_mask"]
+        image_grid_thw = inputs.get("image_grid_thw")
+        vmask = input_ids[0] == int(image_token_id)
+        num_vis = int(vmask.sum().item())
+        if torch.cuda.is_available():
+            torch.cuda.synchronize()
+        vis_out = (
+            model.get_image_features(inputs["pixel_values"].to(dtype=torch_dtype), image_grid_thw)
+            if hasattr(model, "get_image_features")
+            else submods["visual"](inputs["pixel_values"].to(dtype=torch_dtype), grid_thw=image_grid_thw)
+        )
+        vis_feats = _unwrap_visual_features(vis_out).to(device=model.device, dtype=torch_dtype)
+        if torch.cuda.is_available():
+            torch.cuda.synchronize()
+        encode_ms = (time.perf_counter() - t_enc) * 1000.0
+        embeds = submods["embed_tokens"](input_ids).clone()
+        embeds[0, vmask] = vis_feats
+        pos = _compute_rope_position_ids(
+            submods["get_rope_index"],
+            input_ids=input_ids,
+            attention_mask=attention_mask,
+            image_grid_thw=image_grid_thw,
+            mm_token_type_ids=inputs.get("mm_token_type_ids"),
+            visual_mask=vmask,
+        )
+        if torch.cuda.is_available():
+            torch.cuda.synchronize()
+        t_dec = time.perf_counter()
+        out = submods["language_model"](
+            inputs_embeds=embeds, attention_mask=attention_mask, position_ids=pos, use_cache=True
+        )
+        logits = submods["lm_head"](out.last_hidden_state[:, -1:, :])[0, 0]
+        if torch.cuda.is_available():
+            torch.cuda.synchronize()
+        decode_ms = (time.perf_counter() - t_dec) * 1000.0
+        kv_bytes, _ = _measure_kv_cache_bytes(getattr(out, "past_key_values", None) or getattr(out, "cache", None))
+        pred, _, option_logits, inv = _score_option_logits(logits, option_token_ids)
+        return {
+            "video_id": item["video_id"],
+            "question_id": item["question_id"],
+            "duration": item["duration"],
+            "method": "FullMemoryBaseline",
+            "setting": "Full",
+            "budget_ratio": 1.0,
+            "capacity": num_vis,
+            "option_logits": option_logits,
+            "decoder_tokens": int(input_ids.shape[1]),
+            "answer": ans,
+            "pred": pred,
+            "correct": int(not inv and pred == ans),
+            "cache_hit": False,
+            "chunk_frames": 0,
+            "encode_stream_ms": encode_ms,
+            "decode_ms": decode_ms,
+            "total_request_ms": (time.perf_counter() - t_req) * 1000.0,
+            "kv_mib": float(kv_bytes / (1024.0 * 1024.0)),
+            "peak_gpu_mib": float(torch.cuda.max_memory_allocated() / (1024.0 * 1024.0)) if torch.cuda.is_available() else 0.0,
+            "original_visual_tokens": num_vis,
+            "kept_visual_tokens": num_vis,
+            "oom": False,
+        }
+
+    with pred_path.open("w", encoding="utf-8") as pred_f, torch.inference_mode():
+        for setting in settings:
+            run_capacity(*setting, pred_f)
         if include_full:
-            cache = {}
-            if torch.cuda.is_available():
-                torch.cuda.empty_cache()
             for q_idx, item in enumerate(ordered_items):
                 if torch.cuda.is_available():
                     torch.cuda.empty_cache()
@@ -1694,79 +1857,8 @@ def run_probe1_streaming_online(
                 t_req = time.perf_counter()
                 ans = str(item["answer"]).strip().upper()
                 try:
-                    pil_frames = [Image.open(p).convert("RGB") for p in item["frame_paths"]]
-                    prompt_text = build_mcqa_prompt(item["question"], item["options"])
-                    content = [{"type": "image", "image": img} for img in pil_frames]
-                    content.append({"type": "text", "text": prompt_text})
-                    chat_text = processor.apply_chat_template(
-                        [{"role": "user", "content": content}], tokenize=False, add_generation_prompt=True
-                    )
-                    inputs = processor(text=[chat_text], images=pil_frames, padding=True, return_tensors="pt").to(model.device)
-                    input_ids = inputs["input_ids"]
-                    attention_mask = inputs["attention_mask"]
-                    image_grid_thw = inputs.get("image_grid_thw")
-                    vmask = input_ids[0] == int(image_token_id)
-                    num_vis = int(vmask.sum().item())
-                    if torch.cuda.is_available():
-                        torch.cuda.synchronize()
-                    t_enc = time.perf_counter()
-                    vis_out = (
-                        model.get_image_features(inputs["pixel_values"].to(dtype=torch_dtype), image_grid_thw)
-                        if hasattr(model, "get_image_features")
-                        else submods["visual"](inputs["pixel_values"].to(dtype=torch_dtype), grid_thw=image_grid_thw)
-                    )
-                    vis_feats = _unwrap_visual_features(vis_out).to(device=model.device, dtype=torch_dtype)
-                    if torch.cuda.is_available():
-                        torch.cuda.synchronize()
-                    encode_ms = (time.perf_counter() - t_enc) * 1000.0
-                    embeds = submods["embed_tokens"](input_ids).clone()
-                    embeds[0, vmask] = vis_feats
-                    pos = _compute_rope_position_ids(
-                        submods["get_rope_index"],
-                        input_ids=input_ids,
-                        attention_mask=attention_mask,
-                        image_grid_thw=image_grid_thw,
-                        mm_token_type_ids=inputs.get("mm_token_type_ids"),
-                        visual_mask=vmask,
-                    )
-                    if torch.cuda.is_available():
-                        torch.cuda.synchronize()
-                    t_dec = time.perf_counter()
-                    out = submods["language_model"](
-                        inputs_embeds=embeds, attention_mask=attention_mask, position_ids=pos, use_cache=True
-                    )
-                    logits = submods["lm_head"](out.last_hidden_state[:, -1:, :])[0, 0]
-                    if torch.cuda.is_available():
-                        torch.cuda.synchronize()
-                    decode_ms = (time.perf_counter() - t_dec) * 1000.0
-                    kv_bytes, _ = _measure_kv_cache_bytes(getattr(out, "past_key_values", None) or getattr(out, "cache", None))
-                    pred, _, _, inv = _score_option_logits(logits, option_token_ids)
-                    rec_full = {
-                        "video_id": item["video_id"],
-                        "question_id": item["question_id"],
-                        "duration": item["duration"],
-                        "method": "FullMemoryBaseline",
-                        "setting": "Full",
-                        "budget_ratio": 1.0,
-                        "capacity": num_vis,
-                        "answer": ans,
-                        "pred": pred,
-                        "correct": int(not inv and pred == ans),
-                        "cache_hit": False,
-                        "chunk_frames": 0,
-                        "encode_stream_ms": encode_ms,
-                        "decode_ms": decode_ms,
-                        "total_request_ms": (time.perf_counter() - t_req) * 1000.0,
-                        "kv_mib": float(kv_bytes / (1024.0 * 1024.0)),
-                        "peak_gpu_mib": float(torch.cuda.max_memory_allocated() / (1024.0 * 1024.0)) if torch.cuda.is_available() else 0.0,
-                        "original_visual_tokens": num_vis,
-                        "kept_visual_tokens": num_vis,
-                        "oom": False,
-                    }
-                    del out, embeds, vis_feats, vis_out, inputs
+                    rec_full = full_request(item, t_req, ans)
                 except torch.cuda.OutOfMemoryError:
-                    if torch.cuda.is_available():
-                        torch.cuda.empty_cache()
                     rec_full = {
                         "video_id": item["video_id"],
                         "question_id": item["question_id"],
@@ -1789,6 +1881,8 @@ def run_probe1_streaming_online(
                         "kept_visual_tokens": 0,
                         "oom": True,
                     }
+                if rec_full["oom"] and torch.cuda.is_available():
+                    torch.cuda.empty_cache()
                 records.append(rec_full)
                 pred_f.write(json.dumps(_sanitize_json_value(rec_full), ensure_ascii=False, allow_nan=False) + "\n")
                 if (q_idx + 1) % 5 == 0 or q_idx + 1 == len(ordered_items):
@@ -1831,7 +1925,7 @@ def run_probe1_streaming_online(
             f"{fmt(r['mean_cold_request_ms'])} | {fmt(r['mean_warm_request_ms'])} | {fmt(r['mean_decode_ms'])} | "
             f"{fmt(r['mean_encode_stream_ms_cold'])} | {fmt(r['mean_kv_mib'])} | {fmt(r['max_peak_gpu_mib'])} | {r['oom_count']} |"
         )
-    summary = {"task": "probe1_online", "model": model_name, "dtype": dtype_name, "chunk_frames": int(chunk_frames), "rows": rows, "markdown": "\n".join(md) + "\n"}
+    summary = {"task": "probe1_online", "config": config, "model": model_name, "dtype": dtype_name, "chunk_frames": int(chunk_frames), "rows": rows, "markdown": "\n".join(md) + "\n"}
     (out_dir / "probe1_online_summary.json").write_text(
         json.dumps(_sanitize_json_value(summary), indent=2, ensure_ascii=False, allow_nan=False), encoding="utf-8"
     )
@@ -1865,6 +1959,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
+    if args.stream_chunk_frames < 0 or (args.fixed_capacities or args.include_online_full) and (args.stream_chunk_frames == 0 or args.probe == "2"):
+        raise ValueError("Online options require Probe 1 with positive stream-chunk-frames")
     out_dir = Path(args.out_dir)
     manifest_path = Path(args.manifest)
     budgets = tuple(float(x.strip()) for x in args.budget_grid.split(",") if x.strip())

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
 import numpy as np
 
 from research.visual_memory import (
@@ -1507,16 +1508,28 @@ def test_streaming_balance_boundary_ablations_and_online_buffer() -> None:
     flat_a = seq_a.reshape(-1, 8)
     np.testing.assert_array_equal(buf_a.get_features(), flat_a[buf_a.buf_indices])
 
-    # Torch path (GPU/CPU, when torch is installed) matches NumPy for every configuration.
-    try:
-        import torch
-    except ImportError:
-        return
+    with pytest.raises(ValueError, match="store_features"):
+        buf_a.ingest_frame(seq_a[0], 6)
+    small_static = select_streaming_zero_probe(static_vis, static_ts, budget=6)
+    np.testing.assert_array_equal(static_ts[small_static], np.arange(6))
+
+
+@pytest.mark.parametrize("device", ["cpu", "cuda"])
+def test_streaming_torch_parity(device):
+    from research.visual_memory.run_probes import select_streaming_zero_probe
+
+    torch = pytest.importorskip("torch")
+    if device == "cuda" and not torch.cuda.is_available():
+        pytest.skip("CUDA unavailable")
+    vis = np.random.default_rng(7).normal(size=(40, 8)).astype(np.float32)
+    ts = np.repeat(np.arange(10), 4)
+    static_vis = np.tile(np.array([[1., 0.]], dtype=np.float32), (200, 1))
+    static_ts = np.repeat(np.arange(10), 20)
     for features, stamps, budget in ((vis, ts, 6), (static_vis, static_ts, 40), (vis, ts, 12)):
         for kw in ({}, {"decay": 0.98, "balanced_tie_break": False}, {"use_frame_anchor": False}):
             np.testing.assert_array_equal(
                 select_streaming_zero_probe(features, stamps, budget, **kw),
-                select_streaming_zero_probe(torch.from_numpy(features), stamps, budget, **kw),
+                select_streaming_zero_probe(torch.from_numpy(features).to(device), stamps, budget, **kw),
             )
 
 
@@ -1541,6 +1554,8 @@ def test_probe1_summary_with_full_baseline_and_streaming_ablations() -> None:
         core += rows("UniformTemporalPruner", b, ["A", "B", "B", "A"])
         core += rows("StreamingZeroProbe", b, preds, {"select_ms": 4.0, "decode_ms": 6.0})
         core += rows("FastV", b, ["B", "A", "B", "A"], {"fastv_attn_fallback": False})
+    with pytest.raises(ValueError, match="FastV"):
+        summarize_probe1_results([r for r in core if r["method"] != "FastV"], budgets=(0.125, 0.25))
     legacy = summarize_probe1_results(core, budgets=(0.125, 0.25))
     assert not any(c["comparison"].endswith("FullMemoryBaseline") for c in legacy["comparisons"])
 
@@ -1576,3 +1591,81 @@ def test_chunked_vision_prefix_ids_and_online_cli_flags() -> None:
         "--stream-chunk-frames", "8", "--fixed-capacities", "1900", "--include-online-full",
     ])
     assert args.stream_chunk_frames == 8 and args.fixed_capacities == "1900" and args.include_online_full is True
+
+def test_online_probe_isolated_settings_cache_and_full_oom(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from PIL import Image
+    from research.visual_memory import run_probes as probes
+
+    torch = pytest.importorskip("torch")
+    frames = []
+    for index in range(2):
+        path = tmp_path / f"{index}.png"
+        Image.new("RGB", (8, 8)).save(path)
+        frames.append(str(path))
+    rows = [dict(video_id="v", question_id=str(i), duration="long", frame_paths=frames,
+                 question="Which?", options=list("ABCD"), answer="A") for i in range(2)]
+    manifest = tmp_path / "input.jsonl"
+    def save():
+        manifest.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    save()
+
+    class Inputs(dict):
+        def to(self, device):
+            return Inputs({k: v.to(device) for k, v in self.items()})
+
+    class Processor:
+        tokenizer = property(lambda self: self)
+
+        def encode(self, text, add_special_tokens):
+            return [0] if text == "prefix" else [0, 4]
+
+        def convert_tokens_to_ids(self, token):
+            return {"<|vision_start|>": 1, "<|vision_end|>": 3}[token]
+
+        def apply_chat_template(self, messages, **kwargs):
+            return "prefix" + messages[0]["content"][-1]["text"]
+
+        def image_processor(self, images, return_tensors):
+            return Inputs(pixel_values=torch.ones(len(images), 4),
+                          image_grid_thw=torch.ones(len(images), 3, dtype=torch.long))
+
+        def __call__(self, text, images, **kwargs):
+            result = self.image_processor(images, "pt")
+            ids = torch.tensor([[0] + [1, 2, 3] * len(images) + [4]])
+            return Inputs(result, input_ids=ids, attention_mask=torch.ones_like(ids))
+
+    def language_model(inputs_embeds, **kwargs):
+        return SimpleNamespace(last_hidden_state=inputs_embeds)
+
+    model = torch.nn.Linear(4, 4)
+    model.device = torch.device("cpu")
+    model.config = SimpleNamespace()
+    calls = []
+    def encode(pixels, grid):
+        calls.append(len(pixels))
+        if calls.count(2) == 1 and len(pixels) == 2:
+            raise torch.cuda.OutOfMemoryError("synthetic Full request")
+        return pixels
+
+    model.get_image_features = encode
+    submods = dict(embed_tokens=torch.nn.Embedding(5, 4), language_model=language_model,
+                   lm_head=torch.nn.Identity(), get_rope_index=None)
+    monkeypatch.setattr(probes, "_load_qwen_model", lambda *args: (Processor(), model, submods,
+                        dict(zip("ABCD", range(4))), 2, 1))
+    args = dict(manifest_path=manifest, model_name="fixture", out_dir=tmp_path / "out",
+                chunk_frames=1, include_full=True)
+    summary = probes.run_probe1_streaming_online(**args, budget_grid=(0.5, 1.0))
+    assert [r["oom_count"] for r in summary["rows"]] == [0, 0, 1]
+    assert calls == [1, 1, 1, 1, 2, 2]
+    pred = [json.loads(l) for l in (args["out_dir"] / "probe1_online_predictions.jsonl").read_text().splitlines()]
+    assert [r["cache_hit"] for r in pred] == [False, True, False, True, False, False]
+    assert pred[3]["option_logits"] == pred[5]["option_logits"]
+    assert pred[0]["decoder_tokens"] + 1 == pred[2]["decoder_tokens"]
+    for capacities in ([0], [1, 1]):
+        with pytest.raises(ValueError, match="fixed_capacities"):
+            probes.run_probe1_streaming_online(**args, fixed_capacities=capacities)
+    rows[1]["frame_paths"] = frames[::-1]
+    save()
+    with pytest.raises(ValueError, match="Conflicting ordered frames"):
+        probes.run_probe1_streaming_online(**args)

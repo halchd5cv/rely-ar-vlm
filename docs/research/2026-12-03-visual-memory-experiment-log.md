@@ -301,7 +301,7 @@
 | `PROBE1-vm_unseen_long32_128f_gpu_v2.md` / `probe1_summary-vm_unseen_long32_128f_gpu_v2.json` / `probe1_predictions-vm_unseen_long32_128f_gpu_v2.jsonl` | 探针 1 v2（GPU 流式 + 反首帧霸占 + 衰减 + 锚点保底） | 576 行，96 题，25% 档 **`StreamingZeroProbe 51/96`（`358.5 ms`）**，同期 Uniform、FastV 分别答对 46、50 题，配对差区间均跨零 |
 | `PROBE2-vm_unseen_long32_128f.md` / `probe2_summary-vm_unseen_long32_128f.json` / `probe2_predictions-vm_unseen_long32_128f.jsonl` | 探针 2 帧数阶梯（16/32/48/64/128f）自适应重抽 | 480 行，96 题，32f–128f 全饱和在 `49/96`；自适应重抽全面不敌单遍 32f（`450.2 ms`） |
 | `PROBE2_RES-vm_unseen_long32_32f_280_560.md` / `probe2_res_summary-vm_unseen_long32_32f_280_560.json` / `probe2_res_predictions-vm_unseen_long32_32f_280_560.jsonl` | 探针 2 分辨率阶梯（32f，`280/392/560px`）升采样 | 288 行，96 题，`280px`（`51/96`）≥ `392px`（`51/96`）> `560px`（`49/96`），本轮升采样未提高总体准确率 |
-| `PROBE1-vm_unseen_long32_128f_v3.md` / `probe1_summary-vm_unseen_long32_128f_v3.json` / `probe1_predictions-vm_unseen_long32_128f_v3.jsonl` | Run 12 探针 1 v3（纯 GPU 淘汰 + 同入口 Full + 4 项单变量消融） | 1,440 行，96 题，`25%` 档 `StreamingZeroProbe 50/96 (325.87 ms)`，同入口 `Full 49/96 (867.90 ms)`，全对齐无误 |
+| `PROBE1-vm_unseen_long32_128f_v3.md` / `probe1_summary-vm_unseen_long32_128f_v3.json` / `probe1_predictions-vm_unseen_long32_128f_v3.jsonl` | Run 12 探针 1 v3（纯 GPU 淘汰 + 同入口 Full + 3 项单变量消融及 1 项旧配置对照） | 1,440 行，96 题，`25%` 档 `StreamingZeroProbe 50/96 (325.87 ms)`，同入口 `Full 49/96 (867.90 ms)`，全对齐无误 |
 | `PROBE1_ONLINE-vm_unseen_long32_128f_v3.md` / `probe1_online_summary-vm_unseen_long32_128f_v3.json` / `probe1_online_predictions-vm_unseen_long32_128f_v3.jsonl` | Run 12 在线分块流式（`chunk_frames=8`, `cap950/1900`） | 192 行，96 题，`cap950=44/96`、`cap1900=48/96`，峰值显存 `16503/16683 MiB` |
 | `videomme_unseen_long32_128f.jsonl` / `videomme_unseen_long32_32f_560px.jsonl` | Run 11/12 长视频 32 视频输入清单（`#45`/`#42` 补档） | 各 96 行，核清两组 `32f 280px` 的采样网格与缩放路径差异 |
 | `SCALING_ONLINE-3v_{64,128,256,512}f.md` / `scaling_online_summary-3v_*.json` / `scaling_online_predictions-3v_*.jsonl` / `scaling_full_summary.json` | Run 13 帧数标度曲线（3 长视频 / 9 题，`64f->512f`） | `512f` 时 `Full` 解码 `4529.6 ms` / 峰值 `23208 MiB`，`Online cap1900` 解码 `317.8 ms` / 峰值 `17751 MiB` |
@@ -389,7 +389,7 @@
 
 ## Run 12 · A+ 纯 GPU 淘汰、同入口 Full、单变量消融与在线分块流式实测（2026-12-05，提交 `fa2794d`/`c815775`）
 
-在既有 32 个长视频 / 96 题（`videomme_unseen_long32_128f.jsonl`，128 帧）上完成：验证纯 GPU 淘汰（`StreamingVisualMemoryBuffer` 默认 `decay=1.0` + 帧内排名轮转平局打破）、同入口 `FullMemoryBaseline` 配对、4 项单变量消融，以及 `chunk_frames=8` 在线固定容量流式编码。
+在既有 32 个长视频 / 96 题（`videomme_unseen_long32_128f.jsonl`，128 帧）上完成：验证纯 GPU 淘汰（`StreamingVisualMemoryBuffer` 默认 `decay=1.0` + 帧内排名轮转平局打破）、同入口 `FullMemoryBaseline` 配对、3 项单变量消融及 1 项旧配置对照，以及 `chunk_frames=8` 在线固定容量流式编码。
 
 ### 12A. 离线全量对照与单变量消融（`PROBE1-vm_unseen_long32_128f_v3.md`，1,440 行）
 
@@ -412,8 +412,8 @@
 | `Full` | `FullMemoryBaseline` (同入口) | 49 / 96 | 0.510 | 867.90 | - | - | 7600.0 | 435.65 |
 
 - **关键结论（32 视频簇配对）**：
-  1. **纯 GPU 淘汰速度拆解**：25% 档 Post-ViT 从 v2 的 `358.50 ms` 降至 **`325.87 ms`**（12.5% 档 `242.01 -> 232.85 ms`）；其中解码本身 `236.77 ms` 已与 `Uniform`（`237.79 ms`）持平，剩余 **`89.11 ms` 全部来自 `select_ms`**（128 帧逐帧循环 kernel 启动与排序开销），成为下一步明确优化靶点。
-  2. **同入口 `Full` 参照与组件消融**：25% 档 `StreamingZeroProbe` 以 **3.5× KV 缩减（`123.93 vs 435.65 MiB`）**与 **2.66× Post-ViT 加速**取得 `50/96`（vs 同入口 `Full` `49/96`，`+1.0 pp`, `95% CI [-7.3, +9.4]`, `p=1.0000`；vs `Uniform` `46/96`，`+4.2 pp`, `[-2.1, +10.4]`, `p=0.3429`；vs `FastV` `50/96`，`p=1.0000`）。单变量消融表明：**帧内因果去重（`IntraDedup`）是 25% 档最核心组件**，移除后从 `50/96` 跌至 `45/96`（`-5` 题，`p=0.1792`）；移除 `NeutralF0` 跌 `2` 题；移除 `Anchor` 在 25% 跌 `1` 题而在 12.5% 反增 `1` 题（极低预算下固定每帧 1 锚点占去 128 个名额）；新默认 `decay=1.0` 与旧版 `Decay098` 基本持平（12.5% `44 vs 43`，25% `50 vs 51`）。
+  1. 25% 档 Streaming 的 Post-ViT 从 358.50 降至 325.87 ms，其中选择段 89.11 ms、后续解码段 236.77 ms。Uniform 的 237.79 ms 包含选择与解码。选择段含帧内评分、同步和排序，各自耗时待 profiler 分解。
+  2. **同入口 `Full` 参照与组件消融**：25% 档 `StreamingZeroProbe` 以 **3.5× KV 缩减（`123.93 vs 435.65 MiB`）**与 **2.66× Post-ViT 加速**取得 `50/96`（vs 同入口 `Full` `49/96`，`+1.0 pp`, `95% CI [-7.3, +9.4]`, `p=1.0000`；vs `Uniform` `46/96`，`+4.2 pp`, `[-2.1, +10.4]`, `p=0.3429`；vs `FastV` `50/96`，`p=1.0000`）。25% 档移除帧内去重后从 `50/96` 跌至 `45/96`（`-5` 题，`p=0.1792`）；移除 `NeutralF0` 跌 `2` 题；移除 `Anchor` 在 25% 跌 `1` 题而在 12.5% 反增 `1` 题（极低预算下固定每帧 1 锚点占去 128 个名额）；旧版 Decay098 同时改变衰减和同分排序，答对数接近（12.5% `44 vs 43`，25% `50 vs 51`）。
 
 ### 12B. 在线分块流式（`chunk_frames=8`, `cap950 / cap1900`）
 
@@ -422,11 +422,11 @@
 | `cap950` | 44 / 96 | 0.458 | 1677.4 | 965.2 | 716.4 | 138.7 | 16503 | 0.67 | `93 / 96` (vs `0.125`) |
 | `cap1900` | 48 / 96 | 0.500 | 1916.3 | 965.2 | 954.7 | 238.1 | 16683 | 0.67 | `94 / 96` (vs `0.25`) |
 
-- **分析**：在线分块模式把原始视觉 token 峰值控制在 8 帧一块、仅保留 `cap` 个选中特征，整段 128 帧峰值显存稳定在 `16.5–16.7 GiB`。`cap1900` 与离线 `0.25` 的 2 题差异来源明确：① 32 视频原始视觉 token 为 `{6400, 7680}` 两档，固定容量 `950/1900` 与按比例 `800/1600` 的保留数不同；② 8 帧分块编码与 128 帧整批编码的 `bfloat16` 舍入差异。此外热请求（Q2/Q3）仍耗时 `716–955 ms`（其中纯解码仅 `139/238 ms`），系当前在线入口对缓存命中仍重复打开 128 张图并运行 `processor(...)`（~577 ms），后续接入纯文本前缀拼接即可把热请求压回 ~150–250 ms。
+两档共享计时起点和缓冲。第二档计入第一档解码，上表为联跑累计请求耗时，峰值 16.12–16.29 GiB。与离线比较，cap1900 的两道改选为 776-3 和 856-3，实际保留数分别从 1,600 和 1,920 变为 1,900。容量和分块同时变化，舍入影响待同容量对照。
 
-### 12C. `#42` 两组 32 帧 280px 差异根因（已从补档清单验证）
+### 12C. 两组 32 帧 280px 输入路径核对
 
-核对同视频 `4IenX7OHumk`（`875-2 / 875-3`）在 [videomme_unseen_long32_128f.jsonl](../../research/results/visual_memory_pilot_archive/videomme_unseen_long32_128f.jsonl) 与 [videomme_unseen_long32_32f_560px.jsonl](../../research/results/visual_memory_pilot_archive/videomme_unseen_long32_32f_560px.jsonl) 中的帧路径，确认两轮 `32f @ 280px` 存在**双源系统性差异**：① **采样时间戳不同**——帧数阶梯从 `_f128_s280/` 用 `np.linspace(0, 127, 32, dtype=int)` 取整子采样（如第 15 帧取 `frame_061.jpg`），而分辨率阶梯直接来自 `_f32_s560/`（第 16 帧取 `frame_016.jpg`）；② **缩放插值链路不同**——前者由 FFmpeg 直接抽成 280px，后者先抽 560px 再经 PIL LANCZOS 下采样至 280px。因此 96 题熵全部不同并有 15 题改选（净差 2 题）。
+核对同视频 `4IenX7OHumk`（`875-2 / 875-3`）在 [videomme_unseen_long32_128f.jsonl](../../research/results/visual_memory_pilot_archive/videomme_unseen_long32_128f.jsonl) 与 [videomme_unseen_long32_32f_560px.jsonl](../../research/results/visual_memory_pilot_archive/videomme_unseen_long32_32f_560px.jsonl) 中的帧路径。两套清单分别指向 128 帧 280px 和 32 帧 560px 目录。前者在帧数阶梯按 linspace 子采样，后者在分辨率入口按当前代码使用 PIL BICUBIC 缩小。历史抽帧后端和源时间戳未归档。观察到 15 题改选、净差两题，具体原因待同帧对照。
 
 ---
 
@@ -463,6 +463,6 @@
 | `512` | `Full` | 55 / 96 | 0.573 | 8,535.0 | - | 4,470.3 | 3,425.8 | 1,724.5 | 23,280.5 |
 
 - **三项决定性实证结论**：
-  1. **真·有界峰值显存实测闭合（`#46`）**：从 `64f` 扩展到 `512f`（8× 帧数），`Online cap1900` 峰值显存仅微增 **`+172.9 MiB`**（`16,339.2 → 16,512.1 MiB`，几乎完全水平），而 `Full` 飙升 **`+6,414.6 MiB`**（`16,865.9 → 23,280.5 MiB`）；在 `512f` 下峰值显存直省 **`6,768.4 MiB (6.61 GiB)`**，KV Cache 压缩 **`10.4×`**（`165.9 vs 1,724.5 MiB`）。
-  2. **冷/热端到端全面提速**：去掉 Q2/Q3 重复读图与 processor 后，热请求延迟降至 **`238.1–384.3 ms`**（`512f` 下较 `Full` 冷请求 `8,535.0 ms` 快 **`22.2×`**，纯解码 `317.3 vs 4,470.3 ms` 快 **`14.1×`**）；即便是首次冷请求（`512f` `4,373.9 ms`）也比 `Full` 快 **`1.95×`**。
-  3. **准确率甜点与极端压缩边界**：固定 `cap=1900` 在 `256f`（87.5% 压缩、6.27× KV 缩减）取得 **`52/96 (0.542)`**（较 128f `48/96` 提升 `+4` 题，逼近 `Full` 的 `54/96`）；但在 `512f`（`30,720 -> 1,900`，压缩率达 93.8% / 16×）回落至 `47/96`（`Full` 升至 `55/96`），揭示 **固定容量在 >8× 极端压缩比下存在信息容量瓶颈**，为后续随视频长度平滑放宽容量或自适应预算留出明确科研切入点。
+  1. 在 64–512 帧范围内，Online 的最大 allocated 峰值增加 172.9 MiB，Full 增加 6,414.6 MiB。512 帧两者相差 6.61 GiB。历史计量在同一进程顺序执行，Full 启动时仍引用部分 Online 张量。固定容量限制保留的视觉特征数；全长位置元数据、每帧边界 token 和解码 KV 仍随帧数增长。
+  2. 512 帧的 32 道首问，Full 和 Online 分别为 8,535.8 和 4,373.9 ms（1.95×）。64 道后续题分别为 8,534.5 和 384.3 ms（22.2×），Full 每题重新编码，Online 复用视频。每视频三问的整体平均比为 4.98×。
+  3. Online 在 256 和 512 帧分别答对 52 和 47 题，配对差（512 减 256）为 −5.21 个百分点，95% 区间 [−11.46, +1.04]。512 帧 Online 对 Full 为 47 对 55，差 −8.33 个百分点，区间 [−14.58, −2.08]。512 帧原始视觉 token 在 90 题为 30,720，另 6 题为 25,600。固定容量是否导致差距，仍需固定输入扫描容量。
