@@ -14,14 +14,71 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from research.visual_memory import eval_videomemcomp as evmc  # noqa: E402
 from research.visual_memory.compare_runs import compare_prediction_files  # noqa: E402
 from research.visual_memory.eval_videomemcomp import (  # noqa: E402
+    _apply_mrope_q,
     _build_dry_run_components,
     _infer_kept_visual_tokens,
     allocate_tri_hybrid_budgets_np,
     evaluate_videomemcomp_items,
     main as eval_videomemcomp_main,
 )
+
+
+def test_apply_mrope_q_supports_transformers_4x_4d_and_5x_3d(monkeypatch: pytest.MonkeyPatch) -> None:
+    class _FakeTensor:
+        def __init__(self, arr: np.ndarray) -> None:
+            self.arr = np.asarray(arr, dtype=np.float32)
+
+        @property
+        def ndim(self) -> int:
+            return self.arr.ndim
+
+        @property
+        def shape(self) -> tuple[int, ...]:
+            return self.arr.shape
+
+        def unsqueeze(self, dim: int) -> "_FakeTensor":
+            return _FakeTensor(np.expand_dims(self.arr, axis=dim))
+
+        def split(self, sections: list[int], dim: int = -1) -> list["_FakeTensor"]:
+            cuts = np.cumsum(sections)[:-1]
+            return [_FakeTensor(part) for part in np.split(self.arr, cuts, axis=dim)]
+
+        def __getitem__(self, item: Any) -> "_FakeTensor":
+            return _FakeTensor(self.arr[item])
+
+        def __neg__(self) -> "_FakeTensor":
+            return _FakeTensor(-self.arr)
+
+        def __mul__(self, other: "_FakeTensor") -> "_FakeTensor":
+            return _FakeTensor(self.arr * other.arr)
+
+        def __add__(self, other: "_FakeTensor") -> "_FakeTensor":
+            return _FakeTensor(self.arr + other.arr)
+
+    fake_torch = type(
+        "FakeTorch",
+        (),
+        {"cat": staticmethod(lambda tensors, dim=-1: _FakeTensor(np.concatenate([t.arr for t in tensors], axis=dim)))},
+    )()
+    monkeypatch.setattr(evmc, "torch", fake_torch)
+
+    q = _FakeTensor(np.ones((1, 2, 4, 6), dtype=np.float32))
+    # Transformers 5.x: 3D (B, Q, D)
+    cos_3d = _FakeTensor(np.ones((1, 4, 6), dtype=np.float32))
+    sin_3d = _FakeTensor(np.zeros((1, 4, 6), dtype=np.float32))
+    out_3d = _apply_mrope_q(q, cos_3d, sin_3d, mrope_section=[1, 1, 1])
+    assert out_3d.shape == (1, 2, 4, 6)
+    assert np.allclose(out_3d.arr, 1.0)
+
+    # Transformers 4.x: 4D (3, B, Q, D)
+    cos_4d = _FakeTensor(np.ones((3, 1, 4, 6), dtype=np.float32))
+    sin_4d = _FakeTensor(np.zeros((3, 1, 4, 6), dtype=np.float32))
+    out_4d = _apply_mrope_q(q, cos_4d, sin_4d, mrope_section=[1, 1, 1])
+    assert out_4d.shape == (1, 2, 4, 6)
+    assert np.allclose(out_4d.arr, 1.0)
 
 
 def test_allocate_tri_hybrid_budgets_7b_3b_and_interpolation() -> None:

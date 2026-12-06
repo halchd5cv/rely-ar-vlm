@@ -266,10 +266,18 @@ def _rotate_half(x: Any) -> Any:
 
 
 def _apply_mrope_q(q: Any, cos: Any, sin: Any, mrope_section: Sequence[int]) -> Any:
-    """Applies 3D multimodal RoPE to query tensor ``q`` of shape ``(B, H, Q, D)``."""
-    sections = list(mrope_section) * 2
-    cos_m = torch.cat([m[i % 3] for i, m in enumerate(cos.split(sections, dim=-1))], dim=-1).unsqueeze(1)
-    sin_m = torch.cat([m[i % 3] for i, m in enumerate(sin.split(sections, dim=-1))], dim=-1).unsqueeze(1)
+    """Applies 3D multimodal RoPE to query tensor ``q`` of shape ``(B, H, Q, D)``.
+
+    Supports both Transformers 4.x (``cos``/``sin`` of shape ``(3, B, Q, D)``) and
+    Transformers 5.x (already mRoPE-interleaved ``(B, Q, D)``).
+    """
+    if cos.ndim == 4 and cos.shape[0] == 3:
+        sections = list(mrope_section) * 2
+        cos_m = torch.cat([m[i % 3] for i, m in enumerate(cos.split(sections, dim=-1))], dim=-1).unsqueeze(1)
+        sin_m = torch.cat([m[i % 3] for i, m in enumerate(sin.split(sections, dim=-1))], dim=-1).unsqueeze(1)
+    else:
+        cos_m = cos.unsqueeze(1) if cos.ndim == 3 else cos
+        sin_m = sin.unsqueeze(1) if sin.ndim == 3 else sin
     return (q * cos_m) + (_rotate_half(q) * sin_m)
 
 
@@ -612,61 +620,17 @@ class VideoMemCompEngine:
                 dtype=hidden_states.dtype,
             )
             cache_pos = torch.arange(past_len, past_len + q_len, device=device, dtype=torch.long)
-            attn_out_tup = layer.self_attn(
-                hidden_states=normed,
+            hidden_states = self._call_decoder_layer(
+                layer,
+                hidden_states,
                 attention_mask=attn_bias,
-                past_key_value=pkv_clone,
                 past_key_values=pkv_clone,
                 position_embeddings=proxy_pos_embeds,
                 cache_position=cache_pos,
                 use_cache=True,
-            ) if self._layer_accepts_both(layer.self_attn) else self._call_attn_compat(
-                layer.self_attn,
-                hidden_states=normed,
-                attention_mask=attn_bias,
-                past_key_values=pkv_clone,
-                position_embeddings=proxy_pos_embeds,
-                cache_position=cache_pos,
             )
-            attn_out = attn_out_tup[0] if isinstance(attn_out_tup, (tuple, list)) else attn_out_tup
-            hidden_states = hidden_states + attn_out
-            hidden_states = hidden_states + layer.mlp(layer.post_attention_layernorm(hidden_states))
 
         return proxy_queries
-
-    @staticmethod
-    def _layer_accepts_both(attn_mod: Any) -> bool:
-        try:
-            params = inspect.signature(attn_mod.forward).parameters
-            return any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values())
-        except (TypeError, ValueError):
-            return False
-
-    @staticmethod
-    def _call_attn_compat(
-        attn_mod: Any,
-        *,
-        hidden_states: Any,
-        attention_mask: Any,
-        past_key_values: Any,
-        position_embeddings: Any,
-        cache_position: Any,
-    ) -> Any:
-        try:
-            params = inspect.signature(attn_mod.forward).parameters
-        except (TypeError, ValueError):
-            params = {}
-        cand = {
-            "hidden_states": hidden_states,
-            "attention_mask": attention_mask,
-            "past_key_values": past_key_values,
-            "past_key_value": past_key_values,
-            "position_embeddings": position_embeddings,
-            "cache_position": cache_position,
-            "use_cache": True,
-        }
-        kwargs = {k: v for k, v in cand.items() if k in params} if params else cand
-        return attn_mod(**kwargs)
 
     def _compress_kv_cache(
         self,
