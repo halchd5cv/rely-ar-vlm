@@ -17,10 +17,24 @@ if str(REPO_ROOT) not in sys.path:
 from research.visual_memory.compare_runs import compare_prediction_files  # noqa: E402
 from research.visual_memory.eval_fluxmem import (  # noqa: E402
     _build_dry_run_components,
+    _infer_kept_visual_tokens,
     _load_fluxmem_class,
     evaluate_fluxmem_items,
     main as eval_fluxmem_main,
 )
+
+
+def test_infer_kept_visual_tokens_uses_out_seq_len_before_sliced_logits() -> None:
+    out = type(
+        "Out",
+        (),
+        {
+            "logits": np.zeros((1, 1, 20), dtype=np.float32),
+            "out_seq_len": 3850,
+            "fluxmem_kept_indices": None,
+        },
+    )()
+    assert _infer_kept_visual_tokens(out, input_seq_len=3850, total_vis_tokens=3800) == 3800
 
 
 def test_load_fluxmem_class_skips_broken_transformers_shims(tmp_path: Path) -> None:

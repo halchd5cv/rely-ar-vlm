@@ -170,6 +170,10 @@ def _infer_kept_visual_tokens(
             return max(0, int(first.numel()) - text_tokens)
         return max(0, len(first) - text_tokens)
 
+    out_seq_len_attr = getattr(outputs, "out_seq_len", None)
+    if out_seq_len_attr is not None:
+        return max(0, min(int(total_vis_tokens), int(out_seq_len_attr) - text_tokens))
+
     logits = getattr(outputs, "logits", None)
     if logits is not None and getattr(logits, "ndim", 0) >= 2:
         out_seq_len = int(logits.shape[1])

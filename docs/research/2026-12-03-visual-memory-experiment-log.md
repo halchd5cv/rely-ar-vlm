@@ -466,3 +466,22 @@
   1. 在 64–512 帧范围内，Online 的最大 allocated 峰值增加 172.9 MiB，Full 增加 6,414.6 MiB。512 帧两者相差 6.61 GiB。历史计量在同一进程顺序执行，Full 启动时仍引用部分 Online 张量。固定容量限制保留的视觉特征数；全长位置元数据、每帧边界 token 和解码 KV 仍随帧数增长。
   2. 512 帧的 32 道首问，Full 和 Online 分别为 8,535.8 和 4,373.9 ms（1.95×）。64 道后续题分别为 8,534.5 和 384.3 ms（22.2×），Full 每题重新编码，Online 复用视频。每视频三问的整体平均比为 4.98×。
   3. Online 在 256 和 512 帧分别答对 52 和 47 题，配对差（512 减 256）为 −5.21 个百分点，95% 区间 [−11.46, +1.04]。512 帧 Online 对 Full 为 47 对 55，差 −8.33 个百分点，区间 [−14.58, −2.08]。512 帧原始视觉 token 在 90 题为 30,720，另 6 题为 25,600。固定容量是否导致差距，仍需固定输入扫描容量。
+
+---
+
+## Run 15 · 2026 CCF-A 顶会基线对比（1）：`FluxMem`（CVPR 2026）实测（2026-12-06）
+
+在既有 32 个长视频 / 96 题（`videomme_unseen_long32_128f.jsonl`，128 帧）上，使用独立进程与原生 Transformers 5.x `Qwen2.5-VL-7B-Instruct` 复现 CVPR 2026 **`FluxMem`**（`ShareLab-SII/FluxMem` commit `6fdbf65`，`short_frames=8, medium_frames=32`，Otsu 自适应阈值）及同视频编码路径对照 **`FullVideoNative`**（`use_fluxmem=False`，注：原生 `videos` 接口经 `temporal_patch_size=2` 合并后视觉 token 均值为 `3,800.0`，与多图路径 `images` 的 `7,600.0` 不同）：
+
+| Method | Correct / Total | Acc | Mean Vis. Tokens (Kept / Orig) | Retention | Mean Wall (ms) | Mean Forward (ms) | KV (MiB) | Max Peak GPU (MiB) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `FullVideoNative` (`use_fluxmem=False`) | 47 / 96 | 0.490 | `3,800.0` / `3,800.0` | 100.0% | 937.24 | 804.65 | 213.95 | 22,692.8 |
+| `FluxMem` (`short=8, medium=32`) | **49 / 96** | **0.510** | `3,259.5` / `3,800.0` | **85.8%** | 907.52 | 765.73 | 184.38 | 21,850.2 |
+| *对照归档* `StreamingZeroProbe @ 25%` (`images` 入口) | **50 / 96** | **0.521** | `1,900.0` / `7,600.0` | **25.0%** | - | 325.87 (Post-ViT) | **123.93** | - |
+
+*(注：Run 15 初版 `eval_fluxmem.py` 对 `FullVideoNative` 的 `kept_vis_tokens` 因 `lm_head` 仅取末位 token 而误记为 `0`，已在提交前修正并补充单测验证，上表 `FullVideoNative` 保留量对应未压缩全量 `3,800.0`。)*
+
+- **32 视频簇配对统计与关键发现**：
+  1. `FluxMem` 相对同入口 `FullVideoNative` 多答对 `+2` 题（`+2.1 pp`, 95% CI `[-2.1, +6.2]`, 置换 `p=0.6248`, 逐题 McNemar `3/1, p=0.6250`）；与归档 `StreamingZeroProbe @ 25%` 相比 `-1` 题（`-1.0 pp`, 95% CI `[-9.4, +7.3]`, 置换 `p=1.0000`, McNemar `7/8, p=1.0000`）；与 `Uniform @ 25%`（46/96）差 `+3` 题（`+3.1 pp`, `[-5.2, +13.5]`, `p=0.6781`, McNemar `8/5, p=0.5811`）。
+  2. **暴露的 `FluxMem` 短板（直接支撑我方方法立意）**：在 128 帧长视频抽样下，帧间场景变化较大，`FluxMem` 的自适应 Otsu 阈值仅删减了 **`14.2%`** 的视觉 token（仍保留 `3,259.5` 个 token，峰值显存仍高达 `21.34 GiB`，前向仅快 `1.05×`）；而我方 `StreamingZeroProbe` 在严格 `1,900` token（`123.93 MiB` KV）的更高压缩强度下仍保持 `50/96`（不低于 `FluxMem` 的 `49/96`）。
+
