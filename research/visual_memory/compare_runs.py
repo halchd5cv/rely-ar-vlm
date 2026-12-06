@@ -34,6 +34,17 @@ def _parse_spec(spec: str) -> tuple[Path, str]:
     return Path(file_part.strip()), method_part.strip()
 
 
+def _parse_spec_with_budget(spec: str) -> tuple[Path, str, float | None]:
+    """Splits ``FILE:METHOD[@BUDGET]`` from the right so Windows drive colons stay intact."""
+    path, method_part = _parse_spec(spec)
+    if "@" in method_part:
+        method_name, budget_str = method_part.rsplit("@", 1)
+        if not method_name.strip() or not budget_str.strip():
+            raise ValueError(f"Invalid FILE:METHOD@BUDGET specification: {spec!r}")
+        return path, method_name.strip(), float(budget_str.strip())
+    return path, method_part, None
+
+
 def load_method_predictions(
     path: Path,
     method: str,
@@ -85,14 +96,16 @@ def load_method_predictions(
 def compare_prediction_files(
     primary_path: Path,
     primary_method: str,
-    baseline_specs: Sequence[tuple[Path, str]],
+    baseline_specs: Sequence[tuple[Path, str] | tuple[Path, str, float | None]],
     *,
     budget_ratio: float = 0.20,
+    primary_budget: float | None = None,
     n_boot: int = 2000,
     seed: int = 42,
 ) -> dict[str, Any]:
     """Compares a primary method against baselines across prediction files with strict key/answer checks."""
-    primary_map = load_method_predictions(primary_path, primary_method, budget_ratio)
+    eff_primary_budget = float(budget_ratio) if primary_budget is None else float(primary_budget)
+    primary_map = load_method_predictions(primary_path, primary_method, eff_primary_budget)
     sorted_keys = sorted(primary_map.keys())
     primary_key_set = set(sorted_keys)
     group_ids = [k[0] for k in sorted_keys]
@@ -101,12 +114,18 @@ def compare_prediction_files(
 
     comparisons: dict[str, dict[str, Any]] = {}
     md_lines = [
-        f"| Comparison (`{primary_method}` @ {budget_ratio:g}) | Mean ΔAcc | 95% Bootstrap CI | Perm. p-value | McNemar (`n10/n01`, p) |",
+        f"| Comparison (`{primary_method}` @ {eff_primary_budget:g}) | Mean ΔAcc | 95% Bootstrap CI | Perm. p-value | McNemar (`n10/n01`, p) |",
         "|---|---:|---|---:|---:|",
     ]
 
-    for base_path, base_method in baseline_specs:
-        base_map = load_method_predictions(base_path, base_method, budget_ratio)
+    for spec_item in baseline_specs:
+        if len(spec_item) == 3:
+            base_path, base_method, base_budget_opt = spec_item
+        else:
+            base_path, base_method = spec_item
+            base_budget_opt = None
+        eff_base_budget = float(budget_ratio) if base_budget_opt is None else float(base_budget_opt)
+        base_map = load_method_predictions(base_path, base_method, eff_base_budget)
         base_key_set = set(base_map.keys())
         if base_key_set != primary_key_set:
             missing = len(primary_key_set - base_key_set)
@@ -131,13 +150,15 @@ def compare_prediction_files(
         comparisons[comp_key] = {
             "baseline_file": str(base_path),
             "baseline_method": base_method,
+            "baseline_budget": eff_base_budget,
             "primary_correct": int(sum(x > 0.5 for x in primary_scores)),
             "baseline_correct": int(sum(x > 0.5 for x in base_scores)),
             "bootstrap": bs,
             "mcnemar": mc,
         }
+        base_label = f"`{base_method}`" if eff_base_budget == eff_primary_budget else f"`{base_method}` @ {eff_base_budget:g}"
         md_lines.append(
-            f"| vs `{base_method}` | {bs['mean_delta']:+.3f} | "
+            f"| vs {base_label} | {bs['mean_delta']:+.3f} | "
             f"[{bs['ci_low']:+.3f}, {bs['ci_high']:+.3f}] | {bs['p_value']:.4f} | "
             f"{int(mc['n10_a_only'])} / {int(mc['n01_b_only'])}, p={mc['p_value']:.4f} |"
         )
@@ -145,7 +166,8 @@ def compare_prediction_files(
     return {
         "primary_file": str(primary_path),
         "primary_method": primary_method,
-        "budget_ratio": float(budget_ratio),
+        "budget_ratio": eff_primary_budget,
+        "primary_budget": eff_primary_budget,
         "num_questions": len(sorted_keys),
         "num_videos": len(set(group_ids)),
         "primary_correct": int(sum(x > 0.5 for x in primary_scores)),
@@ -156,11 +178,11 @@ def compare_prediction_files(
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Cross-file paired comparison for visual memory runs")
-    parser.add_argument("--primary", required=True, help="Primary FILE:METHOD spec")
+    parser.add_argument("--primary", required=True, help="Primary FILE:METHOD[@BUDGET] spec")
     parser.add_argument(
         "--baselines",
         required=True,
-        help="Comma-separated FILE:METHOD specs to compare against",
+        help="Comma-separated FILE:METHOD[@BUDGET] specs to compare against",
     )
     parser.add_argument("--budget-ratio", type=float, default=0.20)
     parser.add_argument("--n-boot", type=int, default=2000)
@@ -171,8 +193,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
-    primary_path, primary_method = _parse_spec(args.primary)
-    baseline_specs = [_parse_spec(tok) for tok in args.baselines.split(",") if tok.strip()]
+    primary_path, primary_method, primary_budget = _parse_spec_with_budget(args.primary)
+    baseline_specs = [_parse_spec_with_budget(tok) for tok in args.baselines.split(",") if tok.strip()]
     if not baseline_specs:
         raise ValueError("--baselines must contain at least one FILE:METHOD spec")
 
@@ -181,6 +203,7 @@ def main(argv: list[str] | None = None) -> int:
         primary_method=primary_method,
         baseline_specs=baseline_specs,
         budget_ratio=float(args.budget_ratio),
+        primary_budget=primary_budget,
         n_boot=int(args.n_boot),
         seed=int(args.seed),
     )

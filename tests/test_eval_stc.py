@@ -14,7 +14,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from research.visual_memory.compare_runs import compare_prediction_files  # noqa: E402
+from research.visual_memory.compare_runs import compare_prediction_files, main as compare_runs_main  # noqa: E402
 from research.visual_memory.eval_stc import (  # noqa: E402
     _build_dry_run_components,
     _infer_kept_visual_tokens,
@@ -258,3 +258,38 @@ def test_cli_dry_run_and_compare_runs_compatibility(tmp_path: Path) -> None:
     summary_data = json.loads((stc_dir / "summary.json").read_text(encoding="utf-8"))
     assert summary_data["method"] == "STC"
     assert summary_data["vit_cache_reuse_ratio"] > 0.0
+
+
+def test_compare_runs_supports_cross_budget_at_syntax(tmp_path: Path) -> None:
+    stc_dir = tmp_path / "stc_050"
+    full_dir = tmp_path / "full_025"
+    out_json = tmp_path / "cross_budget.json"
+
+    assert eval_stc_main(
+        ["--mode", "dry-run", "--method", "STC", "--budget-ratio", "0.50", "--out-dir", str(stc_dir)]
+    ) == 0
+    assert eval_stc_main(
+        ["--mode", "dry-run", "--method", "FullVideoNative", "--budget-ratio", "0.25", "--out-dir", str(full_dir)]
+    ) == 0
+
+    rc = compare_runs_main(
+        [
+            "--primary",
+            f"{stc_dir / 'predictions.jsonl'}:STC@0.50",
+            "--baselines",
+            f"{full_dir / 'predictions.jsonl'}:FullVideoNative",
+            "--budget-ratio",
+            "0.25",
+            "--n-boot",
+            "200",
+            "--seed",
+            "7",
+            "--out-json",
+            str(out_json),
+        ]
+    )
+    assert rc == 0
+    report = json.loads(out_json.read_text(encoding="utf-8"))
+    assert report["primary_budget"] == pytest.approx(0.50)
+    assert report["comparisons"]["STC_vs_FullVideoNative"]["baseline_budget"] == pytest.approx(0.25)
+    assert "`FullVideoNative` @ 0.25" in report["markdown"]

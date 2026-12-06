@@ -17,6 +17,7 @@ OUT_BASE="${OUT_BASE:-$REPO_ROOT/research/results/baselines_2026/stc_long32_128f
 
 METHOD="${METHOD:-STC}"
 BUDGET_TAG="${BUDGET_TAG:-0.25}"
+BASELINE_BUDGET_TAG="${BASELINE_BUDGET_TAG:-0.25}"
 TOKENS_PER_FRAME="${TOKENS_PER_FRAME:-}"
 CACHER_STRATEGY="${CACHER_STRATEGY:-selective}"
 CACHE_INTERVAL="${CACHE_INTERVAL:-2}"
@@ -106,8 +107,8 @@ if [ -f "$PROBE1_ARCHIVE" ]; then
 fi
 
 python -m research.visual_memory.compare_runs \
-  --primary "$OUT_BASE/stc/predictions.jsonl:$METHOD" \
+  --primary "$OUT_BASE/stc/predictions.jsonl:$METHOD@$BUDGET_TAG" \
   --baselines "$BASELINES_SPEC" \
-  --budget-ratio "$BUDGET_TAG" \
+  --budget-ratio "$BASELINE_BUDGET_TAG" \
   --out-json "$OUT_BASE/paired_comparison.json" \
   | tee "$OUT_BASE/PAIRED_COMPARISON.md"
