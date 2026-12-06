@@ -1,18 +1,23 @@
 """Unified, isolated-process evaluation runner for FluxMem (CVPR 2026) on Video-MME.
 
-Supports ``FluxMem`` (``use_fluxmem=True``) and a strictly matched same-path control
-``FullVideoNative`` (``use_fluxmem=False``) using the upstream ``qwen2_5_vl_fluxmem``
-package so that every question is scored via single-token A/B/C/D logits and logged
-in a schema directly joinable by ``research.visual_memory.compare_runs``.
+Loads the upstream pure-PyTorch ``FluxMem`` algorithm (``fluxmem.py`` + ``utils.py``)
+from ``ShareLab-SII/FluxMem`` and runs it directly on the native Transformers 4/5
+``Qwen2.5-VL-7B-Instruct`` stack, avoiding Transformers-version-specific model/processor
+shims (e.g. ``VideoInput`` removal in Transformers 5.x). Supports both ``FluxMem`` and
+a strictly matched same-path control ``FullVideoNative`` in a schema joinable by
+``research.visual_memory.compare_runs``.
 """
 
 from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib.util
+import inspect
 import json
 import subprocess
 import sys
+import types
 import time
 from contextlib import nullcontext
 from pathlib import Path
@@ -32,7 +37,9 @@ if str(REPO_ROOT) not in sys.path:
 from research.visual_memory.cloud_vlm import (  # noqa: E402
     OPTION_LETTERS,
     _measure_kv_cache_bytes,
+    _resolve_qwen_vl_submodules,
     _sanitize_json_value,
+    _unwrap_visual_features,
     build_mcqa_prompt,
     extract_option_choice,
 )
@@ -57,22 +64,33 @@ def _git_head_short(repo_dir: Path) -> str | None:
         return None
 
 
-def _ensure_fluxmem_importable(fluxmem_repo: Path) -> Any:
-    """Adds ``fluxmem_repo/models/qwen2-5-vl/src`` to sys.path and imports classes."""
-    src_dir = fluxmem_repo / "models" / "qwen2-5-vl" / "src"
-    if src_dir.is_dir() and str(src_dir) not in sys.path:
-        sys.path.insert(0, str(src_dir))
-    try:
-        from qwen2_5_vl_fluxmem import (  # type: ignore[import-not-found]
-            Qwen2_5_VLForConditionalGeneration,
-            Qwen2_5_VLProcessor,
-        )
-    except ImportError as exc:
+def _load_fluxmem_class(fluxmem_repo: Path) -> type[Any]:
+    """Loads ``FluxMem`` directly from ``fluxmem.py`` + ``utils.py`` without model/processor shims."""
+    pkg_dir = fluxmem_repo / "models" / "qwen2-5-vl" / "src" / "qwen2_5_vl_fluxmem"
+    utils_path = pkg_dir / "utils.py"
+    fluxmem_path = pkg_dir / "fluxmem.py"
+    if not utils_path.is_file() or not fluxmem_path.is_file():
         raise RuntimeError(
-            f"Cannot import qwen2_5_vl_fluxmem (checked {src_dir}). "
+            f"Cannot find FluxMem algorithm files under {pkg_dir}. "
             "Clone https://github.com/ShareLab-SII/FluxMem.git or pass --fluxmem-repo."
-        ) from exc
-    return Qwen2_5_VLForConditionalGeneration, Qwen2_5_VLProcessor
+        )
+
+    pkg_name = "_fluxmem_algo_pkg"
+    pkg_mod = types.ModuleType(pkg_name)
+    pkg_mod.__path__ = [str(pkg_dir)]  # type: ignore[attr-defined]
+    sys.modules[pkg_name] = pkg_mod
+
+    for sub_name, file_path in (("utils", utils_path), ("fluxmem", fluxmem_path)):
+        full_name = f"{pkg_name}.{sub_name}"
+        spec = importlib.util.spec_from_file_location(full_name, file_path)
+        if spec is None or spec.loader is None:
+            raise RuntimeError(f"Failed to load spec for {file_path}")
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules[full_name] = mod
+        spec.loader.exec_module(mod)
+
+    fluxmem_mod = sys.modules[f"{pkg_name}.fluxmem"]
+    return getattr(fluxmem_mod, "FluxMem")
 
 
 def _count_visual_tokens(input_ids: Any, config: Any, tokenizer: Any) -> int:
@@ -98,6 +116,43 @@ def _count_visual_tokens(input_ids: Any, config: Any, tokenizer: Any) -> int:
         eq = ids == int(image_tid)
         return int(eq.sum().item() if hasattr(eq.sum(), "item") else np.sum(eq))
     return 0
+
+
+def _compute_video_rope_position_ids(
+    get_rope_index_fn: Any,
+    *,
+    input_ids: Any,
+    attention_mask: Any,
+    video_grid_thw: Any,
+    second_per_grid_ts: Any = None,
+    mm_token_type_ids: Any = None,
+) -> Any:
+    """Computes 3D mRoPE ``position_ids`` for video inputs across Transformers 4.x/5.x."""
+    if get_rope_index_fn is None:
+        seq_len = int(input_ids.shape[1])
+        pos = torch.arange(seq_len, device=input_ids.device).unsqueeze(0)
+        return pos.unsqueeze(0).expand(3, -1, -1)
+
+    candidate_kwargs = {
+        "input_ids": input_ids,
+        "video_grid_thw": video_grid_thw,
+        "second_per_grid_ts": second_per_grid_ts,
+        "mm_token_type_ids": mm_token_type_ids,
+        "attention_mask": attention_mask,
+    }
+    try:
+        params = inspect.signature(get_rope_index_fn).parameters
+        has_var_kw = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values())
+        call_kwargs = (
+            {k: v for k, v in candidate_kwargs.items() if v is not None}
+            if has_var_kw
+            else {k: v for k, v in candidate_kwargs.items() if k in params and v is not None}
+        )
+    except (TypeError, ValueError):
+        call_kwargs = {k: v for k, v in candidate_kwargs.items() if v is not None}
+
+    rope_out = get_rope_index_fn(**call_kwargs)
+    return rope_out[0] if isinstance(rope_out, tuple) else rope_out
 
 
 def _infer_kept_visual_tokens(
@@ -128,6 +183,92 @@ def _infer_kept_visual_tokens(
     return int(total_vis_tokens)
 
 
+def _run_native_fluxmem_forward(
+    *,
+    model: Any,
+    submods: dict[str, Any],
+    inputs: dict[str, Any],
+    fluxmem_algo: Any,
+    use_fluxmem: bool,
+    pair_sim_threshold: float | None,
+    dtype: Any,
+    tokenizer: Any,
+) -> Any:
+    """Runs native Qwen2.5-VL vision encode -> optional FluxMem compression -> LM prefill."""
+    input_ids = inputs["input_ids"]
+    attention_mask = inputs["attention_mask"]
+    video_grid_thw = inputs.get("video_grid_thw")
+    pixel_values_videos = inputs.get("pixel_values_videos")
+
+    inputs_embeds = submods["embed_tokens"](input_ids).clone()
+    cfg = getattr(model, "config", None)
+    video_tid = getattr(cfg, "video_token_id", None)
+    if video_tid is None and tokenizer is not None:
+        tid = tokenizer.convert_tokens_to_ids("<|video_pad|>")
+        if isinstance(tid, int) and tid >= 0:
+            video_tid = tid
+
+    if pixel_values_videos is not None and video_tid is not None:
+        if dtype is not None:
+            pixel_values_videos = pixel_values_videos.to(dtype=dtype)
+        if hasattr(model, "get_video_features"):
+            vis_out = model.get_video_features(pixel_values_videos, video_grid_thw)
+        else:
+            vis_out = submods["visual"](pixel_values_videos, grid_thw=video_grid_thw)
+        vis_feats = _unwrap_visual_features(vis_out).to(
+            device=inputs_embeds.device, dtype=inputs_embeds.dtype
+        )
+        vis_mask = input_ids[0] == int(video_tid)
+        inputs_embeds[0, vis_mask] = vis_feats
+
+    position_ids = _compute_video_rope_position_ids(
+        submods["get_rope_index"],
+        input_ids=input_ids,
+        attention_mask=attention_mask,
+        video_grid_thw=video_grid_thw,
+        second_per_grid_ts=inputs.get("second_per_grid_ts"),
+        mm_token_type_ids=inputs.get("mm_token_type_ids"),
+    )
+
+    kept_indices_list = None
+    if use_fluxmem and video_grid_thw is not None and inputs_embeds.shape[1] > 1:
+        dummy_pe = torch.zeros(
+            (1, inputs_embeds.shape[0], inputs_embeds.shape[1], 1),
+            device=inputs_embeds.device,
+            dtype=inputs_embeds.dtype,
+        )
+        pair_dist = (1.0 - float(pair_sim_threshold)) if pair_sim_threshold is not None else None
+        comp_embeds, _, comp_pos, comp_attn, kept_indices_list = fluxmem_algo.process_memory_streaming(
+            hidden_states=inputs_embeds,
+            position_ids=position_ids,
+            position_embeddings=(dummy_pe, dummy_pe),
+            input_ids=input_ids,
+            video_grid_thw=video_grid_thw,
+            pair_distance_threshold=pair_dist,
+        )
+    else:
+        comp_embeds, comp_pos, comp_attn = inputs_embeds, position_ids, attention_mask
+
+    lm_out = submods["language_model"](
+        inputs_embeds=comp_embeds,
+        attention_mask=comp_attn,
+        position_ids=comp_pos,
+        use_cache=True,
+    )
+    last_hidden = lm_out.last_hidden_state[:, -1:, :]
+    logits = submods["lm_head"](last_hidden)
+    return type(
+        "FluxMemEvalOut",
+        (),
+        {
+            "logits": logits,
+            "past_key_values": getattr(lm_out, "past_key_values", None),
+            "fluxmem_kept_indices": kept_indices_list,
+            "out_seq_len": int(comp_embeds.shape[1]),
+        },
+    )()
+
+
 def evaluate_fluxmem_items(
     *,
     items: Sequence[dict[str, Any]],
@@ -138,6 +279,7 @@ def evaluate_fluxmem_items(
     short_frames: int = 8,
     medium_frames: int = 32,
     pair_sim_threshold: float | None = None,
+    fluxmem_algo: Any = None,
     load_pil_frames: bool = True,
     dtype: Any = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
@@ -153,6 +295,7 @@ def evaluate_fluxmem_items(
     }
     has_cuda = bool(torch is not None and torch.cuda.is_available())
     model_device = getattr(model, "device", "cpu")
+    submods = _resolve_qwen_vl_submodules(model) if fluxmem_algo is not None else None
     seen_videos: set[str] = set()
     records: list[dict[str, Any]] = []
     warned_no_compression = False
@@ -203,9 +346,6 @@ def evaluate_fluxmem_items(
             if hasattr(inputs, "to"):
                 inputs = inputs.to(model_device)
 
-            if dtype is not None and "pixel_values_videos" in inputs and inputs["pixel_values_videos"] is not None:
-                inputs["pixel_values_videos"] = inputs["pixel_values_videos"].to(dtype=dtype)
-
             input_ids = inputs["input_ids"]
             input_seq_len = int(input_ids.shape[1])
             total_vis_tokens = _count_visual_tokens(input_ids, getattr(model, "config", None), tokenizer)
@@ -214,17 +354,28 @@ def evaluate_fluxmem_items(
                 torch.cuda.synchronize()
             t_fwd0 = time.perf_counter()
 
-            fwd_kwargs: dict[str, Any] = {
-                "use_cache": True,
-                "return_dict": True,
-                "use_fluxmem": use_fluxmem,
-                "short_frames": int(short_frames),
-                "medium_frames": int(medium_frames),
-            }
-            if pair_sim_threshold is not None:
-                fwd_kwargs["pair_sim_threshold"] = float(pair_sim_threshold)
-
-            outputs = model(**inputs, **fwd_kwargs)
+            if submods is not None and fluxmem_algo is not None:
+                outputs = _run_native_fluxmem_forward(
+                    model=model,
+                    submods=submods,
+                    inputs=inputs,
+                    fluxmem_algo=fluxmem_algo,
+                    use_fluxmem=use_fluxmem,
+                    pair_sim_threshold=pair_sim_threshold,
+                    dtype=dtype,
+                    tokenizer=tokenizer,
+                )
+            else:
+                fwd_kwargs: dict[str, Any] = {
+                    "use_cache": True,
+                    "return_dict": True,
+                    "use_fluxmem": use_fluxmem,
+                    "short_frames": int(short_frames),
+                    "medium_frames": int(medium_frames),
+                }
+                if pair_sim_threshold is not None:
+                    fwd_kwargs["pair_sim_threshold"] = float(pair_sim_threshold)
+                outputs = model(**inputs, **fwd_kwargs)
 
             if has_cuda:
                 torch.cuda.synchronize()
@@ -504,7 +655,16 @@ def main(argv: list[str] | None = None) -> int:
     if args.manifest is None or not args.manifest.is_file():
         raise FileNotFoundError(f"Cloud mode requires an existing --manifest JSONL, got {args.manifest!r}")
 
-    import torch
+    from transformers import AutoProcessor
+
+    try:
+        from transformers import AutoModelForImageTextToText
+
+        model_cls: Any = AutoModelForImageTextToText
+    except ImportError:
+        from transformers import Qwen2_5_VLForConditionalGeneration
+
+        model_cls = Qwen2_5_VLForConditionalGeneration
 
     dtype_map = {
         "bfloat16": torch.bfloat16,
@@ -520,17 +680,33 @@ def main(argv: list[str] | None = None) -> int:
     if args.max_samples is not None:
         items = items[: int(args.max_samples)]
 
-    model_cls, proc_cls = _ensure_fluxmem_importable(args.fluxmem_repo)
+    fluxmem_cls = _load_fluxmem_class(args.fluxmem_repo)
     print(f"[eval_fluxmem] Loading {args.model_name} ({args.dtype}) with method={args.method} ...")
-    processor = proc_cls.from_pretrained(args.model_name)
+    processor = AutoProcessor.from_pretrained(args.model_name)
     model_kwargs: dict[str, Any] = {
-        "torch_dtype": torch_dtype,
+        "dtype": torch_dtype,
         "device_map": "auto",
     }
     if args.attn_impl:
         model_kwargs["attn_implementation"] = args.attn_impl
     model = model_cls.from_pretrained(args.model_name, **model_kwargs)
     model.eval()
+
+    tokenizer = processor.tokenizer
+    cfg = getattr(model, "config", None)
+    v_start = getattr(cfg, "vision_start_token_id", None)
+    if v_start is None:
+        v_start = tokenizer.convert_tokens_to_ids("<|vision_start|>")
+    v_end = getattr(cfg, "vision_end_token_id", None)
+    if v_end is None:
+        v_end = tokenizer.convert_tokens_to_ids("<|vision_end|>")
+
+    fluxmem_algo = fluxmem_cls(
+        vision_start_token_id=int(v_start),
+        vision_end_token_id=int(v_end),
+        short_term_frames=int(args.short_frames),
+        mid_term_frames=int(args.medium_frames),
+    )
 
     records, summary = evaluate_fluxmem_items(
         items=items,
@@ -541,6 +717,7 @@ def main(argv: list[str] | None = None) -> int:
         short_frames=int(args.short_frames),
         medium_frames=int(args.medium_frames),
         pair_sim_threshold=args.pair_sim_threshold,
+        fluxmem_algo=fluxmem_algo,
         load_pil_frames=True,
         dtype=torch_dtype,
     )

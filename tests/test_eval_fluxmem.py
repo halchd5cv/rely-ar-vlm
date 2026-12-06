@@ -17,9 +17,33 @@ if str(REPO_ROOT) not in sys.path:
 from research.visual_memory.compare_runs import compare_prediction_files  # noqa: E402
 from research.visual_memory.eval_fluxmem import (  # noqa: E402
     _build_dry_run_components,
+    _load_fluxmem_class,
     evaluate_fluxmem_items,
     main as eval_fluxmem_main,
 )
+
+
+def test_load_fluxmem_class_skips_broken_transformers_shims(tmp_path: Path) -> None:
+    pkg_dir = tmp_path / "models" / "qwen2-5-vl" / "src" / "qwen2_5_vl_fluxmem"
+    pkg_dir.mkdir(parents=True)
+    (pkg_dir / "processing_qwen2_5_vl_fluxmem.py").write_text(
+        "from transformers.image_utils import VideoInput  # intentionally broken\n",
+        encoding="utf-8",
+    )
+    (pkg_dir / "utils.py").write_text("HELPER_TAG = 'ok'\n", encoding="utf-8")
+    (pkg_dir / "fluxmem.py").write_text(
+        "from .utils import HELPER_TAG\n"
+        "class FluxMem:\n"
+        "    def __init__(self, vision_start_token_id, vision_end_token_id, short_term_frames=8, mid_term_frames=32):\n"
+        "        self.tag = HELPER_TAG\n"
+        "        self.short_term_frames = short_term_frames\n"
+        "        self.mid_term_frames = mid_term_frames\n",
+        encoding="utf-8",
+    )
+    cls = _load_fluxmem_class(tmp_path)
+    inst = cls(1, 2, short_term_frames=8, mid_term_frames=32)
+    assert inst.tag == "ok"
+    assert inst.mid_term_frames == 32
 
 
 def test_evaluate_fluxmem_passes_video_kwargs_and_counts_tokens() -> None:
