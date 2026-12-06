@@ -1,45 +1,86 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720" data-pptx-page-role="cover" font-family="Microsoft YaHei">
-<defs><marker id="arrow" markerWidth="9" markerHeight="9" refX="8" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8" fill="none" stroke="#2379AB" stroke-width="1.5" /></marker></defs>
+<defs>
+<marker id="arrow-blue" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8" fill="none" stroke="#2573A7" stroke-width="1.8" /></marker>
+<marker id="arrow-green" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8" fill="none" stroke="#1E7E62" stroke-width="1.8" /></marker>
+<marker id="arrow-gray" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0,0 L7,4 L0,8" fill="none" stroke="#6E7F8D" stroke-width="1.6" /></marker>
+</defs>
 <rect id="background" data-pptx-role="background" width="1280" height="720" fill="#FFFFFF" />
-<g id="opening" data-pptx-bounds="48 44 570 490">
-<rect x="48" y="49" width="44" height="5" fill="#20836B" />
-<text x="108" y="61" font-size="16" fill="#42545F">RESEARCH PROGRESS / 2026.12</text>
-<text x="48" y="188" font-size="52" font-weight="bold" fill="#18272F">多模态智能体</text>
-<text x="48" y="257" font-size="52" font-weight="bold" fill="#18272F">研究进展</text>
-<text x="50" y="321" font-size="30" fill="#20836B">长程视觉记忆压缩与高效推理</text>
-<text x="50" y="391" font-size="22" fill="#42545F"><tspan x="50" dy="0">从离线 Token 选择</tspan><tspan x="50" dy="35">到逐块在线记忆与多问题复用</tspan></text>
-<text x="50" y="494" font-size="19" fill="#42545F">Video-MME  /  Qwen2.5-VL-7B-Instruct</text>
+<g id="opening" data-pptx-bounds="46 44 500 492">
+<rect x="48" y="48" width="290" height="32" rx="16" fill="#EAF7F2" stroke="#1E7E62" stroke-width="1.5" />
+<text x="193" y="69" text-anchor="middle" font-size="16" font-weight="bold" fill="#1E7E62">RESEARCH PROGRESS  ·  2026.12</text>
+<text x="48" y="168" font-size="52" font-weight="bold" fill="#18272F">多模态智能体</text>
+<text x="48" y="238" font-size="52" font-weight="bold" fill="#18272F">研究进展</text>
+<text x="48" y="302" font-size="30" font-weight="bold" fill="#149A74">长程视觉记忆压缩与高效推理</text>
+<text x="48" y="370" font-size="22" fill="#42545F"><tspan x="48" dy="0">从离线 Token 选择</tspan><tspan x="48" dy="36">到逐块在线记忆与多问题复用</tspan></text>
+<rect x="48" y="458" width="154" height="38" rx="8" fill="#ECF5FC" stroke="#2573A7" stroke-width="1.5" />
+<text x="125" y="483" text-anchor="middle" font-size="16" font-weight="bold" fill="#2573A7">Video-MME</text>
+<rect x="216" y="458" width="268" height="38" rx="8" fill="#F5F7F9" stroke="#6E7F8D" stroke-width="1.5" />
+<text x="350" y="483" text-anchor="middle" font-size="16" font-weight="bold" fill="#18272F">Qwen2.5-VL-7B-Instruct</text>
 </g>
-<g id="memory-concept" data-pptx-bounds="652 114 582 432">
-<rect x="660" y="126" width="564" height="410" rx="18" fill="#F8FBFC" stroke="#20836B" stroke-width="1.5" stroke-dasharray="7 5" />
-<rect x="660" y="126" width="8" height="410" rx="4" fill="#20836B"/>
-<text x="686" y="161" font-size="19" fill="#42545F">历史增长，工作记忆保持有界</text>
-<rect x="688" y="192" width="124" height="76" rx="6" fill="#EAF3F9" stroke="#2379AB" />
-<rect x="701" y="204" width="25" height="22" fill="#87B8D5" /><rect x="732" y="204" width="25" height="22" fill="#B5D3E5" /><rect x="763" y="204" width="35" height="22" fill="#87B8D5" />
-<rect x="701" y="232" width="45" height="22" fill="#B5D3E5" /><rect x="752" y="232" width="46" height="22" fill="#87B8D5" />
-<rect x="698" y="281" width="114" height="67" rx="6" fill="#EAF3F9" stroke="#2379AB" />
-<rect x="712" y="295" width="29" height="39" fill="#B5D3E5" /><rect x="747" y="295" width="50" height="39" fill="#87B8D5" />
-<rect x="708" y="361" width="104" height="59" rx="6" fill="#EAF3F9" stroke="#2379AB" />
-<rect x="720" y="373" width="32" height="34" fill="#87B8D5" /><rect x="758" y="373" width="41" height="34" fill="#B5D3E5" />
-<text x="705" y="460" font-size="16" fill="#2379AB">持续视觉输入</text>
-<line x1="820" y1="310" x2="861" y2="310" stroke="#2379AB" stroke-width="2.5" marker-end="url(#arrow)" />
-<circle cx="951" cy="310" r="85" fill="#EAF5EF" stroke="#20836B" stroke-width="2" />
-<text x="951" y="297" text-anchor="middle" font-size="22" font-weight="bold" fill="#20836B">有界视觉</text>
-<text x="951" y="333" text-anchor="middle" font-size="22" font-weight="bold" fill="#20836B">工作记忆</text>
-<text x="951" y="443" text-anchor="middle" font-size="19" fill="#20836B">选择 / 去重 / 淘汰</text>
-<line x1="1038" y1="310" x2="1071" y2="310" stroke="#2379AB" stroke-width="2.5" marker-end="url(#arrow)" />
-<rect x="1080" y="215" width="113" height="57" rx="8" fill="#FFF5E5" stroke="#D68A21" />
-<text x="1136" y="251" text-anchor="middle" font-size="22" fill="#18272F">问题 1</text>
-<rect x="1080" y="284" width="113" height="57" rx="8" fill="#FFF5E5" stroke="#D68A21" />
-<text x="1136" y="320" text-anchor="middle" font-size="22" fill="#18272F">问题 2</text>
-<rect x="1080" y="353" width="113" height="57" rx="8" fill="#FFF5E5" stroke="#D68A21" />
-<text x="1136" y="389" text-anchor="middle" font-size="22" fill="#18272F">问题 3</text>
-<text x="686" y="509" font-size="13" fill="#42545F">机制示意；不代表真实视频、证据标注或已完成的智能体交互</text>
+<g id="memory-concept" data-pptx-bounds="562 44 672 498">
+<rect x="566" y="48" width="666" height="490" rx="16" fill="#FAFCFE" stroke="#6E7F8D" stroke-width="1.5" />
+<rect x="586" y="64" width="424" height="122" rx="12" fill="#FFF7E8" stroke="#C87A14" stroke-width="2" stroke-dasharray="7 4" />
+<text x="798" y="90" text-anchor="middle" font-size="16" font-weight="bold" fill="#8F5408">持续视觉输入流（帧序列随时间增长）</text>
+<rect x="604" y="104" width="68" height="66" rx="6" fill="#FFFFFF" stroke="#C87A14" stroke-width="1.8" />
+<rect x="614" y="114" width="48" height="22" rx="3" fill="#FDE2B8" /><rect x="614" y="142" width="32" height="16" rx="2" fill="#F6C87A" />
+<rect x="684" y="104" width="68" height="66" rx="6" fill="#FFFFFF" stroke="#C87A14" stroke-width="1.8" />
+<rect x="694" y="114" width="48" height="22" rx="3" fill="#F6C87A" /><rect x="694" y="142" width="48" height="16" rx="2" fill="#FDE2B8" />
+<rect x="764" y="104" width="68" height="66" rx="6" fill="#FDF0F0" stroke="#D64545" stroke-width="2.5" />
+<rect x="774" y="114" width="48" height="22" rx="3" fill="#F4A3A3" /><rect x="774" y="142" width="38" height="16" rx="2" fill="#D64545" />
+<rect x="844" y="104" width="68" height="66" rx="6" fill="#FFFFFF" stroke="#C87A14" stroke-width="1.8" />
+<rect x="854" y="114" width="48" height="22" rx="3" fill="#FDE2B8" /><rect x="854" y="142" width="40" height="16" rx="2" fill="#F6C87A" />
+<rect x="924" y="104" width="68" height="66" rx="6" fill="#FFFFFF" stroke="#C87A14" stroke-width="1.8" />
+<rect x="934" y="114" width="48" height="22" rx="3" fill="#F6C87A" /><rect x="934" y="142" width="34" height="16" rx="2" fill="#FDE2B8" />
+<polygon points="604,190 992,190 896,238 700,238" fill="#FDE2B8" />
+<text x="798" y="220" text-anchor="middle" font-size="16" font-weight="bold" fill="#8F5408">Prefiltering · 选择 / 去重 / 淘汰</text>
+<rect x="586" y="242" width="424" height="122" rx="12" fill="#EAF7F2" stroke="#1E7E62" stroke-width="2" stroke-dasharray="7 4" />
+<text x="798" y="268" text-anchor="middle" font-size="16" font-weight="bold" fill="#1E7E62">有界视觉工作记忆（固定容量上限）</text>
+<rect x="646" y="282" width="84" height="66" rx="6" fill="#FFFFFF" stroke="#1E7E62" stroke-width="2" />
+<rect x="658" y="293" width="60" height="22" rx="3" fill="#A6DCC7" /><rect x="658" y="321" width="42" height="15" rx="2" fill="#5CB896" />
+<rect x="756" y="282" width="84" height="66" rx="6" fill="#FDF0F0" stroke="#D64545" stroke-width="2.5" />
+<rect x="768" y="293" width="60" height="22" rx="3" fill="#F4A3A3" /><rect x="768" y="321" width="48" height="15" rx="2" fill="#D64545" />
+<rect x="866" y="282" width="84" height="66" rx="6" fill="#FFFFFF" stroke="#1E7E62" stroke-width="2" />
+<rect x="878" y="293" width="60" height="22" rx="3" fill="#A6DCC7" /><rect x="878" y="321" width="52" height="15" rx="2" fill="#5CB896" />
+<rect x="586" y="392" width="184" height="90" rx="10" fill="#ECF5FC" stroke="#2573A7" stroke-width="1.8" stroke-dasharray="6 4" />
+<text x="678" y="427" text-anchor="middle" font-size="16" font-weight="bold" fill="#2573A7">原始位置索引</text>
+<text x="678" y="457" text-anchor="middle" font-size="16" fill="#42545F">多问共享复用</text>
+<line x1="770" y1="437" x2="806" y2="437" stroke="#2573A7" stroke-width="2" marker-end="url(#arrow-blue)" />
+<line x1="910" y1="364" x2="910" y2="394" stroke="#1E7E62" stroke-width="2.2" marker-end="url(#arrow-green)" />
+<rect x="814" y="401" width="196" height="72" rx="14" fill="#149A74" />
+<circle cx="848" cy="437" r="14" fill="none" stroke="#FFFFFF" stroke-width="2.2" />
+<circle cx="848" cy="437" r="5" fill="#FFFFFF" />
+<text x="928" y="445" text-anchor="middle" font-size="22" font-weight="bold" fill="#FFFFFF">VLM 推理</text>
+<rect x="1038" y="132" width="174" height="70" rx="10" fill="#F5F7F9" stroke="#6E7F8D" stroke-width="1.8" />
+<text x="1125" y="164" text-anchor="middle" font-size="19" font-weight="bold" fill="#18272F">问题 1</text>
+<text x="1125" y="189" text-anchor="middle" font-size="13" fill="#42545F">首问编码与选择</text>
+<rect x="1038" y="232" width="174" height="70" rx="10" fill="#F5F7F9" stroke="#6E7F8D" stroke-width="1.8" />
+<text x="1125" y="264" text-anchor="middle" font-size="19" font-weight="bold" fill="#18272F">问题 2</text>
+<text x="1125" y="289" text-anchor="middle" font-size="13" fill="#1E7E62">复用保留视觉记忆</text>
+<rect x="1038" y="332" width="174" height="70" rx="10" fill="#F5F7F9" stroke="#6E7F8D" stroke-width="1.8" />
+<text x="1125" y="364" text-anchor="middle" font-size="19" font-weight="bold" fill="#18272F">问题 3</text>
+<text x="1125" y="389" text-anchor="middle" font-size="13" fill="#1E7E62">零重复读图推理</text>
+<path d="M1010,437 L1024,437 L1024,167 L1034,167" fill="none" stroke="#1E7E62" stroke-width="2" marker-end="url(#arrow-green)" />
+<path d="M1010,437 L1024,437 L1024,267 L1034,267" fill="none" stroke="#1E7E62" stroke-width="2" marker-end="url(#arrow-green)" />
+<path d="M1010,437 L1024,437 L1024,367 L1034,367" fill="none" stroke="#1E7E62" stroke-width="2" marker-end="url(#arrow-green)" />
+<text x="586" y="518" font-size="13" fill="#42545F">机制示意；不代表真实视频、证据标注或已完成的交互式智能体任务</text>
 </g>
-<g id="scope" data-pptx-bounds="48 580 1184 64">
-<line x1="48" y1="580" x2="1232" y2="580" stroke="#CED9DF" />
-<text x="50" y="622" font-size="19" fill="#18272F">研究问题定位</text><text x="300" y="622" font-size="19" fill="#18272F">方法与系统实现</text><text x="580" y="622" font-size="19" fill="#18272F">14 轮实验记录</text><text x="890" y="622" font-size="19" fill="#18272F">证据边界与后续验证</text>
+<g id="scope" data-pptx-bounds="46 562 1188 80">
+<rect x="48" y="568" width="268" height="66" rx="10" fill="#ECF5FC" stroke="#2573A7" stroke-width="1.5" />
+<rect x="64" y="586" width="28" height="28" rx="5" fill="#18272F" /><text x="78" y="606" text-anchor="middle" font-size="16" font-weight="bold" fill="#FFFFFF">1</text>
+<text x="106" y="608" font-size="19" font-weight="bold" fill="#18272F">研究问题定位</text>
+<line x1="322" y1="601" x2="346" y2="601" stroke="#6E7F8D" stroke-width="1.8" marker-end="url(#arrow-gray)" />
+<rect x="352" y="568" width="268" height="66" rx="10" fill="#FFF7E8" stroke="#C87A14" stroke-width="1.5" />
+<rect x="368" y="586" width="28" height="28" rx="5" fill="#18272F" /><text x="382" y="606" text-anchor="middle" font-size="16" font-weight="bold" fill="#FFFFFF">2</text>
+<text x="410" y="608" font-size="19" font-weight="bold" fill="#18272F">方法与系统实现</text>
+<line x1="626" y1="601" x2="650" y2="601" stroke="#6E7F8D" stroke-width="1.8" marker-end="url(#arrow-gray)" />
+<rect x="656" y="568" width="268" height="66" rx="10" fill="#EAF7F2" stroke="#1E7E62" stroke-width="1.5" />
+<rect x="672" y="586" width="28" height="28" rx="5" fill="#18272F" /><text x="686" y="606" text-anchor="middle" font-size="16" font-weight="bold" fill="#FFFFFF">3</text>
+<text x="714" y="608" font-size="19" font-weight="bold" fill="#18272F">14 轮实验记录</text>
+<line x1="930" y1="601" x2="954" y2="601" stroke="#6E7F8D" stroke-width="1.8" marker-end="url(#arrow-gray)" />
+<rect x="960" y="568" width="272" height="66" rx="10" fill="#F4EFFA" stroke="#7B5EA7" stroke-width="1.5" />
+<rect x="976" y="586" width="28" height="28" rx="5" fill="#18272F" /><text x="990" y="606" text-anchor="middle" font-size="16" font-weight="bold" fill="#FFFFFF">4</text>
+<text x="1018" y="608" font-size="19" font-weight="bold" fill="#18272F">证据边界与验证</text>
 </g>
-<line id="footer-divider" data-pptx-role="decoration" x1="48" y1="656" x2="1232" y2="656" stroke="#E4EAEE"/>
+<line id="footer-divider" data-pptx-role="decoration" x1="48" y1="656" x2="1232" y2="656" stroke="#CED9DF" />
 <g id="footer" data-pptx-bounds="48 664 1184 28" font-size="13" fill="#42545F"><text x="48" y="684">阶段汇报  ·  截至 2026 年 12 月 5 日</text><text x="1200" y="684">01</text></g>
 </svg>

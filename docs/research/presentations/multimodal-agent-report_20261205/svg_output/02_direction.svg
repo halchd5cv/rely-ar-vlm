@@ -1,28 +1,74 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720" data-pptx-page-role="content" font-family="Microsoft YaHei">
-<defs><marker id="arrow" markerWidth="9" markerHeight="9" refX="8" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8" fill="none" stroke="#2379AB" stroke-width="1.5" /></marker></defs>
+<defs>
+<marker id="arrow-blue" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8" fill="none" stroke="#2573A7" stroke-width="1.8" /></marker>
+<marker id="arrow-amber" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8" fill="none" stroke="#C87A14" stroke-width="1.8" /></marker>
+<marker id="arrow-green" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8" fill="none" stroke="#1E7E62" stroke-width="1.8" /></marker>
+</defs>
 <rect id="background" data-pptx-role="background" width="1280" height="720" fill="#FFFFFF" />
-<g id="heading" data-pptx-bounds="48 28 1184 116"><rect x="40" y="28" width="340" height="30" rx="15" fill="#EAF5EF"/><text x="58" y="48" font-size="16" fill="#20836B">01 / 研究定位</text><text x="48" y="95" font-size="34" font-weight="bold" fill="#18272F">从商品识别转向长程视觉记忆</text><text x="48" y="130" font-size="21" fill="#42545F">多模态智能体是研究方向，视觉记忆压缩是当前切入点</text></g>
-<g id="transition" data-pptx-bounds="48 172 1184 158">
-<rect x="48" y="177" width="314" height="140" rx="12" fill="#F5F8FA" stroke="#CED9DF" />
-<text x="72" y="215" font-size="19" fill="#42545F">原项目</text><text x="72" y="253" font-size="26" font-weight="bold" fill="#18272F">商品识别与 AR 试穿</text><text x="72" y="288" font-size="19" fill="#42545F">保留为训练、评测、部署的工程基础</text>
-<line x1="377" y1="246" x2="427" y2="246" stroke="#2379AB" stroke-width="2.5" marker-end="url(#arrow)" />
-<rect x="444" y="177" width="788" height="140" rx="12" fill="#EAF5EF" stroke="#20836B" stroke-width="2" />
-<text x="469" y="215" font-size="19" fill="#20836B">当前研究主线</text><text x="469" y="253" font-size="28" font-weight="bold" fill="#18272F">有限预算下，保留长程任务所需的视觉证据</text><text x="469" y="289" font-size="19" fill="#42545F">关注准确率、视觉 Token / KV 与真实请求延迟之间的权衡</text>
+<g id="heading" data-pptx-bounds="48 24 1184 120">
+<rect x="48" y="28" width="220" height="30" rx="15" fill="#EAF7F2" stroke="#1E7E62" stroke-width="1.2" />
+<text x="158" y="48" text-anchor="middle" font-size="16" font-weight="bold" fill="#1E7E62">01 / 研究定位</text>
+<text x="48" y="95" font-size="34" font-weight="bold" fill="#18272F">从商品识别转向长程视觉记忆</text>
+<text x="48" y="130" font-size="21" fill="#42545F">多模态智能体是研究方向，视觉记忆压缩是当前切入点</text>
 </g>
-<g id="research-question" data-pptx-bounds="48 354 568 276">
-<rect x="48" y="356" width="568" height="271" rx="12" fill="#FFFFFF" stroke="#D68A21" stroke-width="2" stroke-dasharray="6 4" />
-<text x="72" y="397" font-size="22" font-weight="bold" fill="#7F4B0B">要解决的矛盾</text>
-<text x="72" y="448" font-size="22" fill="#18272F">历史画面持续增加</text><line x1="302" y1="442" x2="357" y2="442" stroke="#2379AB" stroke-width="2" marker-end="url(#arrow)" /><text x="375" y="448" font-size="22" fill="#18272F">推理成本上升</text>
-<text x="72" y="501" font-size="22" fill="#18272F">保留容量受到限制</text><line x1="302" y1="495" x2="357" y2="495" stroke="#2379AB" stroke-width="2" marker-end="url(#arrow)" /><text x="375" y="501" font-size="22" fill="#18272F">关键证据可能丢失</text>
-<line x1="72" y1="531" x2="591" y2="531" stroke="#EAD5B3" />
-<text x="72" y="568" font-size="22" font-weight="bold" fill="#18272F">“少记一点”能否仍然回答好？</text><text x="72" y="604" font-size="19" fill="#42545F">背景混杂与因果去偏仍属于待检验解释</text>
+<g id="card-origin" data-pptx-bounds="46 164 568 182">
+<rect x="48" y="168" width="564" height="174" rx="14" fill="#FFFFFF" stroke="#6E7F8D" stroke-width="2" />
+<rect x="68" y="186" width="30" height="30" rx="5" fill="#18272F" />
+<text x="83" y="207" text-anchor="middle" font-size="16" font-weight="bold" fill="#FFFFFF">1</text>
+<text x="110" y="208" font-size="22" font-weight="bold" fill="#18272F">原项目工程基础（退居支撑）</text>
+<rect x="68" y="232" width="524" height="90" rx="10" fill="#F5F7F9" stroke="#CED9DF" />
+<text x="88" y="268" font-size="22" font-weight="bold" fill="#18272F">商品识别与 AR 试穿</text>
+<text x="88" y="302" font-size="19" fill="#42545F">保留为模型训练、离线评测、量化与推理部署的工程底座</text>
 </g>
-<g id="task-boundary" data-pptx-bounds="654 354 578 276">
-<rect x="654" y="356" width="578" height="153" rx="12" fill="#EAF3F9" stroke="#2379AB" />
-<text x="680" y="397" font-size="22" font-weight="bold" fill="#2379AB">当前已做：长视频问答</text><text x="680" y="438" font-size="22" fill="#18272F">Video-MME + Qwen2.5-VL-7B</text><text x="680" y="476" font-size="19" fill="#42545F">先验证记忆模块及系统开销，作为代理任务</text>
-<rect x="654" y="531" width="578" height="96" rx="12" fill="#FFFFFF" stroke="#9BAAB3" stroke-dasharray="6 4" />
-<text x="680" y="568" font-size="22" fill="#42545F">后续目标：GUI / 具身长程轨迹</text><text x="680" y="604" font-size="19" fill="#42545F">尚未报告交互式智能体任务成功率</text>
+<g id="card-mainline" data-pptx-bounds="664 164 570 182">
+<rect x="668" y="168" width="564" height="174" rx="14" fill="#FFFFFF" stroke="#1E7E62" stroke-width="2" />
+<rect x="688" y="186" width="30" height="30" rx="5" fill="#18272F" />
+<text x="703" y="207" text-anchor="middle" font-size="16" font-weight="bold" fill="#FFFFFF">2</text>
+<text x="730" y="208" font-size="22" font-weight="bold" fill="#1E7E62">当前研究主线（有界视觉记忆）</text>
+<rect x="688" y="232" width="524" height="90" rx="10" fill="#EAF7F2" stroke="#A6DCC7" />
+<text x="708" y="268" font-size="22" font-weight="bold" fill="#18272F">有限预算下，保留长程任务所需的视觉证据</text>
+<text x="708" y="302" font-size="19" fill="#42545F">关注准确率、视觉 Token / KV 与真实请求延迟之间的权衡</text>
 </g>
-<line id="footer-divider" data-pptx-role="decoration" x1="48" y1="656" x2="1232" y2="656" stroke="#E4EAEE"/>
+<g id="transition-arrow" data-pptx-bounds="616 232 48 46">
+<polygon points="620,247 644,247 644,237 660,255 644,273 644,263 620,263" fill="#D2E7F7" stroke="#2573A7" stroke-width="1.5" />
+</g>
+<g id="research-question" data-pptx-bounds="46 364 568 274">
+<rect x="48" y="368" width="564" height="266" rx="14" fill="#FFFFFF" stroke="#C87A14" stroke-width="2" stroke-dasharray="7 4" />
+<rect x="68" y="386" width="30" height="30" rx="5" fill="#18272F" />
+<text x="83" y="407" text-anchor="middle" font-size="16" font-weight="bold" fill="#FFFFFF">3</text>
+<text x="110" y="408" font-size="22" font-weight="bold" fill="#8F5408">要解决的核心矛盾</text>
+<rect x="68" y="428" width="214" height="44" rx="8" fill="#FFF7E8" stroke="#C87A14" stroke-width="1.4" />
+<text x="175" y="457" text-anchor="middle" font-size="19" fill="#18272F">历史画面持续增加</text>
+<line x1="288" y1="450" x2="342" y2="450" stroke="#C87A14" stroke-width="2" marker-end="url(#arrow-amber)" />
+<rect x="350" y="428" width="242" height="44" rx="8" fill="#FDF0F0" stroke="#D64545" stroke-width="1.4" />
+<text x="471" y="457" text-anchor="middle" font-size="19" font-weight="bold" fill="#D64545">推理成本与 KV 上升</text>
+<rect x="68" y="484" width="214" height="44" rx="8" fill="#FFF7E8" stroke="#C87A14" stroke-width="1.4" />
+<text x="175" y="513" text-anchor="middle" font-size="19" fill="#18272F">保留容量受到限制</text>
+<line x1="288" y1="506" x2="342" y2="506" stroke="#C87A14" stroke-width="2" marker-end="url(#arrow-amber)" />
+<rect x="350" y="484" width="242" height="44" rx="8" fill="#FDF0F0" stroke="#D64545" stroke-width="1.4" />
+<text x="471" y="513" text-anchor="middle" font-size="19" font-weight="bold" fill="#D64545">关键证据可能丢失</text>
+<rect x="68" y="544" width="136" height="72" rx="8" fill="#FDE2B8" />
+<text x="136" y="586" text-anchor="middle" font-size="16" font-weight="bold" fill="#8F5408">核心科学问题</text>
+<rect x="216" y="544" width="376" height="72" rx="8" fill="#F5F7F9" stroke="#CED9DF" />
+<text x="232" y="575" font-size="21" font-weight="bold" fill="#18272F">“少记一点”能否仍然回答好？</text>
+<text x="232" y="603" font-size="16" fill="#42545F">背景混杂与因果去偏仍属于待检验解释</text>
+</g>
+<g id="task-boundary" data-pptx-bounds="664 364 570 274">
+<rect x="668" y="368" width="564" height="266" rx="14" fill="#FFFFFF" stroke="#2573A7" stroke-width="2" />
+<rect x="688" y="386" width="30" height="30" rx="5" fill="#18272F" />
+<text x="703" y="407" text-anchor="middle" font-size="16" font-weight="bold" fill="#FFFFFF">4</text>
+<text x="730" y="408" font-size="22" font-weight="bold" fill="#2573A7">代理任务与研究范围边界</text>
+<rect x="688" y="428" width="524" height="96" rx="10" fill="#ECF5FC" stroke="#2573A7" stroke-width="1.6" />
+<rect x="706" y="446" width="132" height="32" rx="6" fill="#2573A7" />
+<text x="772" y="468" text-anchor="middle" font-size="16" font-weight="bold" fill="#FFFFFF">当前已做</text>
+<text x="854" y="470" font-size="21" font-weight="bold" fill="#18272F">长视频问答（Video-MME）</text>
+<text x="706" y="505" font-size="19" fill="#42545F">Qwen2.5-VL-7B · 先验证记忆模块及系统开销</text>
+<rect x="688" y="540" width="524" height="76" rx="10" fill="#F4EFFA" stroke="#7B5EA7" stroke-width="1.6" stroke-dasharray="6 4" />
+<rect x="706" y="556" width="132" height="32" rx="6" fill="#7B5EA7" />
+<text x="772" y="578" text-anchor="middle" font-size="16" font-weight="bold" fill="#FFFFFF">后续目标</text>
+<text x="854" y="578" font-size="19" font-weight="bold" fill="#18272F">GUI / 具身长程轨迹</text>
+<text x="854" y="603" font-size="16" fill="#42545F">尚未报告交互式智能体任务成功率</text>
+</g>
+<line id="footer-divider" data-pptx-role="decoration" x1="48" y1="656" x2="1232" y2="656" stroke="#CED9DF" />
 <g id="footer" data-pptx-bounds="48 664 1184 28" font-size="13" fill="#42545F"><text x="48" y="684">来源：研究方向.md；视觉记忆研究方案。框架为本次汇报整理</text><text x="1200" y="684">02</text></g>
 </svg>

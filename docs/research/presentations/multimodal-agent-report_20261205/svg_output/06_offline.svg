@@ -1,32 +1,71 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720" data-pptx-page-role="content" font-family="Microsoft YaHei">
-<rect id="background" data-pptx-role="background" width="1280" height="720" fill="#FFFFFF"/>
-<g id="heading" data-pptx-bounds="48 28 1184 116"><rect x="40" y="28" width="340" height="30" rx="15" fill="#EAF5EF"/><text x="58" y="48" font-size="16" fill="#20836B">05 / RUN 12：同入口离线对照</text><text x="48" y="95" font-size="34" font-weight="bold" fill="#18272F">同入口对照：压缩有效，精度优势尚未确立</text><text x="48" y="130" font-size="21" fill="#42545F">32 长视频 / 96 题，128 帧；压缩方法保留 25%，Full 保留全部</text></g>
-<g id="latency-comparison" data-pptx-bounds="36 166 785 411">
-<rect x="36" y="166" width="785" height="411" rx="14" fill="#F5F8FA" stroke="#CED9DF" stroke-width="1.25"/>
-<text x="48" y="197" font-size="22" font-weight="bold" fill="#18272F">视觉编码后耗时（Post-ViT）</text><text x="48" y="227" font-size="16" fill="#42545F">包含选择与语言模型前向；不含读图、预处理和 ViT</text>
+<rect id="background" data-pptx-role="background" width="1280" height="720" fill="#FFFFFF" />
+<g id="heading" data-pptx-bounds="48 24 1184 120">
+<rect x="48" y="28" width="280" height="30" rx="15" fill="#EAF7F2" stroke="#1E7E62" stroke-width="1.2" />
+<text x="188" y="48" text-anchor="middle" font-size="16" font-weight="bold" fill="#1E7E62">05 / RUN 12：同入口离线对照</text>
+<text x="48" y="95" font-size="34" font-weight="bold" fill="#18272F">同入口对照：压缩有效，精度优势尚未确立</text>
+<text x="48" y="130" font-size="21" fill="#42545F">32 长视频 / 96 题，128 帧；压缩方法保留 25%（1,900 Tokens），Full 保留全部</text>
+</g>
+<g id="latency-comparison" data-pptx-bounds="46 162 760 416">
+<rect x="48" y="166" width="756" height="408" rx="14" fill="#FFFFFF" stroke="#2573A7" stroke-width="2" />
+<rect x="64" y="182" width="26" height="26" rx="5" fill="#18272F" /><text x="77" y="201" text-anchor="middle" font-size="16" font-weight="bold" fill="#FFFFFF">1</text>
+<text x="102" y="202" font-size="22" font-weight="bold" fill="#18272F">视觉编码后耗时（Post-ViT）</text>
+<text x="64" y="230" font-size="16" fill="#42545F">包含选择与语言模型前向；不含读图、预处理和 ViT</text>
+<rect x="64" y="246" width="724" height="288" rx="10" fill="#FAFCFE" stroke="#CED9DF" />
 <g id="latency-comparison-chartArea">
-<line x1="200" y1="493" x2="760" y2="493" stroke="#9BAAB3"/><line x1="200" y1="248" x2="200" y2="493" stroke="#CED9DF"/><line x1="480" y1="248" x2="480" y2="493" stroke="#E4EAEE"/><line x1="760" y1="248" x2="760" y2="493" stroke="#E4EAEE"/>
+<line x1="200" y1="493" x2="760" y2="493" stroke="#6E7F8D" stroke-width="1.5" />
+<line x1="200" y1="252" x2="200" y2="493" stroke="#94A3B0" stroke-width="1.2" />
+<line x1="340" y1="252" x2="340" y2="493" stroke="#E4EAEE" stroke-dasharray="4 4" />
+<line x1="480" y1="252" x2="480" y2="493" stroke="#CED9DF" stroke-dasharray="4 4" />
+<line x1="620" y1="252" x2="620" y2="493" stroke="#E4EAEE" stroke-dasharray="4 4" />
+<line x1="760" y1="252" x2="760" y2="493" stroke="#CED9DF" stroke-dasharray="4 4" />
 <!-- chart-plot-area: object=latency-comparison | 200,248,760,493 -->
-<text x="200" y="522" text-anchor="middle" font-size="16" fill="#42545F">0</text><text x="480" y="522" text-anchor="middle" font-size="16" fill="#42545F">500</text><text x="760" y="522" text-anchor="middle" font-size="16" fill="#42545F">1,000 ms</text>
-<line x1="200" y1="271" x2="333.16" y2="271" stroke="#9BAAB3" stroke-width="7"/><circle cx="333.16" cy="271" r="7" fill="#6C818E"/>
-<line x1="200" y1="336" x2="373.13" y2="336" stroke="#DAB15C" stroke-width="7"/><circle cx="373.13" cy="336" r="7" fill="#D68A21"/>
-<line x1="200" y1="401" x2="382.49" y2="401" stroke="#20836B" stroke-width="7"/><circle cx="382.49" cy="401" r="8" fill="#20836B"/>
-<line x1="200" y1="466" x2="686.02" y2="466" stroke="#2379AB" stroke-width="7"/><circle cx="686.02" cy="466" r="7" fill="#2379AB"/>
+<text x="200" y="520" text-anchor="middle" font-size="16" fill="#42545F">0</text>
+<text x="480" y="520" text-anchor="middle" font-size="16" fill="#42545F">500</text>
+<text x="760" y="520" text-anchor="middle" font-size="16" fill="#42545F">1,000 ms</text>
+<line x1="200" y1="278" x2="333.16" y2="278" stroke="#6E7F8D" stroke-width="12" stroke-linecap="round" />
+<circle cx="333.16" cy="278" r="8" fill="#6E7F8D" stroke="#FFFFFF" stroke-width="2" />
+<line x1="200" y1="338" x2="373.13" y2="338" stroke="#C87A14" stroke-width="12" stroke-linecap="round" />
+<circle cx="373.13" cy="338" r="8" fill="#C87A14" stroke="#FFFFFF" stroke-width="2" />
+<line x1="200" y1="398" x2="382.49" y2="398" stroke="#149A74" stroke-width="14" stroke-linecap="round" />
+<circle cx="382.49" cy="398" r="9" fill="#149A74" stroke="#FFFFFF" stroke-width="2.2" />
+<line x1="200" y1="458" x2="686.02" y2="458" stroke="#2573A7" stroke-width="12" stroke-linecap="round" />
+<circle cx="686.02" cy="458" r="8" fill="#2573A7" stroke="#FFFFFF" stroke-width="2" />
 </g>
-<text x="48" y="277" font-size="22" fill="#18272F">Uniform</text><text x="350" y="278" font-size="19" fill="#42545F">237.79 ms · 46/96</text>
-<text x="48" y="342" font-size="22" fill="#18272F">FastV*</text><text x="391" y="343" font-size="19" fill="#42545F">309.16 ms · 50/96</text>
-<text x="48" y="407" font-size="22" font-weight="bold" fill="#20836B">Streaming</text><text x="400" y="408" font-size="19" fill="#20836B">325.87 ms · 50/96</text>
-<text x="48" y="472" font-size="22" fill="#18272F">Full</text><text x="638" y="445" font-size="19" fill="#2379AB">867.90 ms · 49/96</text>
-<text x="48" y="561" font-size="16" fill="#42545F">* 项目内 Layer-2 GQA 实现；不等于已完成全部公开基线复现</text>
+<text x="76" y="284" font-size="21" font-weight="bold" fill="#42545F">Uniform</text>
+<text x="352" y="284" font-size="19" fill="#42545F">237.79 ms · 46/96</text>
+<text x="76" y="344" font-size="21" font-weight="bold" fill="#8F5408">FastV*</text>
+<text x="392" y="344" font-size="19" fill="#8F5408">309.16 ms · 50/96</text>
+<text x="76" y="404" font-size="21" font-weight="bold" fill="#149A74">Streaming</text>
+<text x="402" y="404" font-size="19" font-weight="bold" fill="#149A74">325.87 ms · 50/96</text>
+<text x="76" y="464" font-size="21" font-weight="bold" fill="#2573A7">Full</text>
+<text x="686" y="438" text-anchor="end" font-size="19" font-weight="bold" fill="#2573A7">867.90 ms · 49/96</text>
+<text x="64" y="558" font-size="16" fill="#42545F">* 项目内 Layer-2 GQA 实现；不等于已完成全部公开基线复现</text>
 </g>
-<g id="interpretation" data-pptx-bounds="820 170 412 391">
-<rect x="820" y="177" width="412" height="159" rx="12" fill="#EAF5EF" stroke="#20836B"/>
-<text x="843" y="211" font-size="19" fill="#20836B">相对同入口 Full</text><text x="843" y="268" font-size="48" font-weight="bold" fill="#20836B">2.66×</text><text x="1050" y="267" font-size="22" fill="#18272F">Post-ViT 加速</text><text x="843" y="310" font-size="19" fill="#42545F">KV：435.65 → 123.93 MiB</text>
-<text x="820" y="378" font-size="22" font-weight="bold" fill="#18272F">相对 Uniform：多答对 4 题</text><text x="820" y="412" font-size="19" fill="#42545F">Δ +4.17 pp；95% CI [−2.08, +10.42]<tspan x="820" dy="34">区间跨零；Post-ViT 还慢 88.09 ms</tspan></text>
-<line x1="820" y1="468" x2="1232" y2="468" stroke="#CED9DF"/>
-<text x="820" y="504" font-size="19" fill="#18272F">去帧内去重：50 → 45 / 96</text><text x="820" y="537" font-size="16" fill="#42545F">该消融差值区间也跨零，尚未确立组件贡献</text>
+<g id="interpretation" data-pptx-bounds="820 162 414 416">
+<rect x="822" y="166" width="410" height="142" rx="14" fill="#EAF7F2" stroke="#1E7E62" stroke-width="2" />
+<rect x="840" y="182" width="136" height="26" rx="6" fill="#149A74" />
+<text x="908" y="201" text-anchor="middle" font-size="13" font-weight="bold" fill="#FFFFFF">相对同入口 Full</text>
+<text x="840" y="256" font-size="48" font-weight="bold" fill="#149A74">2.66×</text>
+<text x="1024" y="252" font-size="22" font-weight="bold" fill="#18272F">Post-ViT 加速</text>
+<text x="840" y="290" font-size="19" fill="#42545F">KV：435.65 → 123.93 MiB（3.5× 缩减）</text>
+<rect x="822" y="320" width="410" height="134" rx="14" fill="#FFF7E8" stroke="#C87A14" stroke-width="1.8" stroke-dasharray="6 4" />
+<rect x="840" y="336" width="154" height="26" rx="6" fill="#FDE2B8" />
+<text x="917" y="355" text-anchor="middle" font-size="13" font-weight="bold" fill="#8F5408">相对 Uniform（25%）</text>
+<text x="1004" y="355" font-size="19" font-weight="bold" fill="#18272F">多答对 4 题 (+4.2 pp)</text>
+<text x="840" y="394" font-size="16" fill="#18272F"><tspan x="840" dy="0">视频簇 95% CI [−2.1, +10.4] · 区间跨零</tspan><tspan x="840" dy="26">置换 p=0.3429 · 逐题 McNemar 8/4, p=0.3877</tspan><tspan x="840" dy="24" fill="#42545F">Post-ViT 耗时比 Uniform 慢 88.09 ms</tspan></text>
+<rect x="822" y="466" width="410" height="108" rx="14" fill="#FDF0F0" stroke="#D64545" stroke-width="1.8" />
+<rect x="840" y="480" width="144" height="26" rx="6" fill="#D64545" />
+<text x="912" y="499" text-anchor="middle" font-size="13" font-weight="bold" fill="#FFFFFF">组件消融：去帧内去重</text>
+<text x="1000" y="499" font-size="21" font-weight="bold" fill="#D64545">50 → 45 / 96</text>
+<text x="840" y="534" font-size="16" fill="#18272F"><tspan x="840" dy="0">置换 p=0.1792 · 逐题 McNemar 7/2, p=0.1797</tspan><tspan x="840" dy="24" fill="#42545F">配对区间跨零，尚未确立单组件显著贡献</tspan></text>
 </g>
-<g id="caution" data-pptx-bounds="48 589 1184 48"><rect x="48" y="591" width="1184" height="44" rx="8" fill="#FFF5E5"/><text x="70" y="620" font-size="19" fill="#7F4B0B">“与 Full 答对数接近”不等于统计等效；“少量正增益”不等于优于 Uniform 或 FastV</text></g>
-<line id="footer-divider" data-pptx-role="decoration" x1="48" y1="656" x2="1232" y2="656" stroke="#E4EAEE"/>
-<g id="footer" data-pptx-bounds="48 664 1184 28" font-size="13" fill="#42545F"><text x="48" y="684">来源：probe1_predictions-vm_unseen_long32_128f_v3.jsonl；PROBE1-v3 配对报告（视频簇 Bootstrap）</text><text x="1200" y="684">06</text></g>
+<g id="caution" data-pptx-bounds="46 588 1188 56">
+<rect x="48" y="590" width="1184" height="50" rx="10" fill="#FFF7E8" stroke="#C87A14" stroke-width="1.5" />
+<rect x="64" y="601" width="96" height="28" rx="6" fill="#FDE2B8" />
+<text x="112" y="621" text-anchor="middle" font-size="16" font-weight="bold" fill="#8F5408">统计边界</text>
+<text x="176" y="622" font-size="19" font-weight="bold" fill="#8F5408">“与 Full 答对数接近”不等于统计等效；“少量正增益”不等于优于 Uniform 或 FastV</text>
+</g>
+<line id="footer-divider" data-pptx-role="decoration" x1="48" y1="656" x2="1232" y2="656" stroke="#CED9DF" />
+<g id="footer" data-pptx-bounds="48 664 1184 28" font-size="13" fill="#42545F"><text x="48" y="684">来源：probe1_predictions-vm_unseen_long32_128f_v3.jsonl；PROBE1-v3 配对报告（视频簇置换 + 逐题精确 McNemar）</text><text x="1200" y="684">06</text></g>
 </svg>
