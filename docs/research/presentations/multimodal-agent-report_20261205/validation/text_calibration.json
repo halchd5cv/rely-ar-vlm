@@ -1,0 +1,132 @@
+{
+  "roles": {
+    "body": {
+      "family": "Microsoft YaHei",
+      "size": 22.0,
+      "weight": "normal",
+      "cjk_chars_per_100px": 4.3,
+      "latin_chars_per_100px": 8.8,
+      "caps_chars_per_100px": 8.2,
+      "digits_chars_per_100px": 7.8,
+      "citation_chars_per_100px": 8.2,
+      "script_clusters_per_100px": {},
+      "longest_planned_line": {
+        "px": 1243.6,
+        "slide": "P07",
+        "text": "Run14最大allocated峰值Full16865.9/17780.0/1…"
+      }
+    },
+    "title": {
+      "family": "Microsoft YaHei",
+      "size": 34.0,
+      "weight": "normal",
+      "cjk_chars_per_100px": 2.8,
+      "latin_chars_per_100px": 5.7,
+      "caps_chars_per_100px": 5.3,
+      "digits_chars_per_100px": 5.0,
+      "citation_chars_per_100px": 5.3,
+      "script_clusters_per_100px": {},
+      "longest_planned_line": {
+        "px": 684.8,
+        "slide": "P06",
+        "text": "同入口对照：压缩有效，精度优势尚未确立"
+      }
+    },
+    "subtitle": {
+      "family": "Microsoft YaHei",
+      "size": 21.0,
+      "weight": "normal",
+      "cjk_chars_per_100px": 4.5,
+      "latin_chars_per_100px": 9.2,
+      "caps_chars_per_100px": 8.5,
+      "digits_chars_per_100px": 8.1,
+      "citation_chars_per_100px": 8.5,
+      "script_clusters_per_100px": {},
+      "longest_planned_line": {
+        "px": 667.8,
+        "slide": "P07",
+        "text": "64到512帧Online最大allocated峰值增加172.9MiB，但总…"
+      }
+    },
+    "annotation": {
+      "family": "Microsoft YaHei",
+      "size": 16.0,
+      "weight": "normal",
+      "cjk_chars_per_100px": 5.9,
+      "latin_chars_per_100px": 12.1,
+      "caps_chars_per_100px": 11.2,
+      "digits_chars_per_100px": 10.7,
+      "citation_chars_per_100px": 11.3,
+      "script_clusters_per_100px": {},
+      "longest_planned_line": null
+    },
+    "cover": {
+      "family": "Microsoft YaHei",
+      "size": 52.0,
+      "weight": "normal",
+      "cjk_chars_per_100px": 1.8,
+      "latin_chars_per_100px": 3.7,
+      "caps_chars_per_100px": 3.5,
+      "digits_chars_per_100px": 3.3,
+      "citation_chars_per_100px": 3.5,
+      "script_clusters_per_100px": {},
+      "longest_planned_line": null
+    },
+    "display": {
+      "family": "Microsoft YaHei",
+      "size": 48.0,
+      "weight": "normal",
+      "cjk_chars_per_100px": 2.0,
+      "latin_chars_per_100px": 4.0,
+      "caps_chars_per_100px": 3.7,
+      "digits_chars_per_100px": 3.6,
+      "citation_chars_per_100px": 3.8,
+      "script_clusters_per_100px": {},
+      "longest_planned_line": null
+    },
+    "footnote": {
+      "family": "Microsoft YaHei",
+      "size": 13.0,
+      "weight": "normal",
+      "cjk_chars_per_100px": 7.2,
+      "latin_chars_per_100px": 14.9,
+      "caps_chars_per_100px": 13.7,
+      "digits_chars_per_100px": 13.1,
+      "citation_chars_per_100px": 13.8,
+      "script_clusters_per_100px": {},
+      "longest_planned_line": null
+    },
+    "label": {
+      "family": "Microsoft YaHei",
+      "size": 18.0,
+      "weight": "normal",
+      "cjk_chars_per_100px": 5.2,
+      "latin_chars_per_100px": 10.8,
+      "caps_chars_per_100px": 10.0,
+      "digits_chars_per_100px": 9.5,
+      "citation_chars_per_100px": 10.0,
+      "script_clusters_per_100px": {},
+      "longest_planned_line": null
+    },
+    "small_display": {
+      "family": "Microsoft YaHei",
+      "size": 30.0,
+      "weight": "normal",
+      "cjk_chars_per_100px": 3.1,
+      "latin_chars_per_100px": 6.5,
+      "caps_chars_per_100px": 6.0,
+      "digits_chars_per_100px": 5.7,
+      "citation_chars_per_100px": 6.0,
+      "script_clusters_per_100px": {},
+      "longest_planned_line": null
+    }
+  },
+  "script_samples": {},
+  "source": "spec_lock.md",
+  "generated_at": "2026-12-05T15:46:14Z",
+  "notes": [
+    "role cover (52px, at least twice body) has no cover_family and uses body_family; declare cover_family if it is display type",
+    "role display (48px, at least twice body) has no display_family and uses body_family; declare display_family if it is display type",
+    "every role is measured at normal weight; recalibrate a role realized as bold deck-wide with --role NAME:FAMILY:SIZE:bold: bold widens Latin and digits about 7%, while the bundled advance table gives CJK one width for both weights"
+  ]
+}

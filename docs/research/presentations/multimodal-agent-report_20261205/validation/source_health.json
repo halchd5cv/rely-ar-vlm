@@ -1,0 +1,850 @@
+{
+  "source": "D:/OneDrive/文档/ChatGPT/衣来rely/docs/research/presentations/多模态智能体研究进展_10页.pptx",
+  "slide_count": 10,
+  "canvas_in": {
+    "width": 13.33,
+    "height": 7.5
+  },
+  "ratio": 1.778,
+  "strict": true,
+  "score": 0,
+  "level_counts": {
+    "ERROR": 29,
+    "WARN": 62
+  },
+  "top_issues": [
+    {
+      "code": "LOW_CONTRAST",
+      "count": 11
+    },
+    {
+      "code": "TINY_FONT",
+      "count": 10
+    },
+    {
+      "code": "TINY_CAPTION",
+      "count": 10
+    },
+    {
+      "code": "SIZE_CHAOS",
+      "count": 10
+    },
+    {
+      "code": "TOO_MANY_BULLETS",
+      "count": 10
+    }
+  ],
+  "pages": [
+    {
+      "index": 1,
+      "issues": [
+        {
+          "level": "ERROR",
+          "code": "TINY_FONT",
+          "message": "正文主体仅 13.5pt，低于最小可读字号 14pt",
+          "fix": "正文统一提到 18pt 以上，注释不低于 13pt"
+        },
+        {
+          "level": "WARN",
+          "code": "TINY_CAPTION",
+          "message": "存在 9.8pt 极小字（疑似页脚/注释）",
+          "fix": "注释不低于 13pt，投影场景不低于 14pt"
+        },
+        {
+          "level": "WARN",
+          "code": "SIZE_CHAOS",
+          "message": "本页出现 6 种字号 [9.8, 12.0, 13.5, 16.5, 22.5, 39.0]，层级失序",
+          "fix": "收敛到 4 级：页标题 / 小标题 / 正文 / 注释"
+        },
+        {
+          "level": "WARN",
+          "code": "DENSE",
+          "message": "本页约 245 字，超过 120 字建议上限",
+          "fix": "删形容词、改为要点短语、数字上图"
+        },
+        {
+          "level": "ERROR",
+          "code": "TOO_MANY_BULLETS",
+          "message": "本页共 21 个段落/要点",
+          "fix": "拆页，或合并同类项"
+        },
+        {
+          "level": "WARN",
+          "code": "ALIGN_COLLAPSE",
+          "message": "文本左边界有 10 组不同起点：[0.48, 1.12, 3.12, 6.03, 7.14, 7.34, 9.07, 9.26, 11.48, 12.49]",
+          "fix": "统一到 12 栏网格，同类元素左对齐，间距一致"
+        },
+        {
+          "level": "WARN",
+          "code": "TIGHT_MARGIN",
+          "message": "「TextBox 3」距页边 0.47in，留白不足",
+          "fix": "页面边距 ≥6.5% 版宽（约 0.87in）"
+        },
+        {
+          "level": "WARN",
+          "code": "TEXT_OVERFLOW",
+          "message": "「TextBox 3」文字可能溢出（估算 2 行 / 框高 0.26in）",
+          "fix": "精简文案、加大文本框或分栏"
+        }
+      ],
+      "stats": {
+        "text_shapes": 21,
+        "chars": 245,
+        "body_pt": 13.5,
+        "font_sizes": [
+          9.8,
+          12.0,
+          13.5,
+          16.5,
+          22.5,
+          39.0
+        ],
+        "fonts": [
+          "+mn-lt"
+        ],
+        "text_colors": [],
+        "paragraphs": 21
+      }
+    },
+    {
+      "index": 2,
+      "issues": [
+        {
+          "level": "ERROR",
+          "code": "TINY_FONT",
+          "message": "正文主体仅 13.5pt，低于最小可读字号 14pt",
+          "fix": "正文统一提到 18pt 以上，注释不低于 13pt"
+        },
+        {
+          "level": "WARN",
+          "code": "TINY_CAPTION",
+          "message": "存在 9.8pt 极小字（疑似页脚/注释）",
+          "fix": "注释不低于 13pt，投影场景不低于 14pt"
+        },
+        {
+          "level": "WARN",
+          "code": "SIZE_CHAOS",
+          "message": "本页出现 8 种字号 [9.8, 12.0, 13.5, 15.8, 16.5, 19.5, 21.0, 25.5]，层级失序",
+          "fix": "收敛到 4 级：页标题 / 小标题 / 正文 / 注释"
+        },
+        {
+          "level": "WARN",
+          "code": "LOW_CONTRAST",
+          "message": "文字色 #A86A16 对背景 #FFFFFF 对比度仅 4.43:1（要求 ≥7.0）",
+          "fix": "加深文字色或换浅背景；正文一律深灰不用纯灰"
+        },
+        {
+          "level": "ERROR",
+          "code": "OVERLOAD",
+          "message": "本页约 317 字，严重超载",
+          "fix": "拆页或改为图表/大字结论"
+        },
+        {
+          "level": "ERROR",
+          "code": "TOO_MANY_BULLETS",
+          "message": "本页共 23 个段落/要点",
+          "fix": "拆页，或合并同类项"
+        },
+        {
+          "level": "WARN",
+          "code": "ALIGN_COLLAPSE",
+          "message": "文本左边界有 6 组不同起点：[0.49, 0.74, 3.9, 4.87, 7.07, 12.49]",
+          "fix": "统一到 12 栏网格，同类元素左对齐，间距一致"
+        },
+        {
+          "level": "WARN",
+          "code": "TIGHT_MARGIN",
+          "message": "「TextBox 2」距页边 0.32in，留白不足",
+          "fix": "页面边距 ≥6.5% 版宽（约 0.87in）"
+        },
+        {
+          "level": "WARN",
+          "code": "TEXT_OVERFLOW",
+          "message": "「TextBox 2」文字可能溢出（估算 2 行 / 框高 0.26in）",
+          "fix": "精简文案、加大文本框或分栏"
+        }
+      ],
+      "stats": {
+        "text_shapes": 23,
+        "chars": 317,
+        "body_pt": 13.5,
+        "font_sizes": [
+          9.8,
+          12.0,
+          13.5,
+          15.8,
+          16.5,
+          19.5,
+          21.0,
+          25.5
+        ],
+        "fonts": [
+          "+mn-lt"
+        ],
+        "text_colors": [
+          "#A86A16"
+        ],
+        "paragraphs": 23
+      }
+    },
+    {
+      "index": 3,
+      "issues": [
+        {
+          "level": "ERROR",
+          "code": "TINY_FONT",
+          "message": "正文主体仅 13.5pt，低于最小可读字号 14pt",
+          "fix": "正文统一提到 18pt 以上，注释不低于 13pt"
+        },
+        {
+          "level": "WARN",
+          "code": "TINY_CAPTION",
+          "message": "存在 9.8pt 极小字（疑似页脚/注释）",
+          "fix": "注释不低于 13pt，投影场景不低于 14pt"
+        },
+        {
+          "level": "WARN",
+          "code": "SIZE_CHAOS",
+          "message": "本页出现 7 种字号 [9.8, 12.0, 13.5, 15.8, 16.5, 25.5, 36.0]，层级失序",
+          "fix": "收敛到 4 级：页标题 / 小标题 / 正文 / 注释"
+        },
+        {
+          "level": "WARN",
+          "code": "LOW_CONTRAST",
+          "message": "文字色 #A86A16 对背景 #FFFFFF 对比度仅 4.43:1（要求 ≥7.0）",
+          "fix": "加深文字色或换浅背景；正文一律深灰不用纯灰"
+        },
+        {
+          "level": "ERROR",
+          "code": "OVERLOAD",
+          "message": "本页约 446 字，严重超载",
+          "fix": "拆页或改为图表/大字结论"
+        },
+        {
+          "level": "ERROR",
+          "code": "TOO_MANY_BULLETS",
+          "message": "本页共 32 个段落/要点",
+          "fix": "拆页，或合并同类项"
+        },
+        {
+          "level": "WARN",
+          "code": "ALIGN_COLLAPSE",
+          "message": "文本左边界有 11 组不同起点：[0.49, 0.68, 3.52, 3.74, 4.0, 6.86, 7.28, 8.57, 10.29, 10.6, 12.49]",
+          "fix": "统一到 12 栏网格，同类元素左对齐，间距一致"
+        },
+        {
+          "level": "WARN",
+          "code": "TIGHT_MARGIN",
+          "message": "「TextBox 2」距页边 0.32in，留白不足",
+          "fix": "页面边距 ≥6.5% 版宽（约 0.87in）"
+        },
+        {
+          "level": "WARN",
+          "code": "TEXT_OVERFLOW",
+          "message": "「TextBox 2」文字可能溢出（估算 2 行 / 框高 0.26in）",
+          "fix": "精简文案、加大文本框或分栏"
+        }
+      ],
+      "stats": {
+        "text_shapes": 32,
+        "chars": 446,
+        "body_pt": 13.5,
+        "font_sizes": [
+          9.8,
+          12.0,
+          13.5,
+          15.8,
+          16.5,
+          25.5,
+          36.0
+        ],
+        "fonts": [
+          "+mn-lt"
+        ],
+        "text_colors": [
+          "#A86A16"
+        ],
+        "paragraphs": 32
+      }
+    },
+    {
+      "index": 4,
+      "issues": [
+        {
+          "level": "ERROR",
+          "code": "TINY_FONT",
+          "message": "正文主体仅 13.5pt，低于最小可读字号 14pt",
+          "fix": "正文统一提到 18pt 以上，注释不低于 13pt"
+        },
+        {
+          "level": "WARN",
+          "code": "TINY_CAPTION",
+          "message": "存在 9.8pt 极小字（疑似页脚/注释）",
+          "fix": "注释不低于 13pt，投影场景不低于 14pt"
+        },
+        {
+          "level": "WARN",
+          "code": "SIZE_CHAOS",
+          "message": "本页出现 8 种字号 [9.8, 12.0, 13.5, 15.8, 16.5, 19.5, 25.5, 36.0]，层级失序",
+          "fix": "收敛到 4 级：页标题 / 小标题 / 正文 / 注释"
+        },
+        {
+          "level": "WARN",
+          "code": "LOW_CONTRAST",
+          "message": "文字色 #A86A16 对背景 #FFFFFF 对比度仅 4.43:1（要求 ≥7.0）",
+          "fix": "加深文字色或换浅背景；正文一律深灰不用纯灰"
+        },
+        {
+          "level": "ERROR",
+          "code": "OVERLOAD",
+          "message": "本页约 494 字，严重超载",
+          "fix": "拆页或改为图表/大字结论"
+        },
+        {
+          "level": "ERROR",
+          "code": "TOO_MANY_BULLETS",
+          "message": "本页共 33 个段落/要点",
+          "fix": "拆页，或合并同类项"
+        },
+        {
+          "level": "WARN",
+          "code": "ALIGN_COLLAPSE",
+          "message": "文本左边界有 8 组不同起点：[0.49, 0.74, 1.12, 2.78, 4.72, 6.51, 8.68, 12.49]",
+          "fix": "统一到 12 栏网格，同类元素左对齐，间距一致"
+        },
+        {
+          "level": "WARN",
+          "code": "TIGHT_MARGIN",
+          "message": "「TextBox 2」距页边 0.32in，留白不足",
+          "fix": "页面边距 ≥6.5% 版宽（约 0.87in）"
+        },
+        {
+          "level": "WARN",
+          "code": "TEXT_OVERFLOW",
+          "message": "「TextBox 2」文字可能溢出（估算 2 行 / 框高 0.26in）",
+          "fix": "精简文案、加大文本框或分栏"
+        }
+      ],
+      "stats": {
+        "text_shapes": 33,
+        "chars": 494,
+        "body_pt": 13.5,
+        "font_sizes": [
+          9.8,
+          12.0,
+          13.5,
+          15.8,
+          16.5,
+          19.5,
+          25.5,
+          36.0
+        ],
+        "fonts": [
+          "+mn-lt"
+        ],
+        "text_colors": [
+          "#A86A16"
+        ],
+        "paragraphs": 33
+      }
+    },
+    {
+      "index": 5,
+      "issues": [
+        {
+          "level": "ERROR",
+          "code": "TINY_FONT",
+          "message": "正文主体仅 13.5pt，低于最小可读字号 14pt",
+          "fix": "正文统一提到 18pt 以上，注释不低于 13pt"
+        },
+        {
+          "level": "WARN",
+          "code": "TINY_CAPTION",
+          "message": "存在 9.8pt 极小字（疑似页脚/注释）",
+          "fix": "注释不低于 13pt，投影场景不低于 14pt"
+        },
+        {
+          "level": "WARN",
+          "code": "SIZE_CHAOS",
+          "message": "本页出现 8 种字号 [9.8, 12.0, 13.5, 15.8, 16.5, 19.5, 25.5, 36.0]，层级失序",
+          "fix": "收敛到 4 级：页标题 / 小标题 / 正文 / 注释"
+        },
+        {
+          "level": "WARN",
+          "code": "LOW_CONTRAST",
+          "message": "文字色 #FFFFFF 对背景 #FFFFFF 对比度仅 1.0:1（要求 ≥7.0）",
+          "fix": "加深文字色或换浅背景；正文一律深灰不用纯灰"
+        },
+        {
+          "level": "WARN",
+          "code": "LOW_CONTRAST",
+          "message": "文字色 #A86A16 对背景 #FFFFFF 对比度仅 4.43:1（要求 ≥7.0）",
+          "fix": "加深文字色或换浅背景；正文一律深灰不用纯灰"
+        },
+        {
+          "level": "ERROR",
+          "code": "OVERLOAD",
+          "message": "本页约 481 字，严重超载",
+          "fix": "拆页或改为图表/大字结论"
+        },
+        {
+          "level": "ERROR",
+          "code": "TOO_MANY_BULLETS",
+          "message": "本页共 27 个段落/要点",
+          "fix": "拆页，或合并同类项"
+        },
+        {
+          "level": "WARN",
+          "code": "ALIGN_COLLAPSE",
+          "message": "文本左边界有 7 组不同起点：[0.49, 0.72, 2.09, 3.64, 6.67, 9.51, 12.49]",
+          "fix": "统一到 12 栏网格，同类元素左对齐，间距一致"
+        },
+        {
+          "level": "WARN",
+          "code": "TIGHT_MARGIN",
+          "message": "「TextBox 2」距页边 0.32in，留白不足",
+          "fix": "页面边距 ≥6.5% 版宽（约 0.87in）"
+        },
+        {
+          "level": "WARN",
+          "code": "TEXT_OVERFLOW",
+          "message": "「TextBox 2」文字可能溢出（估算 2 行 / 框高 0.26in）",
+          "fix": "精简文案、加大文本框或分栏"
+        }
+      ],
+      "stats": {
+        "text_shapes": 27,
+        "chars": 481,
+        "body_pt": 13.5,
+        "font_sizes": [
+          9.8,
+          12.0,
+          13.5,
+          15.8,
+          16.5,
+          19.5,
+          25.5,
+          36.0
+        ],
+        "fonts": [
+          "+mn-lt"
+        ],
+        "text_colors": [
+          "#A86A16",
+          "#FFFFFF"
+        ],
+        "paragraphs": 27
+      }
+    },
+    {
+      "index": 6,
+      "issues": [
+        {
+          "level": "ERROR",
+          "code": "TINY_FONT",
+          "message": "正文主体仅 13.5pt，低于最小可读字号 14pt",
+          "fix": "正文统一提到 18pt 以上，注释不低于 13pt"
+        },
+        {
+          "level": "WARN",
+          "code": "TINY_CAPTION",
+          "message": "存在 9.8pt 极小字（疑似页脚/注释）",
+          "fix": "注释不低于 13pt，投影场景不低于 14pt"
+        },
+        {
+          "level": "WARN",
+          "code": "SIZE_CHAOS",
+          "message": "本页出现 7 种字号 [9.8, 12.0, 13.5, 15.8, 16.5, 25.5, 36.0]，层级失序",
+          "fix": "收敛到 4 级：页标题 / 小标题 / 正文 / 注释"
+        },
+        {
+          "level": "WARN",
+          "code": "LOW_CONTRAST",
+          "message": "文字色 #A86A16 对背景 #FFFFFF 对比度仅 4.43:1（要求 ≥7.0）",
+          "fix": "加深文字色或换浅背景；正文一律深灰不用纯灰"
+        },
+        {
+          "level": "ERROR",
+          "code": "OVERLOAD",
+          "message": "本页约 557 字，严重超载",
+          "fix": "拆页或改为图表/大字结论"
+        },
+        {
+          "level": "ERROR",
+          "code": "TOO_MANY_BULLETS",
+          "message": "本页共 28 个段落/要点",
+          "fix": "拆页，或合并同类项"
+        },
+        {
+          "level": "WARN",
+          "code": "ALIGN_COLLAPSE",
+          "message": "文本左边界有 12 组不同起点：[0.49, 0.72, 2.03, 3.64, 4.07, 4.85, 6.64, 7.53, 8.53, 8.76, 10.93, 12.49]",
+          "fix": "统一到 12 栏网格，同类元素左对齐，间距一致"
+        },
+        {
+          "level": "WARN",
+          "code": "TIGHT_MARGIN",
+          "message": "「TextBox 2」距页边 0.32in，留白不足",
+          "fix": "页面边距 ≥6.5% 版宽（约 0.87in）"
+        },
+        {
+          "level": "WARN",
+          "code": "TEXT_OVERFLOW",
+          "message": "「TextBox 2」文字可能溢出（估算 2 行 / 框高 0.26in）",
+          "fix": "精简文案、加大文本框或分栏"
+        }
+      ],
+      "stats": {
+        "text_shapes": 28,
+        "chars": 557,
+        "body_pt": 13.5,
+        "font_sizes": [
+          9.8,
+          12.0,
+          13.5,
+          15.8,
+          16.5,
+          25.5,
+          36.0
+        ],
+        "fonts": [
+          "+mn-lt"
+        ],
+        "text_colors": [
+          "#A86A16"
+        ],
+        "paragraphs": 28
+      }
+    },
+    {
+      "index": 7,
+      "issues": [
+        {
+          "level": "ERROR",
+          "code": "TINY_FONT",
+          "message": "正文主体仅 13.5pt，低于最小可读字号 14pt",
+          "fix": "正文统一提到 18pt 以上，注释不低于 13pt"
+        },
+        {
+          "level": "WARN",
+          "code": "TINY_CAPTION",
+          "message": "存在 9.8pt 极小字（疑似页脚/注释）",
+          "fix": "注释不低于 13pt，投影场景不低于 14pt"
+        },
+        {
+          "level": "WARN",
+          "code": "SIZE_CHAOS",
+          "message": "本页出现 7 种字号 [9.8, 12.0, 13.5, 15.8, 16.5, 19.5, 25.5]，层级失序",
+          "fix": "收敛到 4 级：页标题 / 小标题 / 正文 / 注释"
+        },
+        {
+          "level": "WARN",
+          "code": "LOW_CONTRAST",
+          "message": "文字色 #A86A16 对背景 #FFFFFF 对比度仅 4.43:1（要求 ≥7.0）",
+          "fix": "加深文字色或换浅背景；正文一律深灰不用纯灰"
+        },
+        {
+          "level": "ERROR",
+          "code": "OVERLOAD",
+          "message": "本页约 429 字，严重超载",
+          "fix": "拆页或改为图表/大字结论"
+        },
+        {
+          "level": "ERROR",
+          "code": "TOO_MANY_BULLETS",
+          "message": "本页共 33 个段落/要点",
+          "fix": "拆页，或合并同类项"
+        },
+        {
+          "level": "WARN",
+          "code": "ALIGN_COLLAPSE",
+          "message": "文本左边界有 17 组不同起点：[0.49, 0.72, 1.04, 1.87, 2.66, 4.33, 4.68, 5.88, 7.21, 7.57, 7.76, 8.68, 9.31, 10.74, 10.97, 12.07, 12.49]",
+          "fix": "统一到 12 栏网格，同类元素左对齐，间距一致"
+        },
+        {
+          "level": "WARN",
+          "code": "TIGHT_MARGIN",
+          "message": "「TextBox 2」距页边 0.32in，留白不足",
+          "fix": "页面边距 ≥6.5% 版宽（约 0.87in）"
+        },
+        {
+          "level": "WARN",
+          "code": "TEXT_OVERFLOW",
+          "message": "「TextBox 2」文字可能溢出（估算 2 行 / 框高 0.26in）",
+          "fix": "精简文案、加大文本框或分栏"
+        }
+      ],
+      "stats": {
+        "text_shapes": 33,
+        "chars": 429,
+        "body_pt": 13.5,
+        "font_sizes": [
+          9.8,
+          12.0,
+          13.5,
+          15.8,
+          16.5,
+          19.5,
+          25.5
+        ],
+        "fonts": [
+          "+mn-lt"
+        ],
+        "text_colors": [
+          "#A86A16"
+        ],
+        "paragraphs": 33
+      }
+    },
+    {
+      "index": 8,
+      "issues": [
+        {
+          "level": "ERROR",
+          "code": "TINY_FONT",
+          "message": "正文主体仅 13.5pt，低于最小可读字号 14pt",
+          "fix": "正文统一提到 18pt 以上，注释不低于 13pt"
+        },
+        {
+          "level": "WARN",
+          "code": "TINY_CAPTION",
+          "message": "存在 9.8pt 极小字（疑似页脚/注释）",
+          "fix": "注释不低于 13pt，投影场景不低于 14pt"
+        },
+        {
+          "level": "WARN",
+          "code": "SIZE_CHAOS",
+          "message": "本页出现 7 种字号 [9.8, 12.0, 13.5, 15.8, 16.5, 25.5, 36.0]，层级失序",
+          "fix": "收敛到 4 级：页标题 / 小标题 / 正文 / 注释"
+        },
+        {
+          "level": "WARN",
+          "code": "LOW_CONTRAST",
+          "message": "文字色 #A86A16 对背景 #FFFFFF 对比度仅 4.43:1（要求 ≥7.0）",
+          "fix": "加深文字色或换浅背景；正文一律深灰不用纯灰"
+        },
+        {
+          "level": "ERROR",
+          "code": "OVERLOAD",
+          "message": "本页约 335 字，严重超载",
+          "fix": "拆页或改为图表/大字结论"
+        },
+        {
+          "level": "ERROR",
+          "code": "TOO_MANY_BULLETS",
+          "message": "本页共 31 个段落/要点",
+          "fix": "拆页，或合并同类项"
+        },
+        {
+          "level": "WARN",
+          "code": "ALIGN_COLLAPSE",
+          "message": "文本左边界有 11 组不同起点：[0.49, 1.44, 2.13, 2.57, 4.15, 5.24, 6.16, 7.99, 9.15, 9.37, 12.49]",
+          "fix": "统一到 12 栏网格，同类元素左对齐，间距一致"
+        },
+        {
+          "level": "WARN",
+          "code": "TIGHT_MARGIN",
+          "message": "「TextBox 2」距页边 0.32in，留白不足",
+          "fix": "页面边距 ≥6.5% 版宽（约 0.87in）"
+        },
+        {
+          "level": "WARN",
+          "code": "TEXT_OVERFLOW",
+          "message": "「TextBox 2」文字可能溢出（估算 2 行 / 框高 0.26in）",
+          "fix": "精简文案、加大文本框或分栏"
+        }
+      ],
+      "stats": {
+        "text_shapes": 31,
+        "chars": 335,
+        "body_pt": 13.5,
+        "font_sizes": [
+          9.8,
+          12.0,
+          13.5,
+          15.8,
+          16.5,
+          25.5,
+          36.0
+        ],
+        "fonts": [
+          "+mn-lt"
+        ],
+        "text_colors": [
+          "#A86A16"
+        ],
+        "paragraphs": 31
+      }
+    },
+    {
+      "index": 9,
+      "issues": [
+        {
+          "level": "ERROR",
+          "code": "TINY_FONT",
+          "message": "正文主体仅 13.5pt，低于最小可读字号 14pt",
+          "fix": "正文统一提到 18pt 以上，注释不低于 13pt"
+        },
+        {
+          "level": "WARN",
+          "code": "TINY_CAPTION",
+          "message": "存在 9.8pt 极小字（疑似页脚/注释）",
+          "fix": "注释不低于 13pt，投影场景不低于 14pt"
+        },
+        {
+          "level": "WARN",
+          "code": "SIZE_CHAOS",
+          "message": "本页出现 8 种字号 [9.8, 12.0, 13.5, 15.0, 15.8, 16.5, 25.5, 36.0]，层级失序",
+          "fix": "收敛到 4 级：页标题 / 小标题 / 正文 / 注释"
+        },
+        {
+          "level": "WARN",
+          "code": "LOW_CONTRAST",
+          "message": "文字色 #A86A16 对背景 #FFFFFF 对比度仅 4.43:1（要求 ≥7.0）",
+          "fix": "加深文字色或换浅背景；正文一律深灰不用纯灰"
+        },
+        {
+          "level": "ERROR",
+          "code": "OVERLOAD",
+          "message": "本页约 418 字，严重超载",
+          "fix": "拆页或改为图表/大字结论"
+        },
+        {
+          "level": "ERROR",
+          "code": "TOO_MANY_BULLETS",
+          "message": "本页共 36 个段落/要点",
+          "fix": "拆页，或合并同类项"
+        },
+        {
+          "level": "WARN",
+          "code": "ALIGN_COLLAPSE",
+          "message": "文本左边界有 12 组不同起点：[0.49, 0.68, 1.08, 1.87, 2.16, 2.97, 4.18, 4.9, 6.71, 8.14, 8.39, 12.49]",
+          "fix": "统一到 12 栏网格，同类元素左对齐，间距一致"
+        },
+        {
+          "level": "WARN",
+          "code": "TIGHT_MARGIN",
+          "message": "「TextBox 2」距页边 0.32in，留白不足",
+          "fix": "页面边距 ≥6.5% 版宽（约 0.87in）"
+        },
+        {
+          "level": "WARN",
+          "code": "TEXT_OVERFLOW",
+          "message": "「TextBox 2」文字可能溢出（估算 2 行 / 框高 0.26in）",
+          "fix": "精简文案、加大文本框或分栏"
+        }
+      ],
+      "stats": {
+        "text_shapes": 36,
+        "chars": 418,
+        "body_pt": 13.5,
+        "font_sizes": [
+          9.8,
+          12.0,
+          13.5,
+          15.0,
+          15.8,
+          16.5,
+          25.5,
+          36.0
+        ],
+        "fonts": [
+          "+mn-lt"
+        ],
+        "text_colors": [
+          "#A86A16"
+        ],
+        "paragraphs": 36
+      }
+    },
+    {
+      "index": 10,
+      "issues": [
+        {
+          "level": "ERROR",
+          "code": "TINY_FONT",
+          "message": "正文主体仅 13.5pt，低于最小可读字号 14pt",
+          "fix": "正文统一提到 18pt 以上，注释不低于 13pt"
+        },
+        {
+          "level": "WARN",
+          "code": "TINY_CAPTION",
+          "message": "存在 9.8pt 极小字（疑似页脚/注释）",
+          "fix": "注释不低于 13pt，投影场景不低于 14pt"
+        },
+        {
+          "level": "WARN",
+          "code": "SIZE_CHAOS",
+          "message": "本页出现 8 种字号 [9.8, 12.0, 13.5, 15.0, 15.8, 16.5, 19.5, 25.5]，层级失序",
+          "fix": "收敛到 4 级：页标题 / 小标题 / 正文 / 注释"
+        },
+        {
+          "level": "WARN",
+          "code": "LOW_CONTRAST",
+          "message": "文字色 #FFFFFF 对背景 #FFFFFF 对比度仅 1.0:1（要求 ≥7.0）",
+          "fix": "加深文字色或换浅背景；正文一律深灰不用纯灰"
+        },
+        {
+          "level": "WARN",
+          "code": "LOW_CONTRAST",
+          "message": "文字色 #A86A16 对背景 #FFFFFF 对比度仅 4.43:1（要求 ≥7.0）",
+          "fix": "加深文字色或换浅背景；正文一律深灰不用纯灰"
+        },
+        {
+          "level": "ERROR",
+          "code": "OVERLOAD",
+          "message": "本页约 416 字，严重超载",
+          "fix": "拆页或改为图表/大字结论"
+        },
+        {
+          "level": "ERROR",
+          "code": "TOO_MANY_BULLETS",
+          "message": "本页共 28 个段落/要点",
+          "fix": "拆页，或合并同类项"
+        },
+        {
+          "level": "WARN",
+          "code": "ALIGN_COLLAPSE",
+          "message": "文本左边界有 6 组不同起点：[0.49, 0.75, 4.73, 4.92, 5.44, 12.49]",
+          "fix": "统一到 12 栏网格，同类元素左对齐，间距一致"
+        },
+        {
+          "level": "WARN",
+          "code": "TIGHT_MARGIN",
+          "message": "「TextBox 2」距页边 0.32in，留白不足",
+          "fix": "页面边距 ≥6.5% 版宽（约 0.87in）"
+        },
+        {
+          "level": "WARN",
+          "code": "TEXT_OVERFLOW",
+          "message": "「TextBox 2」文字可能溢出（估算 2 行 / 框高 0.26in）",
+          "fix": "精简文案、加大文本框或分栏"
+        }
+      ],
+      "stats": {
+        "text_shapes": 28,
+        "chars": 416,
+        "body_pt": 13.5,
+        "font_sizes": [
+          9.8,
+          12.0,
+          13.5,
+          15.0,
+          15.8,
+          16.5,
+          19.5,
+          25.5
+        ],
+        "fonts": [
+          "+mn-lt"
+        ],
+        "text_colors": [
+          "#A86A16",
+          "#FFFFFF"
+        ],
+        "paragraphs": 28
+      }
+    }
+  ],
+  "ratio_note": null
+}

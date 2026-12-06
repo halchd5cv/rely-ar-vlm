@@ -1,0 +1,231 @@
+{
+  "schema": "ppt-master.pptx-postflight-report.v1",
+  "status": "passed-with-warnings",
+  "output": {
+    "path": "D:\\OneDrive\\文档\\ChatGPT\\衣来rely\\docs\\research\\presentations\\multimodal-agent-report_20261205\\exports\\multimodal-agent-report_20261205_235846.pptx",
+    "bytes": 69970
+  },
+  "source": {
+    "svg_slide_count": 10,
+    "layout_definition_count": 0,
+    "fingerprint": {
+      "algorithm": "sha256",
+      "digest": "73f4d6805de1c3f38781e7c329d53909fd7f3851ae8243cd99d2c4d54197691e",
+      "file_count": 10,
+      "files": [
+        {
+          "file": "01_cover.svg",
+          "sha256": "3e0e4def9ae44f7e8d8fcae5d7ae6aacb1bc5c2cf060b2b0a487d07129d09527"
+        },
+        {
+          "file": "02_direction.svg",
+          "sha256": "0dc377f2ebe7ffb7b8361565d23574d3fba5fcff4252c3898e9ff2eb34d57b2c"
+        },
+        {
+          "file": "03_protocol.svg",
+          "sha256": "1deb8dd7ecec5fe975dc1ddab3716e4c64b70b76d59ae84b356e547836850c93"
+        },
+        {
+          "file": "04_evolution.svg",
+          "sha256": "dc6b54c130273ced25e64d15d058706d37ac1e16b22f16598eb6d314a5c42c8a"
+        },
+        {
+          "file": "05_architecture.svg",
+          "sha256": "9306854e904d477841c6286d34b825a835323fb51714612f40b52d534603d9d5"
+        },
+        {
+          "file": "06_offline.svg",
+          "sha256": "562e62680bc28f4302bdfd3f05d1d57667c860b84b05959b53c0b01e1fe6d998"
+        },
+        {
+          "file": "07_memory.svg",
+          "sha256": "dc58ef52aa70652fecfd12871e25cf7c596421b1db8ed96593f0a4a36a74b41a"
+        },
+        {
+          "file": "08_latency.svg",
+          "sha256": "f7a284f61b94c441829345c79079a0e676a504994a55485e081017d09b20cd95"
+        },
+        {
+          "file": "09_accuracy.svg",
+          "sha256": "3116342e7ca4c7db1adb3ad294648c3de5e7f57f7032f5c3e5171ccd3d6cda71"
+        },
+        {
+          "file": "10_next.svg",
+          "sha256": "68874e03f98899170a9be34cb19fa7cf91796a3f98463f845bb2cc3a6d1d24cf"
+        }
+      ]
+    },
+    "authoring_roundtrip": null
+  },
+  "package": {
+    "zip_integrity": "passed",
+    "corrupt_member": null,
+    "slides": 10,
+    "notes": 10,
+    "masters": 1,
+    "layouts": 1
+  },
+  "checks": {
+    "zip_integrity": "passed",
+    "slide_count": "passed",
+    "internal_relationships": "enforced-at-build",
+    "structured_package": "not-applicable",
+    "transitions": "enforced-at-build",
+    "animations": "enforced-at-build",
+    "project_svg_contract": "enforced-at-build",
+    "compatibility_normalization": "not-applicable",
+    "authoring_roundtrip": "not-applicable",
+    "quality_gate": "passed",
+    "quality_warnings": "warning",
+    "template_tokens": "passed",
+    "external_images": "passed",
+    "font_portability": "passed"
+  },
+  "quality": {
+    "status": "loaded",
+    "path": "docs\\research\\presentations\\multimodal-agent-report_20261205\\validation\\svg_quality_report.json",
+    "schema": "ppt-master.svg-quality-report.v1",
+    "stage": "final",
+    "source_match": "passed",
+    "source_fingerprint": {
+      "algorithm": "sha256",
+      "digest": "73f4d6805de1c3f38781e7c329d53909fd7f3851ae8243cd99d2c4d54197691e",
+      "file_count": 10,
+      "files": [
+        {
+          "file": "01_cover.svg",
+          "sha256": "3e0e4def9ae44f7e8d8fcae5d7ae6aacb1bc5c2cf060b2b0a487d07129d09527"
+        },
+        {
+          "file": "02_direction.svg",
+          "sha256": "0dc377f2ebe7ffb7b8361565d23574d3fba5fcff4252c3898e9ff2eb34d57b2c"
+        },
+        {
+          "file": "03_protocol.svg",
+          "sha256": "1deb8dd7ecec5fe975dc1ddab3716e4c64b70b76d59ae84b356e547836850c93"
+        },
+        {
+          "file": "04_evolution.svg",
+          "sha256": "dc6b54c130273ced25e64d15d058706d37ac1e16b22f16598eb6d314a5c42c8a"
+        },
+        {
+          "file": "05_architecture.svg",
+          "sha256": "9306854e904d477841c6286d34b825a835323fb51714612f40b52d534603d9d5"
+        },
+        {
+          "file": "06_offline.svg",
+          "sha256": "562e62680bc28f4302bdfd3f05d1d57667c860b84b05959b53c0b01e1fe6d998"
+        },
+        {
+          "file": "07_memory.svg",
+          "sha256": "dc58ef52aa70652fecfd12871e25cf7c596421b1db8ed96593f0a4a36a74b41a"
+        },
+        {
+          "file": "08_latency.svg",
+          "sha256": "f7a284f61b94c441829345c79079a0e676a504994a55485e081017d09b20cd95"
+        },
+        {
+          "file": "09_accuracy.svg",
+          "sha256": "3116342e7ca4c7db1adb3ad294648c3de5e7f57f7032f5c3e5171ccd3d6cda71"
+        },
+        {
+          "file": "10_next.svg",
+          "sha256": "68874e03f98899170a9be34cb19fa7cf91796a3f98463f845bb2cc3a6d1d24cf"
+        }
+      ]
+    },
+    "summary": {
+      "total": 10,
+      "passed": 6,
+      "warnings": 4,
+      "errors": 0
+    },
+    "categories": {
+      "blocking": {
+        "count": 0,
+        "issues": []
+      },
+      "introduced": {
+        "count": 4,
+        "issues": [
+          {
+            "file": "03_protocol.svg",
+            "message": "Detected 1 paragraph-like line run(s) split across sibling <text> elements (<g id=\"dataset-map\"> x=360.0, y=542.0..578.0, 2 lines). If each run is one prose paragraph, combine it into one <text>: keep its first line as direct text and use direct <tspan> children with the parent x and positive relative dy values for later lines. An all-<tspan> form may start with dy=\"0\". Keep semantically independent text frames separate."
+          },
+          {
+            "file": "04_evolution.svg",
+            "message": "Detected 1 paragraph-like line run(s) split across sibling <text> elements (<g id=\"zero-probe\"> x=835.0, y=415.0..453.0, 2 lines). If each run is one prose paragraph, combine it into one <text>: keep its first line as direct text and use direct <tspan> children with the parent x and positive relative dy values for later lines. An all-<tspan> form may start with dy=\"0\". Keep semantically independent text frames separate."
+          },
+          {
+            "file": "06_offline.svg",
+            "message": "Detected 1 paragraph-like line run(s) split across sibling <text> elements (<g id=\"interpretation\"> x=820.0, y=412.0..446.0, 2 lines). If each run is one prose paragraph, combine it into one <text>: keep its first line as direct text and use direct <tspan> children with the parent x and positive relative dy values for later lines. An all-<tspan> form may start with dy=\"0\". Keep semantically independent text frames separate."
+          },
+          {
+            "file": "07_memory.svg",
+            "message": "Detected 1 paragraph-like line run(s) split across sibling <text> elements (<g id=\"kv-scaling\"> x=834.0, y=356.0..388.0, 2 lines). If each run is one prose paragraph, combine it into one <text>: keep its first line as direct text and use direct <tspan> children with the parent x and positive relative dy values for later lines. An all-<tspan> form may start with dy=\"0\". Keep semantically independent text frames separate."
+          }
+        ]
+      },
+      "inherited": {
+        "count": 0,
+        "issues": []
+      },
+      "source-import": {
+        "count": 0,
+        "summary": {
+          "warning_count": 0,
+          "by_code": {}
+        }
+      }
+    }
+  },
+  "resources": {
+    "unresolved_template_tokens": [],
+    "fonts": {
+      "stacks": [
+        "Microsoft YaHei"
+      ],
+      "generic_only_stacks": [],
+      "unsafe_exported_faces": []
+    },
+    "images": {
+      "data_uri": 0,
+      "local": 0,
+      "external": 0,
+      "external_references": []
+    }
+  },
+  "export_policy": {
+    "project_svg_contract": "strict",
+    "dangerous_normalization_count": 0
+  },
+  "deck_motion": {
+    "transition": {
+      "effect": null,
+      "effect_options": {},
+      "duration": 0.4,
+      "auto_advance": null,
+      "sound": null
+    },
+    "animation": {
+      "effect": "none",
+      "effect_request": null,
+      "duration": 0.4,
+      "stagger": 0.5,
+      "trigger": "after-previous"
+    },
+    "cli_overrides": {
+      "transition": false,
+      "transition_duration": false,
+      "auto_advance": false,
+      "transition_sound": false,
+      "animation": false,
+      "animation_duration": false,
+      "animation_stagger": false,
+      "animation_trigger": false
+    },
+    "narration_timings": false
+  },
+  "backup_path": "D:\\OneDrive\\文档\\ChatGPT\\衣来rely\\docs\\research\\presentations\\multimodal-agent-report_20261205\\backup\\20261205_235846\\svg_output",
+  "conversion_trace_path": null
+}
