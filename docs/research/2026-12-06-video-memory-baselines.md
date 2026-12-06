@@ -11,7 +11,7 @@
 
 以下论文均发表于 CCF 人工智能/多媒体 A 类顶会（CVPR 2026、ACM MM 2026、NeurIPS 2026），所有仓库均已核验真实源码与评测入口并锁定到具体 commit SHA；表中指标均为**作者报告值**（尚无本项目 GPU 复跑分数）。[CCF 会议目录](https://www.ccf.org.cn/Academic_Evaluation/AI/) · [Video-MME 官方评测](https://video-mme.github.io/home_page.html)
 
-### 轨道 A：`Qwen2.5-VL-7B` 原生优先轨（零底座迁移，直接复用 AutoDL 已有权重，首批必跑）
+### 轨道 A：`Qwen2.5-VL-7B` 原生优先轨（FluxMem、Video-MemComp 优先；STC 同底座适配待验证）
 
 | 优先级 | 方法与会议 | 固定源码提交与入口 | 压缩位置与核心机制 | 作者报告参考指标 | 与我方路线的关系 |
 |---:|---|---|---|---|---|
@@ -26,7 +26,7 @@
 | **B1** | **StreamingTOM** · CVPR 2026 | [`YIGE24/StreamingTOM`](https://github.com/YIGE24/StreamingTOM/tree/6c66b05065692bc3fa4c6ec7fa9cad84d3b0cd75)（`streamingtom/modules/{ctr.py,oqm.py}`、`videomme_long.yaml`） | **Pre-LLM + Post-LLM 两阶段（免训练）**：因果时序约简（CTR）+ 4-bit 组量化在线 KV 记忆（OQM）配合提问时 Top-$K$ 检索 | **补充材料表 6**（`Qwen2.5-VL-7B`, Video-MME Long）：原模型 32 帧 **50.3%**；加方法 32 帧 **50.1%**；改 0.5 fps **54.0%** | 证明必须拆开“看到更多帧的收益”与“压缩策略本身的收益”；同时作为量化外存按需召回的对照 |
 | **B2** | **FlexMem** · CVPR 2026 *(区别于轨道 A 的 `FluxMem`)* | [`city1517/FlexMem`](https://github.com/city1517/FlexMem/blob/1ebc4ef66e162752bbaa3b56e9593300764423e3/FlexMem/scripts/video/lvbench/lvbench_eval_stream.sh)（`LLaVA-Video-7B-Qwen2`） | **分块读写 + 上下文/长期 KV 分离压缩（免训练）**：另含适合后到问题的 `MemIndex` 变体 | 单卡 RTX 3090（`LLaVA-Video-7B`，均匀 1,024 帧 / 解码 ~13k token）：**表 2** Video-MME Long **55.0%**、LongVideoBench **63.0%** | 在接近 24 GB 显存条件下提供高帧覆盖率对照 |
 | **B3** | **QViC-MF** · CVPR 2026 | [`FujitsuResearch/QViC-MF`](https://github.com/FujitsuResearch/QViC-MF/blob/3624d1e8df8e13128dc2d331d280bf3aebb42428/scripts/eval/lmms_eval_qvic.sh) + HF [`Fujitsu/QViC-MF-7B`](https://huggingface.co/Fujitsu/QViC-MF-7B) | **问题引导压缩 + 记忆反馈（含训练适配器）**：用问题引导片段压缩并将历史记忆反馈给当前片段 | `LLaVA-Video-7B`（16 token/帧）：Video-MME 无字幕 Long 1 fps **52.6%** / 2 fps **54.0%**（全长短总分 **62.4% / 63.4%**） | 检验“提前知晓问题 + 记忆反馈”的收益上限；跨题复用仅计可共享步骤，单题压缩结果不可算作下题缓存命中 |
-| **B4** | **FramePack-U** · NeurIPS 2026 | [`ZelD0n/framepack-U`](https://github.com/ZelD0n/framepack-U/tree/aed28d7d61f0a8fa1d601442816ea8c5be48be8b)（`scripts/setup_local_paths.py`、`eval_vllm.sh`） | **变分辨率预算打包（含无问题采样）**：按相关性与多样性选帧，以不同空间分辨率装入固定视觉预算 | `Qwen3.5-35B-A3B`（128 全分辨率帧等效预算）：**附录表 10** Video-MME **总分 66.7% → 76.4%**（+9.7 pp），其中 Long **54.1%**（+12.8 pp） | 检验当强对手可动态调空间分辨率时，我方时间压缩是否仍有净增益 |
+| **B4** | **FramePack-U** · NeurIPS 2026 | [`ZelD0n/framepack-U`](https://github.com/ZelD0n/framepack-U/tree/aed28d7d61f0a8fa1d601442816ea8c5be48be8b)（`scripts/setup_local_paths.py`、`eval_vllm.sh`） | **变分辨率预算打包（含无问题采样）**：按相关性与多样性选帧，以不同空间分辨率装入固定视觉预算 | `Qwen3.5-35B-A3B`（128 全分辨率帧等效预算）：**附录表 10** Video-MME **总分 66.7% → 76.4%**（+9.7 pp），其中 Long **54.1% → 66.9%**（+12.8 pp） | 检验当强对手可动态调空间分辨率时，我方时间压缩是否仍有净增益 |
 
 *(补充参考：同属 CVPR 2026 的 [`IMBALDY/MuKV`](https://github.com/IMBALDY/MuKV) 与 [`TimeMarker-LLM/UniComp`](https://github.com/TimeMarker-LLM/UniComp) 可作论文 Related Work 及可选扩展对照。)*
 
@@ -38,7 +38,7 @@
 
 1. **`StreamingTOM` 默认底座与补充表不一致**：默认脚本跑 `LLaVA-OneVision-7B`（`videomme_short`、8 进程），而论文 `Qwen2.5-VL-7B` 的 `54.0%` 位于补充材料表 6。**处置**：单卡改 1 进程先跑原生 OneVision 验通；迁移至我方 `Qwen2.5-VL-7B` 管线时，须先验证视觉位置编码、KV 与全保留预测完全一致，且单列为“本地适配结果”。
 2. **`FlexMem` 脚本目录名与默认帧数陷阱**：`FlexMem/scripts/video/lvbench/lvbench_eval_stream.sh` 实际读取的是 **LongVideoBench**（`lvb_val.json`）而非 LVBench，且脚本默认 `FRAMES=99`（论文表 2 为 `1,024` 帧）；表 1 星号行与表 2 配置亦不同。**处置**：单卡显式改 `CHUNKS=1`、`GPULIST=(0)`，强制记录解码器实际读取帧数并注明对齐表 2；严禁把 `lvbench` 目录名误报为 LVBench。
-3. **`FramePack-U` 正文与附录细表口径差异**：论文正文概述对 `+9.7` 的分组表述与附录表 10 存在出入（表 10 明确 `66.7% → 76.4%` 为 Video-MME **总分**，Long 为 `54.1%` / `+12.8 pp`）。**处置**：一律按表 10 细表口径引用；首跑先用 `Qwen3.5-4B`（对齐论文表 9）验通流程，35B-A3B 行仅同规模比较，且预计算分数与特征的时间/显存/磁盘全部计入端到端成本。
+3. **`FramePack-U` 正文与附录细表口径差异**：论文正文概述对 `+9.7` 的分组表述与附录表 10 存在出入（表 10 明确 `66.7% → 76.4%` 为 Video-MME **总分**，Long 为 `54.1% → 66.9%` / `+12.8 pp`）。**处置**：一律按表 10 细表口径引用；首跑先用 `Qwen3.5-4B`（对齐论文表 9）验通流程，35B-A3B 行仅同规模比较，且预计算分数与特征的时间/显存/磁盘全部计入端到端成本。
 4. **`QViC-MF` 无训练代码与显存门槛**：官方仅发布推理适配器权重 `Fujitsu/QViC-MF-7B`，示例推理约占 `35 GB` 显存。**处置**：在 48/80/96 GB 云卡（如现有 RTX PRO 6000 Blackwell）上独立复现推理，明确标注其“含额外训练适配器”的条件。
 5. **`FluxMem` 与 `FlexMem` 命名区分**：两篇均为 CVPR 2026，前者为 `ShareLab-SII/FluxMem`（原生 `Qwen2.5-VL-7B`），后者为 `city1517/FlexMem`（原生 `LLaVA-Video-7B`），所有实验表与脚本必须写明仓库与 commit SHA，防止混称。
 
@@ -73,11 +73,11 @@
 将“先诊断、再改动”的严谨实证步骤与“三条超越技术路线”合并为统一的 **四阶段执行工作流**：
 
 ### 阶段 1：云端拉取与原生复现（当前立即可执行）
-在 AutoDL `/root/autodl-tmp/baselines_2026/` 拉取并锁定轨道 A 的 3 个 `Qwen2.5-VL-7B` 必跑基线（及轨道 B 仓库）：
+在 AutoDL `/root/autodl-tmp/baselines_2026/` 拉取并锁定轨道 A 的三个候选基线（STC 先验作者原配，再验证 Qwen 适配）（及轨道 B 仓库）：
 ```bash
 mkdir -p /root/autodl-tmp/baselines_2026 && cd /root/autodl-tmp/baselines_2026
 
-# 轨道 A（Qwen2.5-VL-7B 原生，复用 /root/autodl-tmp/hf_cache/Qwen2.5-VL-7B-Instruct）
+# 轨道 A（STC 原配单独验证；其余优先复用 /root/autodl-tmp/hf_cache/Qwen2.5-VL-7B-Instruct）
 git clone https://github.com/ShareLab-SII/FluxMem.git && git -C FluxMem checkout 6fdbf65b6f2af1a94ca41d542be5be86a565d338
 git clone https://github.com/hhnk666/VideoMemComp.git && git -C VideoMemComp checkout 754fcc407bfe1a641970e687719af4d067f272ed
 git clone https://github.com/lern-to-write/STC.git && git -C STC checkout cf53f781d8740df5c07d7924756acc429641ffd0
