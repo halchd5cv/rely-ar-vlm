@@ -830,7 +830,7 @@ def _run_cloud(args: argparse.Namespace) -> dict[str, Any]:
         out_dir=args.out_dir,
         meta={
             "mode": "cloud",
-            "git_head": _git_head_short(),
+            "git_head": _git_head_short(REPO_ROOT),
             "model_name": str(args.model_name),
             "dtype": str(args.dtype),
             "attn_impl": args.attn_impl,
