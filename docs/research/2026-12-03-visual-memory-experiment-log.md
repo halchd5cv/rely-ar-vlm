@@ -471,7 +471,7 @@
 
 ## Run 15 · 2026 CCF-A 顶会基线对比（1）：`FluxMem`（CVPR 2026）实测（2026-12-06）
 
-在既有 32 个长视频 / 96 题（`videomme_unseen_long32_128f.jsonl`，128 帧）上，使用独立进程与原生 Transformers 5.x `Qwen2.5-VL-7B-Instruct` 复现 CVPR 2026 **`FluxMem`**（**实现口径：作者仓库 `ShareLab-SII/FluxMem` commit `6fdbf65` 纯 PyTorch 核心类直调**，`short_frames=8, medium_frames=32`，Otsu 自适应阈值）及同视频编码路径对照 **`FullVideoNative`**（`use_fluxmem=False`，注：原生 `videos` 接口经 `temporal_patch_size=2` 合并后视觉 token 均值为 `3,800.0`，与多图路径 `images` 的 `7,600.0` 不同；原件暂存 AutoDL，待拉回本地仓库归档复算）：
+在既有 32 个长视频 / 96 题（`videomme_unseen_long32_128f.jsonl`，128 帧）上，使用独立进程与原生 Transformers 5.x `Qwen2.5-VL-7B-Instruct` 复现 CVPR 2026 **`FluxMem`**（**实现口径：作者仓库 `ShareLab-SII/FluxMem` commit `6fdbf65` 纯 PyTorch 核心类直调**，`short_frames=8, medium_frames=32`，Otsu 自适应阈值）及同视频编码路径对照 **`FullVideoNative`**（`use_fluxmem=False`，注：原生 `videos` 接口经 `temporal_patch_size=2` 合并后视觉 token 均值为 `3,800.0`，与多图路径 `images` 的 `7,600.0` 不同；原件已拉回本地归档至 `research/results/baselines_2026/` 并完成 96 题逐行核销）：
 
 | Method | Correct / Total | Acc | Mean Vis. Tokens (Kept / Orig) | Retention | Mean Wall (ms) | Mean Forward (ms) | KV (MiB) | Max Peak GPU (MiB) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -489,7 +489,7 @@
 
 ## Run 16 · 2026 CCF-A 顶会基线对比（2）：`Video-MemComp`（ACM MM 2026）三档实测（2026-12-07）
 
-在既有 32 个长视频 / 96 题（`videomme_unseen_long32_128f.jsonl`，`manifest_sha256=7b32d713eeb2`，128 帧）上，使用独立进程与原生 Transformers 5.x `Qwen2.5-VL-7B-Instruct`（`bfloat16`，`SDPA`）运行 ACM MM 2026 **`Video-MemComp`**（**实现口径：按 `hhnk666/VideoMemComp` commit `754fcc4` 算法本地移植至原生 Transformers 5.x**；`eval_videomemcomp.py`，其中 **`kv=6000` 档跑于 `30af950`（3D mRoPE 修复前）**、`kv=1950` 与 `kv=1000` 跑于修复 `212ed36`；配置：`drop_threshold=0.5, in_frame_threshold=0.75, budget_strategy=tri_hybrid, use_logit_bias=true, non_finite_count=0`；原件暂存 AutoDL 待归档）：
+在既有 32 个长视频 / 96 题（`videomme_unseen_long32_128f.jsonl`，`manifest_sha256=7b32d713eeb2`，128 帧）上，使用独立进程与原生 Transformers 5.x `Qwen2.5-VL-7B-Instruct`（`bfloat16`，`SDPA`）运行 ACM MM 2026 **`Video-MemComp`**（**实现口径：按 `hhnk666/VideoMemComp` commit `754fcc4` 算法本地移植至原生 Transformers 5.x**；`eval_videomemcomp.py`，其中 **`kv=6000` 档跑于 `30af950`（3D mRoPE 修复前）**、`kv=1950` 与 `kv=1000` 跑于修复 `212ed36`；配置：`drop_threshold=0.5, in_frame_threshold=0.75, budget_strategy=tri_hybrid, use_logit_bias=true, non_finite_count=0`；原件已归档至 `research/results/baselines_2026/` 并完成 96 题逐行核销）：
 
 | Method / Setting | Correct / Total | Acc | Stage-1 / Final Vis. Tokens (Orig `3,800.0`) | Retention | Stage-2 Calls (Evict/q) | Mean Wall (ms) | Mean Forward (ms) | KV (MiB) | Max Peak GPU (MiB) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -517,7 +517,7 @@
 
 ## Run 17 · 2026 CCF-A 顶会基线对比（3）：`STC`（CVPR 2026）三档实测（2026-12-07）
 
-在既有 32 个长视频 / 96 题（`videomme_unseen_long32_128f.jsonl`，`manifest_sha256=7b32d713eeb2`，128 帧）上，使用独立进程与原生 Transformers 5.x `Qwen2.5-VL-7B-Instruct`（`bfloat16`）运行 CVPR 2026 **`STC`**（**实现口径：`STC-Pruner` 按 `lern-to-write/STC` commit `cf53f78` 原版实现；`STC-Cacher` 因上游面向 CLIP/SigLIP，此处为面向 `Qwen2.5-VL` 3D 卷积 ViT 的时序网格级本地适配**，`cache_interval=2, update_token_ratio=0.25, selector_metric=cosine`；`eval_stc.py` `bf8c3f1`，`non_finite_count=0`，原件暂存 AutoDL 待归档），测试 `STC @ 0.25`（`gaussian + selective`）、`STC_PrunerOnly @ 0.25`（`gaussian + none` 消融）与等 token 量（`1,900`）`STC @ 0.50`（`dual_anchor + selective`）：
+在既有 32 个长视频 / 96 题（`videomme_unseen_long32_128f.jsonl`，`manifest_sha256=7b32d713eeb2`，128 帧）上，使用独立进程与原生 Transformers 5.x `Qwen2.5-VL-7B-Instruct`（`bfloat16`）运行 CVPR 2026 **`STC`**（**实现口径：`STC-Pruner` 按 `lern-to-write/STC` commit `cf53f78` 原版实现；`STC-Cacher` 因上游面向 CLIP/SigLIP，此处为面向 `Qwen2.5-VL` 3D 卷积 ViT 的时序网格级本地适配**，`cache_interval=2, update_token_ratio=0.25, selector_metric=cosine`；`eval_stc.py` `bf8c3f1`，`non_finite_count=0`，原件已归档至 `research/results/baselines_2026/` 并完成 96 题逐行核销），测试 `STC @ 0.25`（`gaussian + selective`）、`STC_PrunerOnly @ 0.25`（`gaussian + none` 消融）与等 token 量（`1,900`）`STC @ 0.50`（`dual_anchor + selective`）：
 
 | Method / Setting | Correct / Total | Acc | Kept Vis. Tokens (Orig `3,800.0`) | Retention | ViT Cached (`64` grids) | Mean Wall (ms) | Mean Forward (ms) | KV (MiB) | Max Peak GPU (MiB) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -542,6 +542,48 @@
   1. **ViT 复用对 `STC @ 0.25` 的单轮速度与精度观察**：在该次测量中跳过 `37.5%` ViT 网格（`64 → 40`）将同步 `forward_ms` 从 `533.61 ms` 降至 `462.31 ms`（`-71.3 ms`），同时 `STC` 与 `STC_PrunerOnly` 差 `1` 题（`42 vs 43`）；在等 `1,900` tok 档下 `STC @ 0.50 dual_anchor` 达到 `48/96`（`547.55 ms`）。因 `0.25` 与 `0.50` 同时改变了策略与容量，两因子贡献待 2×2 对照拆解。
   2. **极低预算与显存表现**：`STC @ 0.25` 将 KV 降至 `57.98 MiB`（`forward_ms 462.31 ms`），但准确率为 `42/96`；`STC @ 0.50` 峰值显存仍为 `21,963.6 MiB`。
   3. **待验证的超越路线假设**：上述观察提出一个候选方向——将“浅层差分跳过 ViT 重算”“入 LLM 前 Pre-RoPE 质量守恒合并与 $\log w_k$ 偏置”“校准不确定性驱动外存回查”接入同一 `videos` 入口的流式框架；在统一同 `videos` 入口对照（`eval_native_videos.py`）与单变量消融、独立确认集与 Holm 校正未完成前，不宣称超越或因果必然性。
+
+---
+
+## Run 18 · 同 `videos` 入口公平配对、`STC` 2×2 拆解、`Video-MemComp` 修复复核与全量归档核销（2026-12-07）
+
+针对 [纠错记录.md](../../纠错记录.md) 第十五节（`#68 / #71 / #72 / #73 / #74 / #75 / #76`），在 `dcc156c` 上完成同 `videos` 入口补跑并把 Run 15–18 全部 **19 份逐题 `predictions.jsonl`** 拉回 `research/results/baselines_2026/` 完成本地独立核销：
+
+### 18A. `#68 / #73` 归档核销与跨入口 `FullVideoNative` 数值等价确认
+- **19 份逐题文件全量通过**：逐行对照 `videomme_unseen_long32_128f.jsonl`（32 视频 / 96 题），所有文件均为精确 96 行、32 唯一 `video_id`、标答与重算正误 100% 一致、`non_finite_count = 0`，且与各自 `summary.json` 完全吻合。
+- **5 份 `FullVideoNative` 跨脚本完全一致**：分别来自 `eval_fluxmem.py`、`eval_native_videos.py`、`eval_videomemcomp.py`（3 轮）的 5 份全保留对照，在 96 题上预测差异 **`0 / 96`**、末位置四项 logits 最大绝对差 **`0.000000`**（注：Run 15 初版 `fluxmem_long32_128f/full_video_native` `summary.json` 曾误记 `mean_kept_vis_tokens = 0.0`，新跑 4 份均已正确记为 `3,800.0`）。
+
+### 18B. `#71` 同 `videos` 入口（`3,800` token）全基线统一排名
+
+| 预算档位 | Method / Setting | 版本 / 口径 | Correct / Total | Acc | Kept Vis. Tokens | ViT Cached | `vit / sel / prefill` (ms, 同步) | Mean Forward (ms) | Mean Wall (ms) | KV (MiB) | Max Peak GPU (MiB) |
+|---|---|---|---:|---:|---:|---:|---|---:|---:|---:|---:|
+| **`100%`** | `FullVideoNative` | `eval_native_videos` (`dcc156c`) | 47 / 96 | 0.490 | `3,800.0` | `0.0%` | `404.3 / 0.04 / 428.7` | 834.55 | 999.75 | 213.95 | 21,422.0 |
+| **`85.8%`** | `FluxMem` (CVPR 2026) | Run 15 作者核心直调 (`4dd0986`) | **49 / 96** | **0.510** | `3,259.5` | `0.0%` | — | 765.73 | 907.52 | 184.38 | 21,850.2 |
+| **`57.8%`** | `VideoMemComp` (`kv=6000` 触发) | `dcc156c` 修复版 (`max_kv_len=2798`) | 46 / 96 | 0.479 | `2,191.8` | `0.0%` | — | 880.84 | 1,061.21 | 125.99 | 19,761.2 |
+| **`~1,900` (`50%`)** | **`STC`** (`0.50, gaussian, selective`) | **`dcc156c` GPU Cacher + 同步** | **49 / 96** | **0.510** | `1,900.0` | **37.5%** | **`217.8 / 21.6 / 209.7`** | **450.54** | **610.65** | 110.04 | 21,968.3 |
+| **`~1,900` (`50%`)** | `STC` (`0.50, dual_anchor, selective`) | Run 17 (`bf8c3f1`) | 48 / 96 | 0.500 | `1,900.0` | **37.5%** | — *(旧版未同步)* | 547.55 | 691.48 | 110.04 | 21,963.6 |
+| **`~1,900` (`50%`)** | `StreamingZeroProbe @ 0.50` | **`eval_native_videos` (`dcc156c`)** | 47 / 96 | 0.490 | `1,900.0` | `0.0%` | `385.7 / 36.2 / 209.4` | 633.27 | 806.77 | 110.04 | **19,119.3** |
+| **`~1,900` (`50%`)** | `VideoMemComp` (`kv=1950` 触发) | Run 16 本地移植 (`212ed36`) | 47 / 96 | 0.490 | `1,948.2` | `0.0%` | — | 897.93 | 1,043.28 | 112.67 | 19,398.2 |
+| **`~1,900` (`50%`)** | `UniformTemporalPruner @ 0.50` | `eval_native_videos` (`dcc156c`) | 46 / 96 | 0.479 | `1,900.0` | `0.0%` | `405.6 / 0.8 / 211.0` | 618.89 | 798.16 | 110.04 | **19,119.3** |
+| **`~950` (`25%`)** | `VideoMemComp` (`kv=1000` 触发) | Run 16 (`1,130.3` tok, 略超 950) | **46 / 96** | **0.479** | `1,130.3` | `0.0%` | — | 1,025.09 | 1,171.87 | 67.95 | 18,290.2 |
+| **`~950` (`25%`)** | **`StreamingZeroProbe @ 0.25`** | **`eval_native_videos` (`dcc156c`)** | **44 / 96** | **0.458** | `950.0` | `0.0%` | `394.6 / 40.2 / 112.7` | 548.91 | 716.46 | 58.09 | 17,972.5 |
+| **`~950` (`25%`)** | `STC_PrunerOnly @ 0.25` (`gaussian`) | Run 17 (`bf8c3f1`) | 43 / 96 | 0.448 | `948.0` | `0.0%` | — *(旧版未同步)* | 533.61 | 676.30 | **57.98** | **17,947.4** |
+| **`~950` (`25%`)** | `UniformTemporalPruner @ 0.25` | `eval_native_videos` (`dcc156c`) | 42 / 96 | 0.438 | `950.0` | `0.0%` | `403.7 / 0.6 / 114.4` | 520.18 | 700.83 | 58.09 | 17,976.7 |
+| **`~950` (`25%`)** | `STC` (`0.25, gaussian, selective`) | Run 17 (`bf8c3f1`) | 42 / 96 | 0.438 | `948.0` | **37.5%** | — *(旧版未同步)* | 462.31 | 606.23 | **57.98** | 19,403.3 |
+| **`~950` (`25%`)** | `STC` (`0.25, dual_anchor, selective`) | **`dcc156c` GPU Cacher + 同步** | 41 / 96 | 0.427 | `948.0` | **37.5%** | **`222.3 / 18.1 / 112.8`** | **354.63** | **519.65** | **57.98** | 19,723.1 |
+
+### 18C. `#75` Holm 校正配对检验与关键发现
+1. **消除 `#71` 入口错位后的真实位置**：此前将 `images` 入口（`7,600` tok）`StreamingZeroProbe @ 25%`（`50/96`）直接对比 `videos` 入口基线导致高估我方相对位置；在同一 `videos` 入口（`3,800` tok）下：
+   - **`0.50` 档（`1,900` tok）**：`StreamingZeroProbe` 得 `47/96`（与 `Full` `47/96`、`VideoMemComp kv1950` `47/96` 完全打平；vs `Uniform 46/96` `+1.0 pp [-3.1, +6.2]`, `p=1.0, Holm p=1.0`；vs `STC gaussian 49/96` `-2.1 pp`；vs `FluxMem 49/96` `-2.1 pp, [-7.3, +3.1], p=0.6865, Holm p=1.0`）。
+   - **`0.25` 档（`950` tok）**：`StreamingZeroProbe` 得 `44/96`（高于 `Uniform 42/96` `+2.1 pp [-2.1, +7.3], p=0.6862, Holm p=1.0` 和 `STC dual_anchor 41/96` `+3.1 pp`，但低于 `VideoMemComp kv1000`（`46/96, 1,130.3 tok`）`-2.1 pp [-7.3, +3.1], p=0.6905, Holm p=1.0`）。
+   - 所有成对比较在 32 视频样本下经 Holm 校正后均 `Holm p >= 0.3756`（置信区间大多跨零），进一步确认必须在**明确模块超越后于独立大集确认**。
+2. **`#72` STC 2×2 策略与容量完全拆解**：在两档容量下 `gaussian` 均稳定优于 `dual_anchor` `+1` 题（`0.25`: `42 vs 41`；`0.50`: `49 vs 48`），而容量 `0.25 → 0.50` 稳定贡献 **`+7` 题**。且修复 `.cpu().numpy()` 拷贝后的 GPU 原生 `STC-Cacher` 将 `vit_ms` 从 `404 ms` 压至 `218–222 ms`（`-45%` ViT 耗时，`STC gaussian @ 0.50` 端到端 `forward_ms = 450.54 ms` 取得 `49/96`），成为我方必须攻克并超越的强劲速度–精度基线。
+3. **`#73 / #74` `Video-MemComp` 修复复核**：`kv=6000` 在修复版 `dcc156c` 重跑仍为 `46/96`（`mean_kept=2,191.8`，实际触发后平均每层最大缓存长度 `mean_max_layer_kv_len=2,303.9`、全集最大 `2,798`），确认 Stage 1（mRoPE 修复前后）行为稳定。
+4. **阶段 2/3 超越目标完全聚焦**：
+   - 在 `~1,900` tok 档，`STC gaussian @ 0.50` 靠 ViT 复用实现 `49/96 @ 450.54 ms`，但其不具备有界流式显存控制（Peak `21,968 MiB`）且在 `~950` tok 极低预算跌至 `42/96`；
+   - `VideoMemComp kv1000` 在低预算靠 Pre-RoPE 守恒维持 `46/96`，但因 LLM 内部逐帧前向 + Stage 2 代理重算慢至 `1,025 ms`；
+   - **下一阶段立即启动阶段 2（512 帧 / 128 帧 `Full` 对而压缩错样本的盲法失败归因）**，并针对性落地 **ViT 浅层跳过复用 + 入 LLM 前 Pre-RoPE 质量守恒合并 + 校准回查**，在同 `videos` 入口上验证对三大 2026 基线的单变量与联合净增益。
+
 
 
 

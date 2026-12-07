@@ -1,0 +1,91 @@
+{
+  "primary_file": "/root/autodl-tmp/rely-ar-vlm/research/results/baselines_2026/videomemcomp_long32_128f_kv1000/videomemcomp/predictions.jsonl",
+  "primary_method": "VideoMemComp",
+  "budget_ratio": 0.125,
+  "num_questions": 96,
+  "num_videos": 32,
+  "primary_correct": 46,
+  "comparisons": {
+    "VideoMemComp_vs_FullVideoNative": {
+      "baseline_file": "/root/autodl-tmp/rely-ar-vlm/research/results/baselines_2026/videomemcomp_long32_128f_kv1000/full_video_native/predictions.jsonl",
+      "baseline_method": "FullVideoNative",
+      "primary_correct": 46,
+      "baseline_correct": 47,
+      "bootstrap": {
+        "n_items": 96.0,
+        "n_groups": 32.0,
+        "mean_delta": -0.010416666666666666,
+        "ci_low": -0.07291666666666667,
+        "ci_high": 0.052083333333333336,
+        "p_value": 1.0
+      },
+      "mcnemar": {
+        "n10_a_only": 3.0,
+        "n01_b_only": 4.0,
+        "discordant": 7.0,
+        "p_value": 1.0
+      }
+    },
+    "VideoMemComp_vs_StreamingZeroProbe": {
+      "baseline_file": "/root/autodl-tmp/rely-ar-vlm/research/results/visual_memory_pilot_archive/probe1_predictions-vm_unseen_long32_128f_v3.jsonl",
+      "baseline_method": "StreamingZeroProbe",
+      "primary_correct": 46,
+      "baseline_correct": 44,
+      "bootstrap": {
+        "n_items": 96.0,
+        "n_groups": 32.0,
+        "mean_delta": 0.020833333333333332,
+        "ci_low": -0.05234374999999999,
+        "ci_high": 0.10416666666666667,
+        "p_value": 0.8036196380361964
+      },
+      "mcnemar": {
+        "n10_a_only": 8.0,
+        "n01_b_only": 6.0,
+        "discordant": 14.0,
+        "p_value": 0.79052734375
+      }
+    },
+    "VideoMemComp_vs_UniformTemporalPruner": {
+      "baseline_file": "/root/autodl-tmp/rely-ar-vlm/research/results/visual_memory_pilot_archive/probe1_predictions-vm_unseen_long32_128f_v3.jsonl",
+      "baseline_method": "UniformTemporalPruner",
+      "primary_correct": 46,
+      "baseline_correct": 40,
+      "bootstrap": {
+        "n_items": 96.0,
+        "n_groups": 32.0,
+        "mean_delta": 0.0625,
+        "ci_low": -0.010416666666666666,
+        "ci_high": 0.14583333333333334,
+        "p_value": 0.2201779822017798
+      },
+      "mcnemar": {
+        "n10_a_only": 10.0,
+        "n01_b_only": 4.0,
+        "discordant": 14.0,
+        "p_value": 0.1795654296875
+      }
+    },
+    "VideoMemComp_vs_FastV": {
+      "baseline_file": "/root/autodl-tmp/rely-ar-vlm/research/results/visual_memory_pilot_archive/probe1_predictions-vm_unseen_long32_128f_v3.jsonl",
+      "baseline_method": "FastV",
+      "primary_correct": 46,
+      "baseline_correct": 45,
+      "bootstrap": {
+        "n_items": 96.0,
+        "n_groups": 32.0,
+        "mean_delta": 0.010416666666666666,
+        "ci_low": -0.0625,
+        "ci_high": 0.09375,
+        "p_value": 1.0
+      },
+      "mcnemar": {
+        "n10_a_only": 9.0,
+        "n01_b_only": 8.0,
+        "discordant": 17.0,
+        "p_value": 1.0
+      }
+    }
+  },
+  "markdown": "| Comparison (`VideoMemComp` @ 0.125) | Mean ΔAcc | 95% Bootstrap CI | Perm. p-value | McNemar (`n10/n01`, p) |\n|---|---:|---|---:|---:|\n| vs `FullVideoNative` | -0.010 | [-0.073, +0.052] | 1.0000 | 3 / 4, p=1.0000 |\n| vs `StreamingZeroProbe` | +0.021 | [-0.052, +0.104] | 0.8036 | 8 / 6, p=0.7905 |\n| vs `UniformTemporalPruner` | +0.062 | [-0.010, +0.146] | 0.2202 | 10 / 4, p=0.1796 |\n| vs `FastV` | +0.010 | [-0.062, +0.094] | 1.0000 | 9 / 8, p=1.0000 |"
+}

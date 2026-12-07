@@ -1,0 +1,131 @@
+{
+  "primary_file": "/root/autodl-tmp/rely-ar-vlm/research/results/baselines_2026/stc_pruner_only_long32_128f/stc/predictions.jsonl",
+  "primary_method": "STC_PrunerOnly",
+  "budget_ratio": 0.25,
+  "num_questions": 96,
+  "num_videos": 32,
+  "primary_correct": 43,
+  "comparisons": {
+    "STC_PrunerOnly_vs_FullVideoNative": {
+      "baseline_file": "/root/autodl-tmp/rely-ar-vlm/research/results/baselines_2026/fluxmem_long32_128f/full_video_native/predictions.jsonl",
+      "baseline_method": "FullVideoNative",
+      "primary_correct": 43,
+      "baseline_correct": 47,
+      "bootstrap": {
+        "n_items": 96.0,
+        "n_groups": 32.0,
+        "mean_delta": -0.041666666666666664,
+        "ci_low": -0.10416666666666667,
+        "ci_high": 0.020833333333333332,
+        "p_value": 0.33856614338566143
+      },
+      "mcnemar": {
+        "n10_a_only": 4.0,
+        "n01_b_only": 8.0,
+        "discordant": 12.0,
+        "p_value": 0.3876953125
+      }
+    },
+    "STC_PrunerOnly_vs_FluxMem": {
+      "baseline_file": "/root/autodl-tmp/rely-ar-vlm/research/results/baselines_2026/fluxmem_long32_128f/fluxmem/predictions.jsonl",
+      "baseline_method": "FluxMem",
+      "primary_correct": 43,
+      "baseline_correct": 49,
+      "bootstrap": {
+        "n_items": 96.0,
+        "n_groups": 32.0,
+        "mean_delta": -0.0625,
+        "ci_low": -0.125,
+        "ci_high": 0.0,
+        "p_value": 0.11248875112488751
+      },
+      "mcnemar": {
+        "n10_a_only": 2.0,
+        "n01_b_only": 8.0,
+        "discordant": 10.0,
+        "p_value": 0.109375
+      }
+    },
+    "STC_PrunerOnly_vs_VideoMemComp": {
+      "baseline_file": "/root/autodl-tmp/rely-ar-vlm/research/results/baselines_2026/videomemcomp_long32_128f_kv1950/videomemcomp/predictions.jsonl",
+      "baseline_method": "VideoMemComp",
+      "primary_correct": 43,
+      "baseline_correct": 47,
+      "bootstrap": {
+        "n_items": 96.0,
+        "n_groups": 32.0,
+        "mean_delta": -0.041666666666666664,
+        "ci_low": -0.09375,
+        "ci_high": 0.010416666666666666,
+        "p_value": 0.2852714728527147
+      },
+      "mcnemar": {
+        "n10_a_only": 4.0,
+        "n01_b_only": 8.0,
+        "discordant": 12.0,
+        "p_value": 0.3876953125
+      }
+    },
+    "STC_PrunerOnly_vs_StreamingZeroProbe": {
+      "baseline_file": "/root/autodl-tmp/rely-ar-vlm/research/results/visual_memory_pilot_archive/probe1_predictions-vm_unseen_long32_128f_v3.jsonl",
+      "baseline_method": "StreamingZeroProbe",
+      "primary_correct": 43,
+      "baseline_correct": 50,
+      "bootstrap": {
+        "n_items": 96.0,
+        "n_groups": 32.0,
+        "mean_delta": -0.07291666666666667,
+        "ci_low": -0.14583333333333334,
+        "ci_high": 0.0,
+        "p_value": 0.11998800119988001
+      },
+      "mcnemar": {
+        "n10_a_only": 7.0,
+        "n01_b_only": 14.0,
+        "discordant": 21.0,
+        "p_value": 0.18924713134765625
+      }
+    },
+    "STC_PrunerOnly_vs_UniformTemporalPruner": {
+      "baseline_file": "/root/autodl-tmp/rely-ar-vlm/research/results/visual_memory_pilot_archive/probe1_predictions-vm_unseen_long32_128f_v3.jsonl",
+      "baseline_method": "UniformTemporalPruner",
+      "primary_correct": 43,
+      "baseline_correct": 46,
+      "bootstrap": {
+        "n_items": 96.0,
+        "n_groups": 32.0,
+        "mean_delta": -0.03125,
+        "ci_low": -0.11458333333333333,
+        "ci_high": 0.052083333333333336,
+        "p_value": 0.6345365463453655
+      },
+      "mcnemar": {
+        "n10_a_only": 6.0,
+        "n01_b_only": 9.0,
+        "discordant": 15.0,
+        "p_value": 0.6072387695312499
+      }
+    },
+    "STC_PrunerOnly_vs_FastV": {
+      "baseline_file": "/root/autodl-tmp/rely-ar-vlm/research/results/visual_memory_pilot_archive/probe1_predictions-vm_unseen_long32_128f_v3.jsonl",
+      "baseline_method": "FastV",
+      "primary_correct": 43,
+      "baseline_correct": 50,
+      "bootstrap": {
+        "n_items": 96.0,
+        "n_groups": 32.0,
+        "mean_delta": -0.07291666666666667,
+        "ci_low": -0.14583333333333334,
+        "ci_high": 0.0,
+        "p_value": 0.09369063093690631
+      },
+      "mcnemar": {
+        "n10_a_only": 3.0,
+        "n01_b_only": 10.0,
+        "discordant": 13.0,
+        "p_value": 0.09228515625
+      }
+    }
+  },
+  "markdown": "| Comparison (`STC_PrunerOnly` @ 0.25) | Mean ΔAcc | 95% Bootstrap CI | Perm. p-value | McNemar (`n10/n01`, p) |\n|---|---:|---|---:|---:|\n| vs `FullVideoNative` | -0.042 | [-0.104, +0.021] | 0.3386 | 4 / 8, p=0.3877 |\n| vs `FluxMem` | -0.062 | [-0.125, +0.000] | 0.1125 | 2 / 8, p=0.1094 |\n| vs `VideoMemComp` | -0.042 | [-0.094, +0.010] | 0.2853 | 4 / 8, p=0.3877 |\n| vs `StreamingZeroProbe` | -0.073 | [-0.146, +0.000] | 0.1200 | 7 / 14, p=0.1892 |\n| vs `UniformTemporalPruner` | -0.031 | [-0.115, +0.052] | 0.6345 | 6 / 9, p=0.6072 |\n| vs `FastV` | -0.073 | [-0.146, +0.000] | 0.0937 | 3 / 10, p=0.0923 |"
+}

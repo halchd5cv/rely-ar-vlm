@@ -1,0 +1,122 @@
+{
+  "primary_file": "/root/autodl-tmp/rely-ar-vlm/research/results/baselines_2026/videomemcomp_long32_128f_kv6000_v2/videomemcomp/predictions.jsonl",
+  "primary_method": "VideoMemComp",
+  "budget_ratio": 0.25,
+  "primary_budget": 0.25,
+  "num_questions": 96,
+  "num_videos": 32,
+  "primary_correct": 46,
+  "comparisons": {
+    "VideoMemComp_vs_FullVideoNative": {
+      "baseline_file": "/root/autodl-tmp/rely-ar-vlm/research/results/baselines_2026/videomemcomp_long32_128f_kv6000_v2/full_video_native/predictions.jsonl",
+      "baseline_method": "FullVideoNative",
+      "baseline_budget": 0.25,
+      "primary_correct": 46,
+      "baseline_correct": 47,
+      "bootstrap": {
+        "n_items": 96.0,
+        "n_groups": 32.0,
+        "mean_delta": -0.010416666666666666,
+        "ci_low": -0.0625,
+        "ci_high": 0.03125,
+        "p_value": 1.0
+      },
+      "mcnemar": {
+        "n10_a_only": 2.0,
+        "n01_b_only": 3.0,
+        "discordant": 5.0,
+        "p_value": 1.0
+      },
+      "perm_p_holm": 1.0
+    },
+    "VideoMemComp_vs_FluxMem": {
+      "baseline_file": "/root/autodl-tmp/rely-ar-vlm/research/results/baselines_2026/fluxmem_long32_128f/fluxmem/predictions.jsonl",
+      "baseline_method": "FluxMem",
+      "baseline_budget": 0.25,
+      "primary_correct": 46,
+      "baseline_correct": 49,
+      "bootstrap": {
+        "n_items": 96.0,
+        "n_groups": 32.0,
+        "mean_delta": -0.03125,
+        "ci_low": -0.07291666666666667,
+        "ci_high": 0.010416666666666666,
+        "p_value": 0.37796220377962203
+      },
+      "mcnemar": {
+        "n10_a_only": 1.0,
+        "n01_b_only": 4.0,
+        "discordant": 5.0,
+        "p_value": 0.375
+      },
+      "perm_p_holm": 1.0
+    },
+    "VideoMemComp_vs_StreamingZeroProbe": {
+      "baseline_file": "/root/autodl-tmp/rely-ar-vlm/research/results/visual_memory_pilot_archive/probe1_predictions-vm_unseen_long32_128f_v3.jsonl",
+      "baseline_method": "StreamingZeroProbe",
+      "baseline_budget": 0.25,
+      "primary_correct": 46,
+      "baseline_correct": 50,
+      "bootstrap": {
+        "n_items": 96.0,
+        "n_groups": 32.0,
+        "mean_delta": -0.041666666666666664,
+        "ci_low": -0.11458333333333333,
+        "ci_high": 0.03125,
+        "p_value": 0.4263573642635736
+      },
+      "mcnemar": {
+        "n10_a_only": 6.0,
+        "n01_b_only": 10.0,
+        "discordant": 16.0,
+        "p_value": 0.454498291015625
+      },
+      "perm_p_holm": 1.0
+    },
+    "VideoMemComp_vs_UniformTemporalPruner": {
+      "baseline_file": "/root/autodl-tmp/rely-ar-vlm/research/results/visual_memory_pilot_archive/probe1_predictions-vm_unseen_long32_128f_v3.jsonl",
+      "baseline_method": "UniformTemporalPruner",
+      "baseline_budget": 0.25,
+      "primary_correct": 46,
+      "baseline_correct": 46,
+      "bootstrap": {
+        "n_items": 96.0,
+        "n_groups": 32.0,
+        "mean_delta": 0.0,
+        "ci_low": -0.08333333333333333,
+        "ci_high": 0.09375,
+        "p_value": 1.0
+      },
+      "mcnemar": {
+        "n10_a_only": 8.0,
+        "n01_b_only": 8.0,
+        "discordant": 16.0,
+        "p_value": 1.0
+      },
+      "perm_p_holm": 1.0
+    },
+    "VideoMemComp_vs_FastV": {
+      "baseline_file": "/root/autodl-tmp/rely-ar-vlm/research/results/visual_memory_pilot_archive/probe1_predictions-vm_unseen_long32_128f_v3.jsonl",
+      "baseline_method": "FastV",
+      "baseline_budget": 0.25,
+      "primary_correct": 46,
+      "baseline_correct": 50,
+      "bootstrap": {
+        "n_items": 96.0,
+        "n_groups": 32.0,
+        "mean_delta": -0.041666666666666664,
+        "ci_low": -0.11458333333333333,
+        "ci_high": 0.03125,
+        "p_value": 0.42295770422957707
+      },
+      "mcnemar": {
+        "n10_a_only": 5.0,
+        "n01_b_only": 9.0,
+        "discordant": 14.0,
+        "p_value": 0.4239501953125
+      },
+      "perm_p_holm": 1.0
+    }
+  },
+  "markdown": "| Comparison (`VideoMemComp` @ 0.25) | Mean ΔAcc | 95% Bootstrap CI | Perm. p | Holm p | McNemar (`n10/n01`, p) |\n|---|---:|---|---:|---:|---:|\n| vs `FullVideoNative` | -0.010 | [-0.062, +0.031] | 1.0000 | 1.0000 | 2 / 3, p=1.0000 |\n| vs `FluxMem` | -0.031 | [-0.073, +0.010] | 0.3780 | 1.0000 | 1 / 4, p=0.3750 |\n| vs `StreamingZeroProbe` | -0.042 | [-0.115, +0.031] | 0.4264 | 1.0000 | 6 / 10, p=0.4545 |\n| vs `UniformTemporalPruner` | +0.000 | [-0.083, +0.094] | 1.0000 | 1.0000 | 8 / 8, p=1.0000 |\n| vs `FastV` | -0.042 | [-0.115, +0.031] | 0.4230 | 1.0000 | 5 / 9, p=0.4240 |"
+}
