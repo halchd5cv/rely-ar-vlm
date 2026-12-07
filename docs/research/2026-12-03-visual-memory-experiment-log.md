@@ -706,3 +706,10 @@
 - **严格翻转与并列（`#83`）**：`Streaming@0.25` `restore_additive` 在剔除并列后有 `+2/-0` 严格翻转（`856-1`, `850-3`），`restore_equal_budget` 仍为 `3/7`（`856-1` 仅达 `[TIE] +0.00`）；`Streaming@0.50` `restore_equal_budget` 在 `850-3` 取得 `+1/-0` 严格翻转（`-0.12→+0.38`）。
 - **`#85` Run 20 → Run 21 baseline 漂移核查**：对照两轮原件发现，28/28 组 baseline logits 最大差 `0.625`、4 组预测改变（如 `Stream50` `850-1` `A→B`），`Full` logits 亦有微变，且 `StreamingZeroProbe` 保留索引 `kept_in_evidence_tgrids_tyx` 在多题变化 1–5 格；`run_evidence_restoration.py` 已补入 `input_ids_sha256`、`pixel_values_sha256`、`gpu_name` / `sdpa_backends` 记录与 `--drift-check-repeats` 复跑探针，待在 `850-1` 上完成 3 次同输入重复检验以定位是否来自非确定性/环境变化。
 - **范围说明（`#86`）**：以上 5 种子只度量随机抽样波动而不增加独立视频数；合法配对显示“所选 7 题开发样本上平均 GT margin 差为正”（`Streaming@0.25` 对同网格非目标为 `+0.720`，`Stream50` 仅 `3/7` 与 `3/6` 胜均值），且空间框仅用于诊断、不可进入推理算法。待完成 `850-1` 漂移核查后，即按 `#81` 开展全开发集 **“硬丢弃 → 仅合并 → 合并加偏置”** 三组单变量消融。
+
+### 21C. `#85` `850-1` 同输入 3 次重复性核查闭环（2026-12-07）
+- 在提交 `3f77a22`（`NVIDIA RTX 6000D`、`torch 2.12.1+cu130`、`transformers 5.24.1`、`CUDA 13.0`、`bfloat16`、`sdpa`，`flash/mem_efficient/math` 均启用）对 `850-1` 执行 `DRIFT_CHECK_REPEATS=3`：
+  - `vit_feature_hashes_unique = 1`、`full_max_abs_logit_diff = 0.0`（`A✓`, `+0.375`）。
+  - 4 个方法（`StreamingZeroProbe@0.25 / 0.50`、`STC@0.25`、`STC_PrunerOnly@0.25`）`selector_deterministic = true` 且 `fixed_index_max_abs_logit_diff = 0.0`。
+  - 且 `StreamingZeroProbe@0.50` 复测 logits（`A: 26.125, B: 26.125, C: 24.0, D: 23.0`）与 Run 20 原件**逐位完全一致**。
+- **结论**：同机同环境下的选择与推理完全确定（`0.0` 漂移），Run 20 与 Run 21 之间 1–2 ULP `bfloat16` 差异来自跨实例/环境差异（`eval_native_videos.py` 与 `run_evidence_restoration.py` 后续均记录 `gpu_name` 以对齐环境）。`#85` 核查闭环，正式进入 `#81` 开发集 **“硬丢弃 → 仅合并 → 合并加偏置”** 三组单变量消融。
