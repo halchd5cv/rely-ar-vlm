@@ -74,6 +74,29 @@ def _build_timestamps_from_grid(total_vis: int, video_grid_thw: Any) -> np.ndarr
     return np.arange(total_vis, dtype=np.float32)
 
 
+def _compute_kept_per_tgrid(
+    total_vis: int,
+    kept_indices: np.ndarray | None,
+    video_grid_thw: Any,
+) -> tuple[int, list[int]]:
+    """Computes temporal grid count and kept token counts per temporal grid."""
+    if total_vis <= 0 or video_grid_thw is None or getattr(video_grid_thw, "ndim", 0) < 2 or int(video_grid_thw.shape[0]) != 1:
+        return 0, []
+    t_val = video_grid_thw[0, 0]
+    t_grid = int(t_val.item()) if hasattr(t_val, "item") else int(t_val)
+    if t_grid <= 0 or total_vis % t_grid != 0:
+        return 0, []
+    per_grid = total_vis // t_grid
+    if kept_indices is None:
+        return t_grid, [per_grid] * t_grid
+    if kept_indices.size == 0:
+        return t_grid, [0] * t_grid
+    t_idx = np.asarray(kept_indices, dtype=np.int64) // per_grid
+    valid = t_idx[(t_idx >= 0) & (t_idx < t_grid)]
+    counts = np.bincount(valid, minlength=t_grid)[:t_grid]
+    return t_grid, [int(x) for x in counts.tolist()]
+
+
 def _infer_kept_visual_tokens(
     outputs: Any,
     *,
@@ -160,8 +183,10 @@ def _run_native_videos_forward(
     if has_cuda:
         torch.cuda.synchronize()
     t_sel0 = time.perf_counter()
+    kept_np_trace: np.ndarray | None = None
+    total_vis_count = int(vis_mask.sum().item()) if vis_mask is not None else 0
     if method != "FullVideoNative" and vis_mask is not None and bool(vis_mask.any()):
-        total_vis = int(vis_mask.sum().item())
+        total_vis = total_vis_count
         target_budget = (
             max(1, min(total_vis, int(token_cap)))
             if token_cap is not None
@@ -178,6 +203,7 @@ def _run_native_videos_forward(
                 )
             else:  # UniformTemporalPruner
                 kept_np = select_uniform_temporal_indices_np(total_vis, target_budget)
+            kept_np_trace = kept_np
             kept_rel = torch.as_tensor(kept_np, device=inputs_embeds.device, dtype=torch.long)
             vis_positions = vis_mask.nonzero(as_tuple=True)[0]
             keep_mask = ~vis_mask
@@ -192,10 +218,11 @@ def _run_native_videos_forward(
             kept_vis_count = total_vis
     else:
         comp_embeds, comp_attn, comp_pos = inputs_embeds, attention_mask, position_ids
-        kept_vis_count = int(vis_mask.sum().item()) if vis_mask is not None else 0
+        kept_vis_count = total_vis_count
     if has_cuda:
         torch.cuda.synchronize()
     select_ms = (time.perf_counter() - t_sel0) * 1000.0
+    num_tgrids, kept_per_tgrid = _compute_kept_per_tgrid(total_vis_count, kept_np_trace, video_grid_thw)
 
     if has_cuda:
         torch.cuda.synchronize()
@@ -221,6 +248,8 @@ def _run_native_videos_forward(
             "out_seq_len": int(comp_embeds.shape[1]),
             "native_stats": {
                 "kept_vis_tokens": kept_vis_count,
+                "num_tgrids": int(num_tgrids),
+                "kept_per_tgrid": kept_per_tgrid,
                 "vit_ms": float(vit_ms),
                 "select_ms": float(select_ms),
                 "prefill_ms": float(prefill_ms),
@@ -356,6 +385,8 @@ def evaluate_native_videos_items(
             vit_ms = float(n_stats.get("vit_ms", 0.0))
             select_ms = float(n_stats.get("select_ms", 0.0))
             prefill_ms = float(n_stats.get("prefill_ms", 0.0))
+            num_tgrids = int(n_stats.get("num_tgrids", 0))
+            kept_per_tgrid = [int(x) for x in (n_stats.get("kept_per_tgrid") or [])]
 
             last_logits = outputs.logits[0, -1, :]
             raw_option_logits = {
@@ -397,6 +428,8 @@ def evaluate_native_videos_items(
                     "total_vis_tokens": int(total_vis_tokens),
                     "kept_vis_tokens": int(kept_vis_tokens),
                     "actual_retention_ratio": float(retention_ratio),
+                    "num_tgrids": int(num_tgrids),
+                    "kept_per_tgrid": kept_per_tgrid,
                     "vit_ms": float(vit_ms),
                     "select_ms": float(select_ms),
                     "prefill_ms": float(prefill_ms),
@@ -497,6 +530,7 @@ def _build_dry_run_components(num_frames: int = 16) -> tuple[Any, Any, list[dict
             token_cap = kwargs.get("token_cap")
             decay = float(kwargs.get("decay", 1.0))
 
+            kept_idx_trace: np.ndarray | None = None
             if method == "FullVideoNative":
                 kept_vis = n_vis
             else:
@@ -510,6 +544,8 @@ def _build_dry_run_components(num_frames: int = 16) -> tuple[Any, Any, list[dict
                 else:
                     kept_idx = select_uniform_temporal_indices_np(n_vis, target)
                     kept_vis = int(kept_idx.size)
+                kept_idx_trace = kept_idx
+            num_tgrids, kept_per_tgrid = _compute_kept_per_tgrid(n_vis, kept_idx_trace, thw)
 
             out_seq = kept_vis + n_txt
             logits = np.zeros((1, 1, 20), dtype=np.float32)
@@ -529,6 +565,8 @@ def _build_dry_run_components(num_frames: int = 16) -> tuple[Any, Any, list[dict
                     "out_seq_len": out_seq,
                     "native_stats": {
                         "kept_vis_tokens": kept_vis,
+                        "num_tgrids": int(num_tgrids),
+                        "kept_per_tgrid": kept_per_tgrid,
                         "vit_ms": 1.0,
                         "select_ms": 0.3 if method != "FullVideoNative" else 0.0,
                         "prefill_ms": 2.0,

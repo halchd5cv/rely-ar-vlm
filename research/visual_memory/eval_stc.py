@@ -71,6 +71,7 @@ from research.visual_memory.eval_fluxmem import (  # noqa: E402
     _count_visual_tokens,
     _git_head_short,
 )
+from research.visual_memory.eval_native_videos import _compute_kept_per_tgrid  # noqa: E402
 from research.visual_memory.prepare_videomme import validate_manifest_items  # noqa: E402
 
 VALID_METHODS = ("STC", "STC_PrunerOnly", "FullVideoNative")
@@ -385,6 +386,7 @@ class STCEngine:
                 "vit_total_grids": t_grid,
                 "vit_encoded_grids": t_grid,
                 "vit_cached_grids": 0,
+                "vit_encoded_tgrids": list(range(max(0, t_grid))),
             }
 
         t_grid, h_p, w_p = [int(x) for x in video_grid_thw[0].tolist()]
@@ -396,6 +398,7 @@ class STCEngine:
                 "vit_total_grids": t_grid,
                 "vit_encoded_grids": t_grid,
                 "vit_cached_grids": 0,
+                "vit_encoded_tgrids": list(range(max(0, t_grid))),
             }
 
         pv_grids = pixel_values_videos.view(t_grid, patches_per_grid, -1)
@@ -412,6 +415,7 @@ class STCEngine:
                 "vit_total_grids": t_grid,
                 "vit_encoded_grids": t_grid,
                 "vit_cached_grids": 0,
+                "vit_encoded_tgrids": list(range(max(0, t_grid))),
             }
 
         enc_tensor = torch.tensor(encoded_idx, device=pv_grids.device, dtype=torch.long)
@@ -429,6 +433,7 @@ class STCEngine:
             "vit_total_grids": t_grid,
             "vit_encoded_grids": len(encoded_idx),
             "vit_cached_grids": t_grid - len(encoded_idx),
+            "vit_encoded_tgrids": [int(x) for x in encoded_idx],
         }
 
     def prune_visual_tokens_torch(
@@ -557,7 +562,12 @@ def _run_native_stc_forward(
     if has_cuda:
         torch.cuda.synchronize()
     t_vit0 = time.perf_counter()
-    vit_stats = {"vit_total_grids": 0, "vit_encoded_grids": 0, "vit_cached_grids": 0}
+    vit_stats: dict[str, Any] = {
+        "vit_total_grids": 0,
+        "vit_encoded_grids": 0,
+        "vit_cached_grids": 0,
+        "vit_encoded_tgrids": [],
+    }
     vis_mask = None
     if pixel_values_videos is not None and video_tid is not None:
         if use_stc:
@@ -577,7 +587,12 @@ def _run_native_stc_forward(
                 vis_out = submods["visual"](pixel_values_videos, grid_thw=video_grid_thw)
             vis_feats = _unwrap_visual_features(vis_out)
             t_grid = int(video_grid_thw[0, 0].item()) if video_grid_thw is not None else 0
-            vit_stats = {"vit_total_grids": t_grid, "vit_encoded_grids": t_grid, "vit_cached_grids": 0}
+            vit_stats = {
+                "vit_total_grids": t_grid,
+                "vit_encoded_grids": t_grid,
+                "vit_cached_grids": 0,
+                "vit_encoded_tgrids": list(range(max(0, t_grid))),
+            }
 
         vis_feats = vis_feats.to(device=inputs_embeds.device, dtype=inputs_embeds.dtype)
         vis_mask = input_ids[0] == int(video_tid)
@@ -598,9 +613,12 @@ def _run_native_stc_forward(
     if has_cuda:
         torch.cuda.synchronize()
     t_prune0 = time.perf_counter()
+    total_vis_count = int(vis_mask.sum().item()) if vis_mask is not None else 0
+    kept_vis_rel_trace = None
     if use_stc and vis_mask is not None and bool(vis_mask.any()):
         num_grids = int(video_grid_thw[0, 0].item()) if video_grid_thw is not None else 1
         kept_vis_rel = engine.prune_visual_tokens_torch(inputs_embeds[0, vis_mask], num_grids=num_grids)
+        kept_vis_rel_trace = kept_vis_rel
         vis_positions = vis_mask.nonzero(as_tuple=True)[0]
         keep_mask = ~vis_mask
         if kept_vis_rel.numel() > 0:
@@ -611,10 +629,14 @@ def _run_native_stc_forward(
         kept_vis_count = int(kept_vis_rel.numel())
     else:
         comp_embeds, comp_attn, comp_pos = inputs_embeds, attention_mask, position_ids
-        kept_vis_count = int(vis_mask.sum().item()) if vis_mask is not None else 0
+        kept_vis_count = total_vis_count
     if has_cuda:
         torch.cuda.synchronize()
     prune_ms = (time.perf_counter() - t_prune0) * 1000.0
+    kept_np_trace = (
+        kept_vis_rel_trace.detach().cpu().numpy() if kept_vis_rel_trace is not None else None
+    )
+    num_tgrids, kept_per_tgrid = _compute_kept_per_tgrid(total_vis_count, kept_np_trace, video_grid_thw)
 
     if has_cuda:
         torch.cuda.synchronize()
@@ -641,6 +663,8 @@ def _run_native_stc_forward(
             "stc_stats": {
                 **vit_stats,
                 "kept_vis_tokens": kept_vis_count,
+                "num_tgrids": int(num_tgrids),
+                "kept_per_tgrid": kept_per_tgrid,
                 "vit_ms": float(vit_ms),
                 "prune_ms": float(prune_ms),
                 "prefill_ms": float(prefill_ms),
@@ -792,6 +816,9 @@ def evaluate_stc_items(
             vit_total_grids = int(stc_stats.get("vit_total_grids", 0))
             vit_encoded_grids = int(stc_stats.get("vit_encoded_grids", vit_total_grids))
             vit_cached_grids = int(stc_stats.get("vit_cached_grids", 0))
+            vit_encoded_tgrids = [int(x) for x in (stc_stats.get("vit_encoded_tgrids") or [])]
+            num_tgrids = int(stc_stats.get("num_tgrids", 0))
+            kept_per_tgrid = [int(x) for x in (stc_stats.get("kept_per_tgrid") or [])]
             vit_ms = float(stc_stats.get("vit_ms", 0.0))
             prune_ms = float(stc_stats.get("prune_ms", 0.0))
             prefill_ms = float(stc_stats.get("prefill_ms", 0.0))
@@ -843,9 +870,12 @@ def evaluate_stc_items(
                     "total_vis_tokens": int(total_vis_tokens),
                     "kept_vis_tokens": int(kept_vis_tokens),
                     "actual_retention_ratio": float(retention_ratio),
+                    "num_tgrids": int(num_tgrids),
+                    "kept_per_tgrid": kept_per_tgrid,
                     "vit_total_grids": int(vit_total_grids),
                     "vit_encoded_grids": int(vit_encoded_grids),
                     "vit_cached_grids": int(vit_cached_grids),
+                    "vit_encoded_tgrids": vit_encoded_tgrids,
                     "vit_ms": float(vit_ms),
                     "prune_ms": float(prune_ms),
                     "prefill_ms": float(prefill_ms),
@@ -971,19 +1001,28 @@ def _build_dry_run_components(num_frames: int = 16) -> tuple[Any, Any, list[dict
 
             if use_stc:
                 tok_per_grid = max(1, n_vis // max(1, t_grids))
-                kept_per_grid = int(tpf) if tpf is not None else max(1, int(round(tok_per_grid * budget_ratio)))
-                kept_vis = min(n_vis, t_grids * min(tok_per_grid, kept_per_grid))
+                kept_per_grid_n = min(
+                    tok_per_grid,
+                    int(tpf) if tpf is not None else max(1, int(round(tok_per_grid * budget_ratio))),
+                )
+                kept_vis = min(n_vis, t_grids * kept_per_grid_n)
+                kept_per_tgrid = [kept_per_grid_n] * t_grids
                 if cacher_strategy == "selective" and t_grids >= 2 and update_ratio < 1.0:
-                    n_key = len([t for t in range(t_grids) if t % cache_interval == 0])
-                    n_non = t_grids - n_key
-                    n_dyn = max(1, min(n_non, int(n_non * update_ratio))) if n_non > 0 else 0
-                    enc_grids = n_key + n_dyn
+                    keyframes = [t for t in range(t_grids) if t % cache_interval == 0]
+                    non_keys = [t for t in range(t_grids) if t % cache_interval != 0]
+                    n_dyn = max(1, min(len(non_keys), int(len(non_keys) * update_ratio))) if non_keys else 0
+                    encoded_tgrids = sorted(keyframes + non_keys[:n_dyn])
+                    enc_grids = len(encoded_tgrids)
                     cached_grids = t_grids - enc_grids
                 else:
+                    encoded_tgrids = list(range(t_grids))
                     enc_grids = t_grids
                     cached_grids = 0
             else:
+                tok_per_grid = max(1, n_vis // max(1, t_grids))
                 kept_vis = n_vis
+                kept_per_tgrid = [tok_per_grid] * t_grids
+                encoded_tgrids = list(range(t_grids))
                 enc_grids = t_grids
                 cached_grids = 0
 
@@ -1007,7 +1046,10 @@ def _build_dry_run_components(num_frames: int = 16) -> tuple[Any, Any, list[dict
                         "vit_total_grids": t_grids,
                         "vit_encoded_grids": enc_grids,
                         "vit_cached_grids": cached_grids,
+                        "vit_encoded_tgrids": encoded_tgrids,
                         "kept_vis_tokens": kept_vis,
+                        "num_tgrids": t_grids,
+                        "kept_per_tgrid": kept_per_tgrid,
                         "vit_ms": 1.0,
                         "prune_ms": 0.2 if use_stc else 0.0,
                         "prefill_ms": 2.0,

@@ -164,10 +164,14 @@ def test_evaluate_stc_passes_kwargs_and_tracks_vit_cache() -> None:
     assert records[1]["is_cold"] is False
     assert records[0]["total_vis_tokens"] == 64
     assert records[0]["kept_vis_tokens"] == 16
+    assert records[0]["num_tgrids"] == 8
+    assert len(records[0]["kept_per_tgrid"]) == 8
+    assert sum(records[0]["kept_per_tgrid"]) == 16
     assert records[0]["actual_retention_ratio"] == pytest.approx(0.25)
     assert records[0]["vit_total_grids"] == 8
     assert records[0]["vit_encoded_grids"] == 5  # 4 keyframes + 1 dynamic non-keyframe
     assert records[0]["vit_cached_grids"] == 3
+    assert len(records[0]["vit_encoded_tgrids"]) == 5
     assert summary["vit_cache_reuse_ratio"] == pytest.approx(3.0 / 8.0)
 
     # STC_PrunerOnly forces cacher_strategy="none" (0 cached grids).
@@ -182,6 +186,8 @@ def test_evaluate_stc_passes_kwargs_and_tracks_vit_cache() -> None:
     )
     assert rec_po[0]["cacher_strategy"] == "none"
     assert rec_po[0]["vit_cached_grids"] == 0
+    assert rec_po[0]["vit_encoded_tgrids"] == list(range(8))
+    assert sum(rec_po[0]["kept_per_tgrid"]) == rec_po[0]["kept_vis_tokens"]
     assert sum_po["vit_cache_reuse_ratio"] == pytest.approx(0.0)
 
 

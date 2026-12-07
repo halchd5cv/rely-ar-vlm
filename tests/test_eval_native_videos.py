@@ -18,6 +18,7 @@ from research.visual_memory.compare_runs import compare_prediction_files  # noqa
 from research.visual_memory.eval_native_videos import (  # noqa: E402
     _build_dry_run_components,
     _build_timestamps_from_grid,
+    _compute_kept_per_tgrid,
     _infer_kept_visual_tokens,
     evaluate_native_videos_items,
     main as eval_native_videos_main,
@@ -36,6 +37,13 @@ def test_select_uniform_temporal_indices_and_grid_timestamps() -> None:
     assert ts[:8].tolist() == [0.0] * 8
     assert ts[8:16].tolist() == [1.0] * 8
     assert ts[16:24].tolist() == [2.0] * 8
+
+    n_tg, counts = _compute_kept_per_tgrid(24, np.array([0, 7, 16, 23], dtype=np.int64), np.array([[3, 4, 2]]))
+    assert n_tg == 3
+    assert counts == [2, 0, 2]
+    n_tg_full, counts_full = _compute_kept_per_tgrid(24, None, np.array([[3, 4, 2]]))
+    assert n_tg_full == 3
+    assert counts_full == [8, 8, 8]
 
 
 def test_infer_kept_visual_tokens_uses_native_stats_and_out_seq_len() -> None:
@@ -70,6 +78,9 @@ def test_evaluate_native_videos_streaming_uniform_and_non_finite() -> None:
     assert len(rec_s) == 2
     assert seen_calls[0]["method"] == "StreamingZeroProbe"
     assert rec_s[0]["kept_vis_tokens"] == 16
+    assert rec_s[0]["num_tgrids"] == 8
+    assert len(rec_s[0]["kept_per_tgrid"]) == 8
+    assert sum(rec_s[0]["kept_per_tgrid"]) == rec_s[0]["kept_vis_tokens"]
     assert rec_s[0]["actual_retention_ratio"] == pytest.approx(0.25)
     assert sum_s["mean_kept_vis_tokens"] == pytest.approx(16.0)
 
@@ -83,6 +94,8 @@ def test_evaluate_native_videos_streaming_uniform_and_non_finite() -> None:
         load_pil_frames=False,
     )
     assert rec_u[0]["kept_vis_tokens"] == 32
+    assert rec_u[0]["num_tgrids"] == 8
+    assert sum(rec_u[0]["kept_per_tgrid"]) == 32
     assert sum_u["mean_actual_retention_ratio"] == pytest.approx(0.50)
 
     def nan_forward(**kwargs: Any) -> Any:
