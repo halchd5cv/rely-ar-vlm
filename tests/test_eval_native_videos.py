@@ -20,12 +20,15 @@ from research.visual_memory.eval_native_videos import (  # noqa: E402
     _build_timestamps_from_grid,
     _compute_kept_per_tgrid,
     _infer_kept_visual_tokens,
+    _infer_post_merge_hw,
     build_4d_causal_logw_attention_mask_np,
+    effective_method_label,
     evaluate_native_videos_items,
     main as eval_native_videos_main,
     merge_dropped_into_kept_intra_tgrid_np,
     select_uniform_temporal_indices_np,
 )
+from research.visual_memory.run_probes import select_streaming_zero_probe  # noqa: E402
 
 
 def test_select_uniform_temporal_indices_and_grid_timestamps() -> None:
@@ -255,3 +258,70 @@ def test_zero_bias_control_preserves_merge_budget_and_causality(tmp_path: Path) 
     mask = build_4d_causal_logw_attention_mask_np(5, [0, 2], np.ones(2))
     assert np.all(mask[0, 0][np.tril_indices(5)] == 0)
     assert np.all(mask[0, 0][np.triu_indices(5, 1)] < -1e8)
+
+
+def test_spatial_coverage_selector_covers_all_2x2_blocks_and_is_strict_causal() -> None:
+    # 2 frames x (6x10 = 60 tokens per frame = 120 tokens), budget=30 (avg 15/frame = 15 2x2 blocks).
+    # Create a clumped frame where top-left blocks have strong orthogonal anomalies and rest are mild.
+    rng = np.random.default_rng(123)
+    feats = np.tile(np.array([1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], dtype=np.float32), (120, 1))
+    feats += rng.normal(0.0, 0.01, size=feats.shape).astype(np.float32)
+    # Clump high orthogonal signals inside top-left 2x2 block (rows 0..1, cols 0..1) on both frames.
+    for f_off in (0, 60):
+        for y in (0, 1):
+            for x in (0, 1):
+                idx = f_off + y * 10 + x
+                feats[idx] = 0.0
+                feats[idx, 1 + (y * 2 + x)] = 5.0
+    ts = np.repeat(np.array([0.0, 1.0], dtype=np.float32), 60)
+
+    kept_base = select_streaming_zero_probe(feats, ts, budget=30, spatial_block_size=0)
+    kept_base_default = select_streaming_zero_probe(feats, ts, budget=30)
+    assert np.array_equal(kept_base, kept_base_default)
+
+    kept_sp = select_streaming_zero_probe(
+        feats, ts, budget=30, spatial_block_size=2, spatial_grid_hw=(6, 10)
+    )
+    assert kept_sp.size == 30
+
+    # Verify all 15 2x2 blocks are covered on frame 0 and frame 1 with spatial_block_size=2.
+    for f_idx in (0, 1):
+        sub_sp = kept_sp[(kept_sp >= f_idx * 60) & (kept_sp < (f_idx + 1) * 60)] - f_idx * 60
+        blocks_sp = {((int(p) // 10) // 2, (int(p) % 10) // 2) for p in sub_sp}
+        assert len(blocks_sp) == 15
+
+    # Strict causality: identical prefix produces identical kept indices at the end of frame 0,
+    # even when frame 1 differs completely.
+    feats_alt = feats.copy()
+    feats_alt[60:] = rng.normal(size=(60, 8)).astype(np.float32)
+    kept_p1 = select_streaming_zero_probe(
+        feats[:60], ts[:60], budget=15, spatial_block_size=2, spatial_grid_hw=(6, 10)
+    )
+    kept_p2 = select_streaming_zero_probe(
+        feats_alt[:60], ts[:60], budget=15, spatial_block_size=2, spatial_grid_hw=(6, 10)
+    )
+    assert np.array_equal(kept_p1, kept_p2)
+
+
+def test_spatial_block_size_cli_dry_run_and_helpers(tmp_path: Path) -> None:
+    assert effective_method_label("StreamingZeroProbe", "hard_drop", 0) == "StreamingZeroProbe"
+    assert effective_method_label("StreamingZeroProbe", "hard_drop", 2) == "StreamingZeroProbe_spatial2x2"
+    assert effective_method_label("StreamingZeroProbe", "merge_with_logw", 2) == "StreamingZeroProbe_spatial2x2_merge_with_logw"
+    assert _infer_post_merge_hw(3840, np.array([[64, 12, 20]], dtype=np.int64)) == (6, 10)
+    assert _infer_post_merge_hw(64, np.array([[8, 4, 2]], dtype=np.int64)) == (4, 2)
+
+    out_sp = tmp_path / "spatial_025"
+    assert eval_native_videos_main(
+        [
+            "--mode", "dry-run",
+            "--method", "StreamingZeroProbe",
+            "--budget-ratio", "0.25",
+            "--spatial-block-size", "2",
+            "--out-dir", str(out_sp),
+        ]
+    ) == 0
+    summary = json.loads((out_sp / "summary.json").read_text(encoding="utf-8"))
+    assert summary["method"] == "StreamingZeroProbe_spatial2x2"
+    assert summary["spatial_block_size"] == 2
+    rows = [json.loads(l) for l in (out_sp / "predictions.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()]
+    assert all(r["method"] == "StreamingZeroProbe_spatial2x2" and r["spatial_block_size"] == 2 for r in rows)

@@ -121,6 +121,21 @@ def _evict_keep_pos_torch(
     return keep_pos[torch.argsort(buf_indices[keep_pos], stable=True)]
 
 
+def _compute_spatial_block_ids_np(h: int, w: int, block_size: int) -> tuple[np.ndarray, int]:
+    """Maps row-major ``(h, w)`` grid positions to ``block_size x block_size`` block IDs."""
+    b = int(block_size)
+    if h <= 0 or w <= 0:
+        raise ValueError(f"spatial_grid_hw dimensions must be positive, got {(h, w)}")
+    if b <= 0:
+        raise ValueError(f"block_size must be positive, got {b}")
+    num_bx = (w + b - 1) // b
+    num_by = (h + b - 1) // b
+    ys = np.arange(h, dtype=np.int64)[:, None]
+    xs = np.arange(w, dtype=np.int64)[None, :]
+    block_ids = ((ys // b) * num_bx + (xs // b)).reshape(-1)
+    return block_ids, int(num_by * num_bx)
+
+
 class StreamingVisualMemoryBuffer:
     """Strict-causal bounded visual memory buffer supporting frame-by-frame online ingestion.
 
@@ -138,13 +153,32 @@ class StreamingVisualMemoryBuffer:
         use_frame_anchor: bool = True,
         use_neutral_frame0: bool = True,
         balanced_tie_break: bool = True,
+        spatial_block_size: int = 0,
+        spatial_grid_hw: tuple[int, int] | None = None,
     ) -> None:
+        if int(spatial_block_size) < 0:
+            raise ValueError(f"spatial_block_size must be >= 0, got {spatial_block_size}")
         self.capacity = int(capacity)
         self.decay = float(decay)
         self.use_intra_frame_dedup = bool(use_intra_frame_dedup)
         self.use_frame_anchor = bool(use_frame_anchor)
         self.use_neutral_frame0 = bool(use_neutral_frame0)
         self.balanced_tie_break = bool(balanced_tie_break)
+        self.spatial_block_size = int(spatial_block_size)
+        if spatial_grid_hw is not None:
+            gh, gw = int(spatial_grid_hw[0]), int(spatial_grid_hw[1])
+            if gh <= 0 or gw <= 0:
+                raise ValueError(f"spatial_grid_hw dimensions must be positive, got {spatial_grid_hw}")
+            self.spatial_grid_hw: tuple[int, int] | None = (gh, gw)
+        else:
+            self.spatial_grid_hw = None
+        self._block_ids_np: np.ndarray | None = None
+        self._block_ids_torch: Any = None
+        self._num_spatial_blocks: int = 0
+        if self.spatial_block_size > 0 and self.spatial_grid_hw is not None:
+            self._block_ids_np, self._num_spatial_blocks = _compute_spatial_block_ids_np(
+                self.spatial_grid_hw[0], self.spatial_grid_hw[1], self.spatial_block_size
+            )
 
         self._is_torch: bool | None = None
         self._dim: int | None = None
@@ -282,6 +316,24 @@ class StreamingVisualMemoryBuffer:
             scores = 0.45 * novelty + 0.30 * motion + 0.25 * distinct
             order_f = torch.argsort(cur_idx, stable=True)
             order_f = order_f[torch.argsort(-scores[order_f], stable=True)]
+            if self.spatial_block_size > 0:
+                if self.spatial_grid_hw is None:
+                    raise ValueError("spatial_grid_hw must be provided when spatial_block_size > 0")
+                exp_m = int(self.spatial_grid_hw[0]) * int(self.spatial_grid_hw[1])
+                if m != exp_m:
+                    raise ValueError(f"Frame token count m={m} does not match spatial_grid_hw={self.spatial_grid_hw}")
+                if self._block_ids_torch is None or self._block_ids_torch.device != device:
+                    self._block_ids_torch = torch.as_tensor(self._block_ids_np, device=device, dtype=torch.long)
+                rank_in_f = torch.arange(m, device=device, dtype=torch.long)
+                min_block_rank = torch.full((self._num_spatial_blocks,), m, device=device, dtype=torch.long)
+                ordered_bids = self._block_ids_torch[order_f]
+                min_block_rank.scatter_reduce_(0, ordered_bids, rank_in_f, reduce="amin", include_self=True)
+                is_block_rep = torch.zeros(m, device=device, dtype=torch.bool)
+                is_block_rep[order_f] = rank_in_f == min_block_rank[ordered_bids]
+                # Tier separation: block representatives in [2.0, 3.0], intra-block extras in [0.0, 1.0].
+                scores = scores + is_block_rep.to(torch.float32) * 2.0
+                order_f = torch.argsort(cur_idx, stable=True)
+                order_f = order_f[torch.argsort(-scores[order_f], stable=True)]
             cur_slots = torch.empty(m, device=device, dtype=torch.long)
             cur_slots[order_f] = torch.arange(m, device=device, dtype=torch.long)
 
@@ -378,6 +430,22 @@ class StreamingVisualMemoryBuffer:
 
         scores_np = (0.45 * novelty_np + 0.30 * motion_np + 0.25 * distinct_np).astype(np.float32)
         order_f = np.lexsort((cur_idx_np, -scores_np))
+        if self.spatial_block_size > 0:
+            if self.spatial_grid_hw is None:
+                raise ValueError("spatial_grid_hw must be provided when spatial_block_size > 0")
+            exp_m = int(self.spatial_grid_hw[0]) * int(self.spatial_grid_hw[1])
+            if m != exp_m:
+                raise ValueError(f"Frame token count m={m} does not match spatial_grid_hw={self.spatial_grid_hw}")
+            assert self._block_ids_np is not None
+            is_block_rep_np = np.zeros(m, dtype=bool)
+            seen_blocks = np.zeros(self._num_spatial_blocks, dtype=bool)
+            for pos in order_f:
+                bid = int(self._block_ids_np[pos])
+                if not seen_blocks[bid]:
+                    seen_blocks[bid] = True
+                    is_block_rep_np[pos] = True
+            scores_np = (scores_np + is_block_rep_np.astype(np.float32) * 2.0).astype(np.float32)
+            order_f = np.lexsort((cur_idx_np, -scores_np))
         cur_slots_np = np.empty(m, dtype=np.int64)
         cur_slots_np[order_f] = np.arange(m, dtype=np.int64)
 
@@ -435,13 +503,16 @@ def select_streaming_zero_probe(
     use_frame_anchor: bool = True,
     use_neutral_frame0: bool = True,
     balanced_tie_break: bool = True,
+    spatial_block_size: int = 0,
+    spatial_grid_hw: tuple[int, int] | None = None,
 ) -> np.ndarray:
     """Strict-causal streaming visual token selector with an O(budget) buffer.
 
     Accepts either a GPU/CPU ``torch.Tensor`` or a ``np.ndarray``. Uses neutral
     frame-0 priors, causal intra-frame duplicate suppression, per-frame top-1
-    anchor protection, and balanced slot tie-breaking (default ``decay=1.0``)
-    with earlier global indices winning exact ties when anchors exceed capacity.
+    anchor protection, optional intra-frame spatial-block coverage priority, and
+    balanced slot tie-breaking (default ``decay=1.0``) with earlier global
+    indices winning exact ties when anchors exceed capacity.
     """
     n = int(vis_tokens.shape[0])
     if n == 0 or budget <= 0:
@@ -458,6 +529,8 @@ def select_streaming_zero_probe(
         use_frame_anchor=use_frame_anchor,
         use_neutral_frame0=use_neutral_frame0,
         balanced_tie_break=balanced_tie_break,
+        spatial_block_size=spatial_block_size,
+        spatial_grid_hw=spatial_grid_hw,
     )
 
     # Fast contiguous frame slicing avoids per-frame full-tensor nonzero scans.

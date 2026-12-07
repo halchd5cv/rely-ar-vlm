@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import sys
 import time
 from contextlib import nullcontext
@@ -50,11 +51,45 @@ VALID_METHODS = ("StreamingZeroProbe", "UniformTemporalPruner", "FullVideoNative
 VALID_MERGE_MODES = ("hard_drop", "merge_only", "merge_zero_bias", "merge_with_logw")
 
 
-def effective_method_label(method: str, merge_mode: str = "hard_drop") -> str:
-    """Returns record/summary method label, keeping ``hard_drop`` backward-compatible."""
+def effective_method_label(
+    method: str,
+    merge_mode: str = "hard_drop",
+    spatial_block_size: int = 0,
+) -> str:
+    """Returns record/summary method label, keeping defaults backward-compatible."""
+    base = str(method)
+    b = int(spatial_block_size)
+    if b > 0 and method == "StreamingZeroProbe":
+        base = f"{base}_spatial{b}x{b}"
     if merge_mode == "hard_drop" or method == "FullVideoNative":
-        return str(method)
-    return f"{method}_{merge_mode}"
+        return base
+    return f"{base}_{merge_mode}"
+
+
+def _infer_post_merge_hw(total_vis: int, video_grid_thw: Any) -> tuple[int, int] | None:
+    """Infers post-merge ``(H, W)`` per temporal grid from ``video_grid_thw``."""
+    if (
+        total_vis <= 0
+        or video_grid_thw is None
+        or getattr(video_grid_thw, "ndim", 0) < 2
+        or int(video_grid_thw.shape[0]) != 1
+    ):
+        return None
+    t_raw, h_raw, w_raw = (
+        int(x.item()) if hasattr(x, "item") else int(x)
+        for x in video_grid_thw[0, :3]
+    )
+    if t_raw <= 0 or h_raw <= 0 or w_raw <= 0 or total_vis % t_raw != 0:
+        return None
+    per_grid = total_vis // t_raw
+    raw_area = h_raw * w_raw
+    if raw_area < per_grid or raw_area % per_grid != 0:
+        return None
+    ratio = raw_area // per_grid
+    s = math.isqrt(ratio)
+    if s * s != ratio or h_raw % s != 0 or w_raw % s != 0:
+        return None
+    return (h_raw // s, w_raw // s)
 
 
 def select_uniform_temporal_indices_np(total_tokens: int, budget: int) -> np.ndarray:
@@ -323,6 +358,7 @@ def _run_native_videos_forward(
     decay: float,
     merge_mode: str = "hard_drop",
     merge_threshold: float = 0.5,
+    spatial_block_size: int = 0,
     dtype: Any,
     tokenizer: Any,
 ) -> Any:
@@ -387,11 +423,21 @@ def _run_native_videos_forward(
         if target_budget < total_vis:
             if method == "StreamingZeroProbe":
                 timestamps = _build_timestamps_from_grid(total_vis, video_grid_thw)
+                spatial_hw = None
+                if int(spatial_block_size) > 0:
+                    spatial_hw = _infer_post_merge_hw(total_vis, video_grid_thw)
+                    if spatial_hw is None:
+                        raise ValueError(
+                            f"Cannot infer post-merge (H, W) for spatial_block_size={spatial_block_size} "
+                            f"from total_vis={total_vis}, video_grid_thw={video_grid_thw!r}"
+                        )
                 kept_np = select_streaming_zero_probe(
                     inputs_embeds[0, vis_mask],
                     timestamps,
                     budget=target_budget,
                     decay=float(decay),
+                    spatial_block_size=int(spatial_block_size),
+                    spatial_grid_hw=spatial_hw,
                 )
             else:  # UniformTemporalPruner
                 kept_np = select_uniform_temporal_indices_np(total_vis, target_budget)
@@ -506,6 +552,7 @@ def evaluate_native_videos_items(
     decay: float = 1.0,
     merge_mode: str = "hard_drop",
     merge_threshold: float = 0.5,
+    spatial_block_size: int = 0,
     use_submods: bool = True,
     load_pil_frames: bool = True,
     dtype: Any = None,
@@ -515,7 +562,9 @@ def evaluate_native_videos_items(
         raise ValueError(f"Unsupported method {method!r}; expected one of {VALID_METHODS}")
     if merge_mode not in VALID_MERGE_MODES:
         raise ValueError(f"Unsupported merge_mode {merge_mode!r}; expected one of {VALID_MERGE_MODES}")
-    eff_method = effective_method_label(method, merge_mode)
+    if int(spatial_block_size) < 0:
+        raise ValueError(f"spatial_block_size must be >= 0, got {spatial_block_size}")
+    eff_method = effective_method_label(method, merge_mode, spatial_block_size=int(spatial_block_size))
 
     tokenizer = processor.tokenizer
     option_token_ids = {
@@ -593,6 +642,7 @@ def evaluate_native_videos_items(
                     decay=float(decay),
                     merge_mode=str(merge_mode),
                     merge_threshold=float(merge_threshold),
+                    spatial_block_size=int(spatial_block_size),
                     dtype=dtype,
                     tokenizer=tokenizer,
                 )
@@ -607,6 +657,7 @@ def evaluate_native_videos_items(
                     decay=float(decay),
                     merge_mode=str(merge_mode),
                     merge_threshold=float(merge_threshold),
+                    spatial_block_size=int(spatial_block_size),
                 )
 
             if has_cuda:
@@ -698,6 +749,7 @@ def evaluate_native_videos_items(
                     "is_cold": bool(is_cold),
                     "token_cap": token_cap,
                     "decay": float(decay),
+                    "spatial_block_size": int(spatial_block_size),
                 }
             )
 
@@ -730,6 +782,7 @@ def evaluate_native_videos_items(
         "non_finite_count": int(sum(1 for r in records if r["non_finite_logits"])),
         "token_cap": token_cap,
         "decay": float(decay),
+        "spatial_block_size": int(spatial_block_size),
     }
     return records, summary
 
@@ -795,6 +848,7 @@ def _build_dry_run_components(num_frames: int = 16) -> tuple[Any, Any, list[dict
             decay = float(kwargs.get("decay", 1.0))
             merge_mode = str(kwargs.get("merge_mode", "hard_drop"))
             merge_threshold = float(kwargs.get("merge_threshold", 0.5))
+            spatial_block_size = int(kwargs.get("spatial_block_size", 0))
 
             kept_idx_trace: np.ndarray | None = None
             merged_dropped = 0
@@ -808,7 +862,15 @@ def _build_dry_run_components(num_frames: int = 16) -> tuple[Any, Any, list[dict
                 vis_feats = rng.normal(size=(n_vis, 16)).astype(np.float32)
                 if method == "StreamingZeroProbe":
                     ts = _build_timestamps_from_grid(n_vis, thw)
-                    kept_idx = select_streaming_zero_probe(vis_feats, ts, budget=target, decay=decay)
+                    spatial_hw = _infer_post_merge_hw(n_vis, thw) if spatial_block_size > 0 else None
+                    kept_idx = select_streaming_zero_probe(
+                        vis_feats,
+                        ts,
+                        budget=target,
+                        decay=decay,
+                        spatial_block_size=spatial_block_size,
+                        spatial_grid_hw=spatial_hw,
+                    )
                     kept_vis = int(kept_idx.size)
                 else:
                     kept_idx = select_uniform_temporal_indices_np(n_vis, target)
@@ -931,6 +993,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument("--decay", type=float, default=1.0, help="StreamingZeroProbe decay factor")
     parser.add_argument(
+        "--spatial-block-size",
+        type=int,
+        default=0,
+        help="Optional 2D block size (e.g. 2 for 2x2) prioritizing intra-grid spatial coverage (0 disables)",
+    )
+    parser.add_argument(
         "--merge-mode",
         choices=list(VALID_MERGE_MODES),
         default="hard_drop",
@@ -965,6 +1033,7 @@ def main(argv: list[str] | None = None) -> int:
             decay=float(args.decay),
             merge_mode=str(args.merge_mode),
             merge_threshold=float(args.merge_threshold),
+            spatial_block_size=int(args.spatial_block_size),
             use_submods=False,
             load_pil_frames=False,
         )
@@ -1022,6 +1091,7 @@ def main(argv: list[str] | None = None) -> int:
         decay=float(args.decay),
         merge_mode=str(args.merge_mode),
         merge_threshold=float(args.merge_threshold),
+        spatial_block_size=int(args.spatial_block_size),
         use_submods=True,
         load_pil_frames=True,
         dtype=torch_dtype,
