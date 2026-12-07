@@ -834,12 +834,15 @@ class VideoMemCompEngine:
             last_hidden = norm_fn(last_hidden)
         logits = lm_head(last_hidden[:, -1:, :])
 
-        final_kv_mean = float(sum(_cache_get_seq_len(pkv, i) for i in range(num_layers))) / float(max(1, num_layers))
+        layer_lens_final = [_cache_get_seq_len(pkv, i) for i in range(num_layers)]
+        final_kv_mean = float(sum(layer_lens_final)) / float(max(1, num_layers))
+        final_kv_max = int(max(layer_lens_final)) if layer_lens_final else 0
         stats = {
             **stage1_stats,
             "kv_compress_calls": int(kv_compress_calls),
             "kv_evicted_tokens": float(kv_evicted_total),
             "final_kv_tokens_mean": float(final_kv_mean),
+            "max_layer_kv_len": int(final_kv_max),
         }
         return {
             "logits": logits,
@@ -1095,6 +1098,7 @@ def evaluate_videomemcomp_items(
             intra_dropped = int(vmc_stats.get("intra_dropped_tokens", 0))
             kv_compress_calls = int(vmc_stats.get("kv_compress_calls", 0))
             kv_evicted_tokens = float(vmc_stats.get("kv_evicted_tokens", 0.0))
+            max_layer_kv_len = int(vmc_stats.get("max_layer_kv_len", round(float(vmc_stats.get("final_kv_tokens_mean", 0.0)))))
 
             if use_vmc and total_vis_tokens > 0 and kept_vis_tokens >= total_vis_tokens and not warned_no_compression:
                 print(
@@ -1148,6 +1152,7 @@ def evaluate_videomemcomp_items(
                     "intra_dropped_tokens": int(intra_dropped),
                     "kv_compress_calls": int(kv_compress_calls),
                     "kv_evicted_tokens": float(kv_evicted_tokens),
+                    "max_layer_kv_len": int(max_layer_kv_len),
                     "wall_ms": float(wall_ms),
                     "forward_ms": float(forward_ms),
                     "peak_gpu_mib": float(peak_gpu_mib),
@@ -1179,6 +1184,8 @@ def evaluate_videomemcomp_items(
         "mean_intra_dropped_tokens": float(np.mean([r["intra_dropped_tokens"] for r in records])) if n else 0.0,
         "total_kv_compress_calls": int(sum(r["kv_compress_calls"] for r in records)),
         "mean_kv_evicted_tokens": float(np.mean([r["kv_evicted_tokens"] for r in records])) if n else 0.0,
+        "mean_max_layer_kv_len": float(np.mean([r["max_layer_kv_len"] for r in records])) if n else 0.0,
+        "max_layer_kv_len": int(max(r["max_layer_kv_len"] for r in records)) if n else 0,
         "mean_wall_ms": float(np.mean([r["wall_ms"] for r in records])) if n else 0.0,
         "mean_forward_ms": float(np.mean([r["forward_ms"] for r in records])) if n else 0.0,
         "max_peak_gpu_mib": float(max(r["peak_gpu_mib"] for r in records)) if n else 0.0,
@@ -1371,7 +1378,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument("--drop-threshold", type=float, default=0.5, help="Inter-frame cosine drop threshold")
     parser.add_argument("--in-frame-threshold", type=float, default=0.75, help="Intra-frame bipartite merge threshold")
-    parser.add_argument("--kv-budget-per-layer", type=int, default=6000, help="Stage-2 O(1) KV cache limit per layer")
+    parser.add_argument(
+        "--kv-budget-per-layer",
+        type=int,
+        default=6000,
+        help="Stage-2 O(1) KV cache per-layer trigger budget (checked before appending each video chunk; final chunk may transiently exceed)",
+    )
     parser.add_argument(
         "--budget-strategy",
         choices=list(VALID_BUDGET_STRATEGIES),

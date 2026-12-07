@@ -14,7 +14,11 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from research.visual_memory.compare_runs import compare_prediction_files, main as compare_runs_main  # noqa: E402
+from research.visual_memory.compare_runs import (  # noqa: E402
+    compare_prediction_files,
+    holm_bonferroni_adjust,
+    main as compare_runs_main,
+)
 from research.visual_memory.eval_stc import (  # noqa: E402
     _build_dry_run_components,
     _infer_kept_visual_tokens,
@@ -292,4 +296,15 @@ def test_compare_runs_supports_cross_budget_at_syntax(tmp_path: Path) -> None:
     report = json.loads(out_json.read_text(encoding="utf-8"))
     assert report["primary_budget"] == pytest.approx(0.50)
     assert report["comparisons"]["STC_vs_FullVideoNative"]["baseline_budget"] == pytest.approx(0.25)
+    assert "perm_p_holm" in report["comparisons"]["STC_vs_FullVideoNative"]
+    assert "Holm p" in report["markdown"]
     assert "`FullVideoNative` @ 0.25" in report["markdown"]
+
+
+def test_holm_bonferroni_adjust_monotonic_and_clamped() -> None:
+    adj = holm_bonferroni_adjust([0.04, 0.01, 0.20])
+    # Sorted: 0.01 * 3 = 0.03; 0.04 * 2 = 0.08; 0.20 * 1 = 0.20
+    assert adj == pytest.approx([0.08, 0.03, 0.20])
+    # Step-down monotonicity enforcement: 0.03 * 2 = 0.06 < 0.025 * 3 = 0.075 -> clamped to 0.075
+    adj_mono = holm_bonferroni_adjust([0.025, 0.03, 0.9])
+    assert adj_mono == pytest.approx([0.075, 0.075, 0.9])

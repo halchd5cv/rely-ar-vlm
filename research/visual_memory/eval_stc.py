@@ -264,6 +264,62 @@ def stc_prune_visual_tokens_np(
     return np.concatenate(kept_global, axis=0) if kept_global else np.empty((0,), dtype=np.int64)
 
 
+def select_dynamic_grid_indices_torch(
+    grid_patches: Any,
+    *,
+    cache_interval: int = 2,
+    update_token_ratio: float = 0.25,
+    metric: str = "cosine",
+) -> tuple[list[int], list[int]]:
+    """Device-native GPU/CPU version of ``select_dynamic_grid_indices_np`` without host copies."""
+    if metric not in VALID_SELECTOR_METRICS:
+        raise ValueError(f"Unsupported selector metric {metric!r}; expected {VALID_SELECTOR_METRICS}")
+    if cache_interval < 1:
+        raise ValueError(f"cache_interval must be >= 1, got {cache_interval}")
+    if not 0.0 < float(update_token_ratio) <= 1.0:
+        raise ValueError(f"update_token_ratio must be in (0, 1], got {update_token_ratio}")
+
+    t_grid = int(grid_patches.shape[0])
+    if t_grid <= 1 or cache_interval == 1 or float(update_token_ratio) >= 1.0:
+        ident = list(range(t_grid))
+        return ident, ident
+
+    keyframes = [t for t in range(t_grid) if t % cache_interval == 0]
+    non_keyframes = [t for t in range(t_grid) if t % cache_interval != 0]
+    if not non_keyframes:
+        ident = list(range(t_grid))
+        return ident, ident
+
+    patches_f = grid_patches.detach().float()
+    if patches_f.ndim == 2:
+        patches_f = patches_f.unsqueeze(1)
+    non_idx = torch.tensor(non_keyframes, device=patches_f.device, dtype=torch.long)
+    ref_idx = torch.tensor(
+        [(t // cache_interval) * cache_interval for t in non_keyframes],
+        device=patches_f.device,
+        dtype=torch.long,
+    )
+    cur = patches_f.index_select(0, non_idx)
+    ref = patches_f.index_select(0, ref_idx)
+
+    if metric == "cosine":
+        scores = F.cosine_similarity(cur, ref, dim=-1).mean(dim=-1)
+    elif metric == "dot":
+        scores = (cur * ref).sum(dim=-1).mean(dim=-1)
+    elif metric == "l1":
+        scores = -(cur - ref).abs().sum(dim=-1).mean(dim=-1)
+    else:  # l2
+        scores = -torch.linalg.vector_norm(cur - ref, ord=2, dim=-1).mean(dim=-1)
+
+    k_dyn = max(1, min(len(non_keyframes), int(len(non_keyframes) * float(update_token_ratio))))
+    _, top_rel = torch.topk(scores, k=k_dyn, largest=False)
+    dyn_selected = [non_keyframes[int(i)] for i in top_rel.tolist()]
+    encoded = sorted(set(keyframes) | set(dyn_selected))
+    encoded_set = set(encoded)
+    ref_map = [t if t in encoded_set else (t // cache_interval) * cache_interval for t in range(t_grid)]
+    return encoded, ref_map
+
+
 class STCEngine:
     """Native Transformers 4/5 implementation of STC (Cacher + Pruner)."""
 
@@ -343,8 +399,8 @@ class STCEngine:
             }
 
         pv_grids = pixel_values_videos.view(t_grid, patches_per_grid, -1)
-        encoded_idx, ref_map = select_dynamic_grid_indices_np(
-            pv_grids.detach().float().cpu().numpy(),
+        encoded_idx, ref_map = select_dynamic_grid_indices_torch(
+            pv_grids,
             cache_interval=self.cache_interval,
             update_token_ratio=self.update_token_ratio,
             metric=self.selector_metric,
@@ -497,6 +553,9 @@ def _run_native_stc_forward(
         if isinstance(tid, int) and tid >= 0:
             video_tid = tid
 
+    has_cuda = bool(torch is not None and torch.cuda.is_available())
+    if has_cuda:
+        torch.cuda.synchronize()
     t_vit0 = time.perf_counter()
     vit_stats = {"vit_total_grids": 0, "vit_encoded_grids": 0, "vit_cached_grids": 0}
     vis_mask = None
@@ -523,6 +582,8 @@ def _run_native_stc_forward(
         vis_feats = vis_feats.to(device=inputs_embeds.device, dtype=inputs_embeds.dtype)
         vis_mask = input_ids[0] == int(video_tid)
         inputs_embeds[0, vis_mask] = vis_feats
+    if has_cuda:
+        torch.cuda.synchronize()
     vit_ms = (time.perf_counter() - t_vit0) * 1000.0
 
     position_ids = _compute_video_rope_position_ids(
@@ -534,6 +595,8 @@ def _run_native_stc_forward(
         mm_token_type_ids=inputs.get("mm_token_type_ids"),
     )
 
+    if has_cuda:
+        torch.cuda.synchronize()
     t_prune0 = time.perf_counter()
     if use_stc and vis_mask is not None and bool(vis_mask.any()):
         num_grids = int(video_grid_thw[0, 0].item()) if video_grid_thw is not None else 1
@@ -549,8 +612,12 @@ def _run_native_stc_forward(
     else:
         comp_embeds, comp_attn, comp_pos = inputs_embeds, attention_mask, position_ids
         kept_vis_count = int(vis_mask.sum().item()) if vis_mask is not None else 0
+    if has_cuda:
+        torch.cuda.synchronize()
     prune_ms = (time.perf_counter() - t_prune0) * 1000.0
 
+    if has_cuda:
+        torch.cuda.synchronize()
     t_prefill0 = time.perf_counter()
     lm_out = submods["language_model"](
         inputs_embeds=comp_embeds,
@@ -560,6 +627,8 @@ def _run_native_stc_forward(
     )
     last_hidden = lm_out.last_hidden_state[:, -1:, :]
     logits = submods["lm_head"](last_hidden)
+    if has_cuda:
+        torch.cuda.synchronize()
     prefill_ms = (time.perf_counter() - t_prefill0) * 1000.0
 
     return type(

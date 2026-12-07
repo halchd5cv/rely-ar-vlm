@@ -45,6 +45,21 @@ def _parse_spec_with_budget(spec: str) -> tuple[Path, str, float | None]:
     return path, method_part, None
 
 
+def holm_bonferroni_adjust(p_values: Sequence[float]) -> list[float]:
+    """Applies step-down Holm-Bonferroni family-wise error correction."""
+    m = len(p_values)
+    if m == 0:
+        return []
+    indexed = sorted(enumerate(float(p) for p in p_values), key=lambda pair: pair[1])
+    adjusted = [0.0] * m
+    running_max = 0.0
+    for rank, (orig_idx, p_val) in enumerate(indexed):
+        scaled = min(1.0, max(0.0, p_val) * float(m - rank))
+        running_max = max(running_max, scaled)
+        adjusted[orig_idx] = float(running_max)
+    return adjusted
+
+
 def load_method_predictions(
     path: Path,
     method: str,
@@ -113,10 +128,7 @@ def compare_prediction_files(
     primary_answers = {k: str(primary_map[k]["answer"]).strip().upper() for k in sorted_keys}
 
     comparisons: dict[str, dict[str, Any]] = {}
-    md_lines = [
-        f"| Comparison (`{primary_method}` @ {eff_primary_budget:g}) | Mean ΔAcc | 95% Bootstrap CI | Perm. p-value | McNemar (`n10/n01`, p) |",
-        "|---|---:|---|---:|---:|",
-    ]
+    pending_rows: list[tuple[str, str, dict[str, Any], dict[str, Any]]] = []
 
     for spec_item in baseline_specs:
         if len(spec_item) == 3:
@@ -147,7 +159,7 @@ def compare_prediction_files(
         bs = grouped_paired_bootstrap(group_ids, primary_scores, base_scores, n_boot=n_boot, seed=seed)
         mc = exact_mcnemar_pvalue([x > 0.5 for x in primary_scores], [x > 0.5 for x in base_scores])
         comp_key = f"{primary_method}_vs_{base_method}"
-        comparisons[comp_key] = {
+        entry = {
             "baseline_file": str(base_path),
             "baseline_method": base_method,
             "baseline_budget": eff_base_budget,
@@ -157,10 +169,21 @@ def compare_prediction_files(
             "mcnemar": mc,
         }
         base_label = f"`{base_method}`" if eff_base_budget == eff_primary_budget else f"`{base_method}` @ {eff_base_budget:g}"
+        pending_rows.append((comp_key, base_label, entry, bs))
+
+    holm_pvals = holm_bonferroni_adjust([row[3]["p_value"] for row in pending_rows])
+    md_lines = [
+        f"| Comparison (`{primary_method}` @ {eff_primary_budget:g}) | Mean ΔAcc | 95% Bootstrap CI | Perm. p | Holm p | McNemar (`n10/n01`, p) |",
+        "|---|---:|---|---:|---:|---:|",
+    ]
+    for (comp_key, base_label, entry, bs), p_holm in zip(pending_rows, holm_pvals):
+        entry["perm_p_holm"] = float(p_holm)
+        comparisons[comp_key] = entry
+        mc = entry["mcnemar"]
         md_lines.append(
             f"| vs {base_label} | {bs['mean_delta']:+.3f} | "
             f"[{bs['ci_low']:+.3f}, {bs['ci_high']:+.3f}] | {bs['p_value']:.4f} | "
-            f"{int(mc['n10_a_only'])} / {int(mc['n01_b_only'])}, p={mc['p_value']:.4f} |"
+            f"{p_holm:.4f} | {int(mc['n10_a_only'])} / {int(mc['n01_b_only'])}, p={mc['p_value']:.4f} |"
         )
 
     return {
