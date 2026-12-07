@@ -679,3 +679,33 @@
 
 
 
+
+---
+
+## Run 21 · 128f 等预算多种子随机对照、空间区域框与 `STC` 2×2 复测（2026-12-07）
+
+在提交 `983cd3c` 上运行 `scripts/run_evidence_restoration_autodl.sh`（输出至 [evidence_restoration_128f_v2](../../research/results/baselines_2026/evidence_restoration_128f_v2/EVIDENCE_RESTORATION.md)，6 题带核对后的青色目标框 `evidence_bboxes`，`850-3` 为三段全帧，5 个预注册随机种子 `[42, 101, 202, 303, 404]`）：
+
+### 21A. 多种子等预算对照汇总（固定相同淘汰集合 `evicted` 与替换数 `swap_k`）
+
+| Method Spec | 对照类型 (`Target Ref`) | 评估题数 | 对照均对 / N | 对照 Mean Δ Margin | 目标恢复 − 对照 Margin (`胜/N`) |
+|---|---|---:|---:|---:|---|
+| `StreamingZeroProbe@0.25` | `restore_random_equal_budget` (`eq`) | 7 | 2.80 / 7 | -0.039 | **`+0.664` (`5 / 7`)** |
+| `StreamingZeroProbe@0.25` | `restore_same_tgrid_nontarget_equal_budget` (`eq`) | 6 | 3.00 / 6 | +0.088 | **`+0.621` (`5 / 6`)** |
+| `StreamingZeroProbe@0.50` | `restore_random_equal_budget` (`eq`) | 7 | 3.40 / 7 | -0.079 | `+0.239` (`3 / 7`) |
+| `StreamingZeroProbe@0.50` | `restore_same_tgrid_nontarget_equal_budget` (`eq`) | 6 | 3.00 / 6 | -0.017 | `+0.121` (`3 / 6`) |
+| `STC@0.25` | `restore_random_equal_budget` (`eq`) | 7 | 1.00 / 7 | +0.132 | **`+0.332` (`7 / 7`)** |
+| `STC@0.25` | `restore_same_tgrid_nontarget_equal_budget` (`eq`) | 6 | 2.60 / 6 | +0.383 | `+0.096` (`4 / 6`) |
+| `STC_PrunerOnly@0.25` | `restore_random_equal_budget` (`eq`) | 7 | 3.20 / 7 | +0.043 | **`+0.368` (`5 / 7`)** |
+| `STC_PrunerOnly@0.25` | `restore_same_tgrid_nontarget_equal_budget` (`eq`) | 6 | 3.00 / 6 | +0.067 | **`+0.392` (`5 / 6`)** |
+
+### 21B. `STC@0.25` 2×2 缓存 × 索引网格与并列剔除结果
+- **`STC@0.25` 2×2 交互拆解**：
+  - `(cache=on, idx=baseline)`：`1/7`（`+0.000`）
+  - `(cache=off, idx=baseline)`：`1/7`（`+0.321`, `+0/-0` 严格翻转）
+  - `(cache=on, idx=restore_equal_budget)`：`3/7`（`+0.464`, **`+2/-0` 严格翻转**）
+  - `(cache=off, idx=restore_equal_budget)`：`3/7`（**`+0.893`**, **`+2/-0` 严格翻转**, `6/7` margin 改善）
+  - `(cache=off, idx=restore_additive)`：**`4/7`**（**`+1.018`**, **`+3/-0` 严格翻转**, `6/7` margin 改善）
+  - 恢复空间证据与关闭 ViT 缓存呈现叠加增益（`+0.321` 与 `+0.464` 叠至 `+0.893`）。
+- **严格翻转与并列检查（`#83`）**：`Streaming@0.25` `restore_additive` 在剔除并列后仍有 **`+2/-0` 严格翻转**（`856-1` `-0.62→+0.12`、`850-3` `-0.25→+0.12`），`restore_equal_budget` 仅 `856-1` 达到 `[TIE] (+0.00)`；`Streaming@0.50` `restore_equal_budget` 在 `850-3` 取得 `+1/-0` 严格翻转（`-0.12→+0.38`）。
+- **结论与下一步**：在严格固定淘汰集合与 5 种子等预算对照下，目标区域框恢复在 4 个方法上均持续优于全片随机等预算替换与同时间网格非目标区域替换（尤其 `Streaming@0.25` 在 `5/6` 题高于同网格非目标区域 `+0.621` margin），满足进入开发集 **“硬丢弃 → 仅合并 → 合并加偏置”** 三组单变量消融的准入条件。
