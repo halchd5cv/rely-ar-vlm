@@ -14,6 +14,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from research.visual_memory.run_evidence_restoration import (  # noqa: E402
+    _summarize_interventions,
     build_equal_budget_swap_plan,
     build_random_equal_budget_indices,
     build_restored_indices,
@@ -81,6 +82,7 @@ def test_matched_equal_budget_random_and_same_tgrid_nontarget_controls() -> None
     assert plan["restored_idx"].size == kept.size
 
     rand_eq = build_random_equal_budget_indices(kept, total_vis, ev, evicted, swap_k, seed=101)
+    assert rand_eq is not None
     assert rand_eq.size == kept.size
     assert set(rand_eq.tolist()) & set(evicted.tolist()) == set()
     assert set(rand_eq.tolist()) & {17, 20, 21} == set()
@@ -96,6 +98,72 @@ def test_matched_equal_budget_random_and_same_tgrid_nontarget_controls() -> None
     added_nt = set(nt_idx.tolist()) - set(kept.tolist())
     assert len(added_nt) == 3
     assert added_nt.issubset(set(ev_tgrid_all.tolist()) - set(ev.tolist()))
+
+
+def test_equal_budget_controls_return_none_when_pool_insufficient_and_summary_skips_mismatch() -> None:
+    # Only 2 non-target dropped tokens available in tgrid, while swap_k = 4 -> must return None.
+    kept_nt = np.array([0, 1, 2, 3, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25], dtype=np.int64)
+    ev_nt = np.array([26, 27, 28, 29], dtype=np.int64)
+    tgrid_all = np.arange(16, 32, dtype=np.int64)  # pool = {30, 31} -> size 2 < 4
+    plan = build_equal_budget_swap_plan(kept_nt, 32, ev_nt)
+    assert int(plan["added_ev"].size) == 4
+    assert build_same_tgrid_nontarget_equal_budget_indices(
+        kept_nt, ev_nt, tgrid_all, plan["evicted"], 4, seed=42
+    ) is None
+
+    # Full-video pool insufficient: total_vis=20, kept=14, ev=4 (all dropped) -> non-ev dropped=2 < 4.
+    kept_small = np.arange(14, dtype=np.int64)
+    ev_small = np.array([14, 15, 16, 17], dtype=np.int64)
+    plan_small = build_equal_budget_swap_plan(kept_small, 20, ev_small)
+    assert build_random_equal_budget_indices(
+        kept_small, 20, ev_small, plan_small["evicted"], 4, seed=42
+    ) is None
+
+    # _summarize_interventions skips budget-mismatched rows and counts beats_all_seeds.
+    fake_rows = [
+        {
+            "question_id": "q_valid",
+            "method_spec": "M@0.25",
+            "interventions": {
+                "baseline": {"correct": 0, "gt_margin": -0.5, "kept_vis_tokens": 100},
+                "restore_equal_budget": {"correct": 1, "gt_margin": 0.4, "kept_vis_tokens": 100},
+            },
+            "multi_seed_controls": {
+                "restore_same_tgrid_nontarget_equal_budget": {
+                    "mean_correct": 0.0,
+                    "mean_gt_margin": -0.2,
+                    "per_seed": [
+                        {"correct": 0, "gt_margin": -0.3, "kept_vis_tokens": 100},
+                        {"correct": 0, "gt_margin": -0.1, "kept_vis_tokens": 100},
+                    ],
+                }
+            },
+        },
+        {
+            "question_id": "q_mismatch",
+            "method_spec": "M@0.25",
+            "interventions": {
+                "baseline": {"correct": 0, "gt_margin": -0.5, "kept_vis_tokens": 100},
+                "restore_equal_budget": {"correct": 0, "gt_margin": -0.4, "kept_vis_tokens": 100},
+            },
+            "multi_seed_controls": {
+                "restore_same_tgrid_nontarget_equal_budget": {
+                    "mean_correct": 0.0,
+                    "mean_gt_margin": -0.1,
+                    "per_seed": [
+                        {"correct": 0, "gt_margin": -0.1, "kept_vis_tokens": 95},
+                        {"correct": 0, "gt_margin": -0.1, "kept_vis_tokens": 95},
+                    ],
+                }
+            },
+        },
+    ]
+    summ = _summarize_interventions(fake_rows)
+    ctrl_sum = summ["M@0.25"]["multi_seed_controls"]["restore_same_tgrid_nontarget_equal_budget"]
+    assert ctrl_sum["evaluated_cases"] == 1
+    assert ctrl_sum["skipped_budget_mismatch_seeds"] == 2
+    assert ctrl_sum["cases_target_beats_all_seeds"] == 1
+    assert ctrl_sum["mean_target_minus_control_margin"] == pytest.approx(0.6)
 
 
 def test_render_spatial_overlay_and_dry_run_cli(tmp_path: Path) -> None:

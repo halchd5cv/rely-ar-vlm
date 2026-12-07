@@ -13,11 +13,15 @@ OUT_DIR="${OUT_DIR:-$REPO_ROOT/research/results/baselines_2026/evidence_restorat
 QIDS="${QIDS:-850-1,845-3,856-1,850-3,646-2,621-2,857-1}"
 METHODS="${METHODS:-StreamingZeroProbe@0.25,StreamingZeroProbe@0.50,STC@0.25,STC_PrunerOnly@0.25}"
 SEEDS="${SEEDS:-42,101,202,303,404}"
+DRIFT_CHECK_REPEATS="${DRIFT_CHECK_REPEATS:-0}"
 MAX_OVERLAY_FRAMES="${MAX_OVERLAY_FRAMES:-4}"
 DTYPE="${DTYPE:-bfloat16}"
 ATTN_IMPL="${ATTN_IMPL:-sdpa}"
 
 cd "$REPO_ROOT"
+
+# Example #85 repeatability check on 850-1:
+#   DRIFT_CHECK_REPEATS=3 QIDS=850-1 OUT_DIR=.../drift_check_850_1 bash scripts/run_evidence_restoration_autodl.sh
 
 python -m research.visual_memory.run_evidence_restoration \
   --mode cloud \
@@ -27,6 +31,7 @@ python -m research.visual_memory.run_evidence_restoration \
   --qids "$QIDS" \
   --methods "$METHODS" \
   --seeds "$SEEDS" \
+  --drift-check-repeats "$DRIFT_CHECK_REPEATS" \
   --max-overlay-frames "$MAX_OVERLAY_FRAMES" \
   --dtype "$DTYPE" \
   --attn-impl "$ATTN_IMPL" \

@@ -215,8 +215,12 @@ def build_random_equal_budget_indices(
     swap_k: int,
     *,
     seed: int,
-) -> np.ndarray:
-    """Replaces the exact ``evicted`` set with ``swap_k`` random dropped non-evidence tokens."""
+) -> np.ndarray | None:
+    """Replaces the exact ``evicted`` set with ``swap_k`` random dropped non-evidence tokens.
+
+    Returns ``None`` if fewer than ``swap_k`` candidate tokens are available so equal
+    budget is never silently violated.
+    """
     kept = np.unique(np.asarray(kept_idx, dtype=np.int64))
     ev = np.unique(np.asarray(ev_idx, dtype=np.int64))
     evicted_arr = np.unique(np.asarray(evicted, dtype=np.int64))
@@ -226,12 +230,14 @@ def build_random_equal_budget_indices(
     all_idx = np.arange(int(total_vis), dtype=np.int64)
     forbidden = np.union1d(kept, ev)
     pool = np.setdiff1d(all_idx, forbidden, assume_unique=True)
-    pick_k = min(int(swap_k), int(pool.size))
-    if pick_k == 0:
-        return kept_remaining
+    if int(pool.size) < int(swap_k):
+        return None
     rng = np.random.default_rng(int(seed))
-    chosen = np.sort(rng.choice(pool, size=pick_k, replace=False).astype(np.int64))
-    return np.union1d(kept_remaining, chosen)
+    chosen = np.sort(rng.choice(pool, size=int(swap_k), replace=False).astype(np.int64))
+    out = np.union1d(kept_remaining, chosen)
+    if int(out.size) != int(kept.size):
+        raise ValueError(f"Equal-budget invariant violated: {out.size} != {kept.size}")
+    return out
 
 
 def build_same_tgrid_nontarget_equal_budget_indices(
@@ -243,19 +249,25 @@ def build_same_tgrid_nontarget_equal_budget_indices(
     *,
     seed: int,
 ) -> tuple[np.ndarray, int] | None:
-    """Replaces ``evicted`` with dropped tokens inside the same evidence t-grids outside ``ev_idx``."""
+    """Replaces ``evicted`` with ``swap_k`` dropped tokens in the same evidence t-grids outside ``ev_idx``.
+
+    Returns ``None`` if ``swap_k <= 0`` or fewer than ``swap_k`` non-target candidates
+    exist inside the evidence temporal grids.
+    """
     kept = np.unique(np.asarray(kept_idx, dtype=np.int64))
     ev = np.unique(np.asarray(ev_idx, dtype=np.int64))
     tgrid_all = np.unique(np.asarray(ev_tgrid_all_idx, dtype=np.int64))
     evicted_arr = np.unique(np.asarray(evicted, dtype=np.int64))
     kept_remaining = np.setdiff1d(kept, evicted_arr, assume_unique=True)
     pool = np.setdiff1d(tgrid_all, np.union1d(kept, ev), assume_unique=True)
-    if int(pool.size) == 0 or int(swap_k) <= 0:
+    if int(swap_k) <= 0 or int(pool.size) < int(swap_k):
         return None
-    pick_k = min(int(swap_k), int(pool.size))
     rng = np.random.default_rng(int(seed))
-    chosen = np.sort(rng.choice(pool, size=pick_k, replace=False).astype(np.int64))
-    return np.union1d(kept_remaining, chosen), int(pool.size)
+    chosen = np.sort(rng.choice(pool, size=int(swap_k), replace=False).astype(np.int64))
+    out = np.union1d(kept_remaining, chosen)
+    if int(out.size) != int(kept.size):
+        raise ValueError(f"Equal-budget invariant violated: {out.size} != {kept.size}")
+    return out, int(pool.size)
 
 
 def build_restored_indices(
@@ -468,17 +480,40 @@ def _summarize_interventions(case_rows: Sequence[dict[str, Any]]) -> dict[str, A
             for k in (r.get("multi_seed_controls") or {}).keys():
                 if k not in ctrl_names:
                     ctrl_names.append(k)
+            for k in (r.get("infeasible_controls") or {}).keys():
+                if k not in ctrl_names:
+                    ctrl_names.append(k)
 
         for c_name in ctrl_names:
             ref_key = "restore_additive" if c_name == "restore_random_additive" else "restore_equal_budget"
+            is_eq_ctrl = c_name in (
+                "restore_random_equal_budget",
+                "restore_same_tgrid_nontarget_equal_budget",
+            )
             eval_n = 0
+            infeasible_n = 0
+            skipped_mismatch = 0
             mean_accs: list[float] = []
             delta_vs_base: list[float] = []
             target_minus_ctrl: list[float] = []
+            beats_all_seeds = 0
             for r in rows:
+                if c_name in (r.get("infeasible_controls") or {}):
+                    infeasible_n += 1
+                    continue
                 ctrl = (r.get("multi_seed_controls") or {}).get(c_name)
                 if not ctrl or ctrl.get("mean_gt_margin") is None:
                     continue
+                base_kept = r["interventions"]["baseline"].get("kept_vis_tokens")
+                per_seed = ctrl.get("per_seed") or []
+                if is_eq_ctrl and base_kept is not None and per_seed:
+                    valid_seeds = [s for s in per_seed if s.get("kept_vis_tokens") == base_kept]
+                    skipped_mismatch += len(per_seed) - len(valid_seeds)
+                    if len(valid_seeds) < len(per_seed):
+                        continue
+                else:
+                    valid_seeds = per_seed
+
                 eval_n += 1
                 mean_accs.append(float(ctrl["mean_correct"]))
                 b_m = r["interventions"]["baseline"].get("gt_margin")
@@ -487,13 +522,19 @@ def _summarize_interventions(case_rows: Sequence[dict[str, Any]]) -> dict[str, A
                 t_m = r["interventions"].get(ref_key, {}).get("gt_margin")
                 if t_m is not None:
                     target_minus_ctrl.append(float(t_m) - float(ctrl["mean_gt_margin"]))
+                    seed_margins = [float(s["gt_margin"]) for s in valid_seeds if s.get("gt_margin") is not None]
+                    if seed_margins and all(float(t_m) - sm > 1e-6 for sm in seed_margins):
+                        beats_all_seeds += 1
             m_sum["multi_seed_controls"][c_name] = {
                 "evaluated_cases": eval_n,
+                "infeasible_cases": infeasible_n,
+                "skipped_budget_mismatch_seeds": skipped_mismatch,
                 "target_reference": ref_key,
                 "mean_correct_sum": float(sum(mean_accs)),
                 "mean_delta_gt_margin": float(np.mean(delta_vs_base)) if delta_vs_base else None,
                 "mean_target_minus_control_margin": float(np.mean(target_minus_ctrl)) if target_minus_ctrl else None,
                 "cases_target_beats_control": sum(1 for d in target_minus_ctrl if d > 1e-6),
+                "cases_target_beats_all_seeds": beats_all_seeds,
             }
 
         summary[m_spec] = m_sum
@@ -550,21 +591,26 @@ def _write_restoration_outputs(
             "",
             "## Multi-Seed Matched Control Summary",
             "",
-            "| Method Spec | Control | Target Ref | Evaluated | Mean Correct | Mean Δ GT Margin | Target − Control Margin (Win/N) |",
-            "|---|---|---|---:|---:|---:|---:|",
+            "| Method Spec | Control | Target Ref | Valid / Infeasible | Skipped Mismatch | Mean Correct | Mean Δ GT Margin | Target − Control (WinMean / WinAll) |",
+            "|---|---|---|---:|---:|---:|---:|---|",
         ]
     )
     for m_spec, m_st in agg.items():
         for c_name, c_st in m_st["multi_seed_controls"].items():
             dm_str = f"{c_st['mean_delta_gt_margin']:+.3f}" if c_st["mean_delta_gt_margin"] is not None else "—"
+            ev_n = c_st["evaluated_cases"]
+            inf_n = c_st.get("infeasible_cases", 0)
+            sk_n = c_st.get("skipped_budget_mismatch_seeds", 0)
             tm_str = (
-                f"{c_st['mean_target_minus_control_margin']:+.3f} ({c_st['cases_target_beats_control']}/{c_st['evaluated_cases']})"
+                f"{c_st['mean_target_minus_control_margin']:+.3f} "
+                f"({c_st['cases_target_beats_control']}/{ev_n} | all:{c_st.get('cases_target_beats_all_seeds', 0)}/{ev_n})"
                 if c_st["mean_target_minus_control_margin"] is not None
                 else "—"
             )
+            mc_str = f"{c_st['mean_correct_sum']:.2f}/{ev_n}" if ev_n > 0 else "—"
             md_lines.append(
-                f"| `{m_spec}` | `{c_name}` | `{c_st['target_reference']}` | {c_st['evaluated_cases']} | "
-                f"{c_st['mean_correct_sum']:.2f}/{c_st['evaluated_cases']} | {dm_str} | {tm_str} |"
+                f"| `{m_spec}` | `{c_name}` | `{c_st['target_reference']}` | {ev_n} / {inf_n} | {sk_n} | "
+                f"{mc_str} | {dm_str} | {tm_str} |"
             )
 
     md_lines.extend(
@@ -680,15 +726,43 @@ def run_interventions_with_evaluator(
             rand_eq_runs: list[dict[str, Any]] = []
             rand_add_runs: list[dict[str, Any]] = []
             nontarget_runs: list[dict[str, Any]] = []
+            infeasible_controls: dict[str, str] = {}
+            all_idx_arr = np.arange(total_vis, dtype=np.int64)
+            rand_eq_pool_size = int(
+                np.setdiff1d(all_idx_arr, np.union1d(kept_idx, ev_idx), assume_unique=True).size
+            )
             nontarget_pool_size: int | None = None
+            if bboxes is not None and len(bboxes) > 0:
+                nontarget_pool_size = int(
+                    np.setdiff1d(ev_tgrid_all_idx, np.union1d(kept_idx, ev_idx), assume_unique=True).size
+                )
+
+            if swap_k > 0 and rand_eq_pool_size < swap_k:
+                infeasible_controls["restore_random_equal_budget"] = (
+                    f"pool_size({rand_eq_pool_size}) < swap_k({swap_k})"
+                )
+            if nontarget_pool_size is not None:
+                if swap_k <= 0:
+                    infeasible_controls["restore_same_tgrid_nontarget_equal_budget"] = "swap_k == 0"
+                elif nontarget_pool_size < swap_k:
+                    infeasible_controls["restore_same_tgrid_nontarget_equal_budget"] = (
+                        f"pool_size({nontarget_pool_size}) < swap_k({swap_k})"
+                    )
 
             for sd in seed_list:
-                r_eq_idx = build_random_equal_budget_indices(
-                    kept_idx, total_vis, ev_idx, evicted, swap_k, seed=sd
-                )
-                r_eq_res = bundle["score_fn"](r_eq_idx, use_cached_vis=use_cached)
-                r_eq_res["seed"] = sd
-                rand_eq_runs.append(r_eq_res)
+                if "restore_random_equal_budget" not in infeasible_controls:
+                    r_eq_idx = build_random_equal_budget_indices(
+                        kept_idx, total_vis, ev_idx, evicted, swap_k, seed=sd
+                    )
+                    if r_eq_idx is not None:
+                        r_eq_res = bundle["score_fn"](r_eq_idx, use_cached_vis=use_cached)
+                        if int(r_eq_res["kept_vis_tokens"]) != int(kept_idx.size):
+                            raise ValueError(
+                                f"Budget mismatch on restore_random_equal_budget: "
+                                f"{r_eq_res['kept_vis_tokens']} != {kept_idx.size}"
+                            )
+                        r_eq_res["seed"] = sd
+                        rand_eq_runs.append(r_eq_res)
 
                 r_add_idx = build_restored_indices(
                     kept_idx, total_vis, ev_idx, mode="random_control", seed=sd
@@ -697,22 +771,30 @@ def run_interventions_with_evaluator(
                 r_add_res["seed"] = sd
                 rand_add_runs.append(r_add_res)
 
-                if bboxes is not None and len(bboxes) > 0:
+                if (
+                    nontarget_pool_size is not None
+                    and "restore_same_tgrid_nontarget_equal_budget" not in infeasible_controls
+                ):
                     nt_out = build_same_tgrid_nontarget_equal_budget_indices(
                         kept_idx, ev_idx, ev_tgrid_all_idx, evicted, swap_k, seed=sd
                     )
                     if nt_out is not None:
                         nt_idx, pool_sz = nt_out
-                        nontarget_pool_size = pool_sz
                         nt_res = bundle["score_fn"](nt_idx, use_cached_vis=use_cached)
+                        if int(nt_res["kept_vis_tokens"]) != int(kept_idx.size):
+                            raise ValueError(
+                                f"Budget mismatch on restore_same_tgrid_nontarget_equal_budget: "
+                                f"{nt_res['kept_vis_tokens']} != {kept_idx.size}"
+                            )
                         nt_res["seed"] = sd
                         nt_res["pool_size"] = pool_sz
                         nontarget_runs.append(nt_res)
 
             multi_seed_controls: dict[str, Any] = {
-                "restore_random_equal_budget": _aggregate_seed_runs(rand_eq_runs),
                 "restore_random_additive": _aggregate_seed_runs(rand_add_runs),
             }
+            if rand_eq_runs:
+                multi_seed_controls["restore_random_equal_budget"] = _aggregate_seed_runs(rand_eq_runs)
             if nontarget_runs:
                 multi_seed_controls["restore_same_tgrid_nontarget_equal_budget"] = _aggregate_seed_runs(nontarget_runs)
 
@@ -742,6 +824,8 @@ def run_interventions_with_evaluator(
                     "evicted_indices": [int(x) for x in evicted.tolist()],
                     "restored_evidence_indices": [int(x) for x in swap_plan["added_ev"].tolist()],
                     "nontarget_same_tgrid_pool_size": nontarget_pool_size,
+                    "infeasible_controls": infeasible_controls,
+                    "input_hashes": bundle.get("input_hashes"),
                     "full_reference": bundle["full_reference"],
                     "overlays": overlays,
                     "interventions": interventions,
@@ -945,6 +1029,13 @@ def _run_cloud(args: argparse.Namespace) -> dict[str, Any]:
         pixel_values_videos = inputs["pixel_values_videos"].to(dtype=torch_dtype)
 
         with torch.inference_mode():
+            input_ids_sha256 = hashlib.sha256(
+                input_ids.detach().cpu().contiguous().view(torch.uint8).numpy().tobytes()
+            ).hexdigest()
+            pixel_values_sha256 = hashlib.sha256(
+                pixel_values_videos.detach().cpu().contiguous().view(torch.uint8).numpy().tobytes()
+            ).hexdigest()
+
             base_embeds = submods["embed_tokens"](input_ids).clone()
             if hasattr(model, "get_video_features"):
                 vis_full_raw = model.get_video_features(pixel_values_videos, video_grid_thw)
@@ -1086,35 +1177,119 @@ def _run_cloud(args: argparse.Namespace) -> dict[str, Any]:
                 return saved
 
             full_ref = _score_fn(np.arange(total_vis, dtype=np.int64), use_cached_vis=False)
+
+            def _re_encode_vis_hash() -> str:
+                if hasattr(model, "get_video_features"):
+                    raw = model.get_video_features(pixel_values_videos, video_grid_thw)
+                else:
+                    raw = submods["visual"](pixel_values_videos, grid_thw=video_grid_thw)
+                feats = _unwrap_visual_features(raw).detach().cpu().contiguous().view(torch.uint8).numpy().tobytes()
+                return hashlib.sha256(feats).hexdigest()
+
             return {
                 "grid_shape": grid_shape,
                 "total_vis": total_vis,
+                "input_hashes": {
+                    "input_ids_sha256": input_ids_sha256,
+                    "pixel_values_sha256": pixel_values_sha256,
+                },
                 "full_reference": full_ref,
                 "select_fn": _select_fn,
                 "score_fn": _score_fn,
                 "render_overlays_fn": _render_overlays_fn,
+                "re_encode_vis_hash_fn": _re_encode_vis_hash,
             }
 
+    gpu_name = torch.cuda.get_device_name(0) if torch.cuda.is_available() else "cpu"
+    sdpa_state = {
+        "flash": bool(torch.backends.cuda.flash_sdp_enabled()) if torch.cuda.is_available() else False,
+        "mem_efficient": bool(torch.backends.cuda.mem_efficient_sdp_enabled()) if torch.cuda.is_available() else False,
+        "math": bool(torch.backends.cuda.math_sdp_enabled()) if torch.cuda.is_available() else False,
+    }
+    cloud_meta = {
+        "mode": "cloud",
+        "git_head": _git_head_short(REPO_ROOT),
+        "model_name": str(args.model_name),
+        "torch_version": str(getattr(torch, "__version__", "unknown")),
+        "transformers_version": str(getattr(transformers, "__version__", "unknown")),
+        "cuda_version": str(getattr(torch.version, "cuda", None)),
+        "gpu_name": gpu_name,
+        "sdpa_backends": sdpa_state,
+        "manifest_sha256": manifest_sha256,
+        "annotations_sha256": annotations_sha256,
+        "dtype": str(args.dtype),
+        "attn_impl": args.attn_impl,
+        "qids": qids,
+        "seeds": seeds,
+        "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
+    }
+
     with torch.inference_mode():
+        if int(args.drift_check_repeats) > 0:
+            repeats = int(args.drift_check_repeats)
+            drift_rows: list[dict[str, Any]] = []
+            for item in cases:
+                bundle = _eval_cloud_case(item)
+                vis_hashes = [bundle["re_encode_vis_hash_fn"]() for _ in range(repeats)]
+                full_runs = [
+                    bundle["score_fn"](np.arange(int(bundle["total_vis"]), dtype=np.int64), use_cached_vis=False)
+                    for _ in range(repeats)
+                ]
+                full_max_diff = max(
+                    abs(full_runs[0]["option_logits"][k] - r["option_logits"][k])
+                    for r in full_runs[1:]
+                    for k in OPTION_LETTERS
+                ) if repeats > 1 else 0.0
+                method_drifts: dict[str, Any] = {}
+                for m_name, ratio in method_specs:
+                    m_spec = f"{m_name}@{ratio:.2f}"
+                    sel0 = bundle["select_fn"](m_name, ratio)
+                    kept0 = np.unique(np.asarray(sel0["kept_idx"], dtype=np.int64))
+                    use_c = bool(sel0.get("use_cached_vis", False))
+                    fixed_runs = [bundle["score_fn"](kept0, use_cached_vis=use_c) for _ in range(repeats)]
+                    sel_repeats = [
+                        np.unique(np.asarray(bundle["select_fn"](m_name, ratio)["kept_idx"], dtype=np.int64)).tolist()
+                        for _ in range(repeats)
+                    ]
+                    m_max_diff = max(
+                        abs(fixed_runs[0]["option_logits"][k] - r["option_logits"][k])
+                        for r in fixed_runs[1:]
+                        for k in OPTION_LETTERS
+                    ) if repeats > 1 else 0.0
+                    method_drifts[m_spec] = {
+                        "kept_vis_tokens": int(kept0.size),
+                        "selector_deterministic": all(sr == sel_repeats[0] for sr in sel_repeats),
+                        "fixed_index_max_abs_logit_diff": float(m_max_diff),
+                        "fixed_index_pred_set": sorted({r["pred"] for r in fixed_runs}),
+                        "repeats": fixed_runs,
+                    }
+                drift_rows.append(
+                    {
+                        "question_id": str(item["question_id"]),
+                        "input_hashes": bundle["input_hashes"],
+                        "vit_feature_hashes_unique": len(set(vis_hashes)),
+                        "full_max_abs_logit_diff": float(full_max_diff),
+                        "full_pred_set": sorted({r["pred"] for r in full_runs}),
+                        "methods": method_drifts,
+                    }
+                )
+            args.out_dir.mkdir(parents=True, exist_ok=True)
+            (args.out_dir / "drift_check.json").write_text(
+                json.dumps(
+                    _sanitize_json_value({"meta": cloud_meta, "repeats": repeats, "cases": drift_rows}),
+                    indent=2,
+                    ensure_ascii=False,
+                    allow_nan=False,
+                ),
+                encoding="utf-8",
+            )
+
         return run_interventions_with_evaluator(
             cases=cases,
             method_specs=method_specs,
             eval_case_fn=_eval_cloud_case,
             out_dir=args.out_dir,
-            meta={
-                "mode": "cloud",
-                "git_head": _git_head_short(REPO_ROOT),
-                "model_name": str(args.model_name),
-                "torch_version": str(getattr(torch, "__version__", "unknown")),
-                "transformers_version": str(getattr(transformers, "__version__", "unknown")),
-                "manifest_sha256": manifest_sha256,
-                "annotations_sha256": annotations_sha256,
-                "dtype": str(args.dtype),
-                "attn_impl": args.attn_impl,
-                "qids": qids,
-                "seeds": seeds,
-                "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
-            },
+            meta=cloud_meta,
             seeds=seeds,
         )
 
@@ -1128,6 +1303,7 @@ def _build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument("--qids", type=str, default=",".join(DEFAULT_CLEAR_VISUAL_QIDS))
     p.add_argument("--methods", type=str, default=",".join(DEFAULT_METHODS))
     p.add_argument("--seeds", type=str, default=",".join(str(s) for s in DEFAULT_SEEDS))
+    p.add_argument("--drift-check-repeats", type=int, default=0)
     p.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR)
     p.add_argument("--max-overlay-frames", type=int, default=4)
     p.add_argument("--dtype", choices=["bfloat16", "float16", "float32"], default="bfloat16")

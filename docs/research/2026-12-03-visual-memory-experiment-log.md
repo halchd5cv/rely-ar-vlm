@@ -684,28 +684,25 @@
 
 ## Run 21 · 128f 等预算多种子随机对照、空间区域框与 `STC` 2×2 复测（2026-12-07）
 
-在提交 `983cd3c` 上运行 `scripts/run_evidence_restoration_autodl.sh`（输出至 [evidence_restoration_128f_v2](../../research/results/baselines_2026/evidence_restoration_128f_v2/EVIDENCE_RESTORATION.md)，6 题带核对后的青色目标框 `evidence_bboxes`，`850-3` 为三段全帧，5 个预注册随机种子 `[42, 101, 202, 303, 404]`）：
+在提交 `983cd3c` 上运行 `scripts/run_evidence_restoration_autodl.sh`（归档于 [evidence_restoration_128f_v2](../../research/results/baselines_2026/evidence_restoration_128f_v2/EVIDENCE_RESTORATION.md)，6 题带青色目标框 `evidence_bboxes`，`850-3` 为三段全帧，5 个预注册随机种子 `[42, 101, 202, 303, 404]`）：
 
-### 21A. 多种子等预算对照汇总（固定相同淘汰集合 `evicted` 与替换数 `swap_k`）
+### 21A. 多种子等预算对照汇总（按合法等预算配对重算，修正 `#82`）
 
-| Method Spec | 对照类型 (`Target Ref`) | 评估题数 | 对照均对 / N | 对照 Mean Δ Margin | 目标恢复 − 对照 Margin (`胜/N`) |
+> 候选不足说明（`#82`）：在原始归档中，`646-2` 的 `restore_same_tgrid_nontarget_equal_budget` 因同时间网格非目标候选数不足（`Stream25`: `29 < 34`，`955 vs 960`；`STC25`: `36 < 54`，`942 vs 960`；`PrunerOnly25`: `34 < 56`，`938 vs 960`），共 15 次种子运行未保持严格等预算；下表已将这 3 组标为不可执行并仅统计合法等预算样本（5 题 / 6 题 / 7 题），全片随机 `restore_random_equal_budget` 全部 28×5=140 次均严格保持原预算。
+
+| Method Spec | 对照类型 (`Target Ref`) | 合法题数 / 不可执行 | 对照均对 / 合法N | 对照 Mean Δ Margin | 目标 − 对照平均 Margin (`胜均值 / 胜全部5种子`) |
 |---|---|---:|---:|---:|---|
-| `StreamingZeroProbe@0.25` | `restore_random_equal_budget` (`eq`) | 7 | 2.80 / 7 | -0.039 | **`+0.664` (`5 / 7`)** |
-| `StreamingZeroProbe@0.25` | `restore_same_tgrid_nontarget_equal_budget` (`eq`) | 6 | 3.00 / 6 | +0.088 | **`+0.621` (`5 / 6`)** |
-| `StreamingZeroProbe@0.50` | `restore_random_equal_budget` (`eq`) | 7 | 3.40 / 7 | -0.079 | `+0.239` (`3 / 7`) |
-| `StreamingZeroProbe@0.50` | `restore_same_tgrid_nontarget_equal_budget` (`eq`) | 6 | 3.00 / 6 | -0.017 | `+0.121` (`3 / 6`) |
-| `STC@0.25` | `restore_random_equal_budget` (`eq`) | 7 | 1.00 / 7 | +0.132 | **`+0.332` (`7 / 7`)** |
-| `STC@0.25` | `restore_same_tgrid_nontarget_equal_budget` (`eq`) | 6 | 2.60 / 6 | +0.383 | `+0.096` (`4 / 6`) |
-| `STC_PrunerOnly@0.25` | `restore_random_equal_budget` (`eq`) | 7 | 3.20 / 7 | +0.043 | **`+0.368` (`5 / 7`)** |
-| `STC_PrunerOnly@0.25` | `restore_same_tgrid_nontarget_equal_budget` (`eq`) | 6 | 3.00 / 6 | +0.067 | **`+0.392` (`5 / 6`)** |
+| `StreamingZeroProbe@0.25` | `restore_random_equal_budget` (`eq`) | 7 / 0 | 2.80 / 7 | -0.039 | **`+0.664`** (`5/7` \| `3/7`) |
+| `StreamingZeroProbe@0.25` | `restore_same_tgrid_nontarget_equal_budget` (`eq`) | 5 / 1 (`646-2`) | 2.00 / 5 | +0.155 | **`+0.720`** (`4/5` \| `3/5`) |
+| `StreamingZeroProbe@0.50` | `restore_random_equal_budget` (`eq`) | 7 / 0 | 3.40 / 7 | -0.079 | `+0.239` (`3/7` \| `3/7`) |
+| `StreamingZeroProbe@0.50` | `restore_same_tgrid_nontarget_equal_budget` (`eq`) | 6 / 0 | 3.00 / 6 | -0.017 | `+0.121` (`3/6` \| `2/6`) |
+| `STC@0.25` | `restore_random_equal_budget` (`eq`) | 7 / 0 | 1.00 / 7 | +0.132 | **`+0.332`** (`7/7` \| `3/7`) |
+| `STC@0.25` | `restore_same_tgrid_nontarget_equal_budget` (`eq`) | 5 / 1 (`646-2`) | 2.60 / 5 | +0.435 | `+0.140` (`4/5` \| `1/5`) |
+| `STC_PrunerOnly@0.25` | `restore_random_equal_budget` (`eq`) | 7 / 0 | 3.20 / 7 | +0.043 | **`+0.368`** (`5/7` \| `2/7`) |
+| `STC_PrunerOnly@0.25` | `restore_same_tgrid_nontarget_equal_budget` (`eq`) | 5 / 1 (`646-2`) | 3.00 / 5 | +0.080 | **`+0.445`** (`4/5` \| `3/5`) |
 
-### 21B. `STC@0.25` 2×2 缓存 × 索引网格与并列剔除结果
-- **`STC@0.25` 2×2 交互拆解**：
-  - `(cache=on, idx=baseline)`：`1/7`（`+0.000`）
-  - `(cache=off, idx=baseline)`：`1/7`（`+0.321`, `+0/-0` 严格翻转）
-  - `(cache=on, idx=restore_equal_budget)`：`3/7`（`+0.464`, **`+2/-0` 严格翻转**）
-  - `(cache=off, idx=restore_equal_budget)`：`3/7`（**`+0.893`**, **`+2/-0` 严格翻转**, `6/7` margin 改善）
-  - `(cache=off, idx=restore_additive)`：**`4/7`**（**`+1.018`**, **`+3/-0` 严格翻转**, `6/7` margin 改善）
-  - 恢复空间证据与关闭 ViT 缓存呈现叠加增益（`+0.321` 与 `+0.464` 叠至 `+0.893`）。
-- **严格翻转与并列检查（`#83`）**：`Streaming@0.25` `restore_additive` 在剔除并列后仍有 **`+2/-0` 严格翻转**（`856-1` `-0.62→+0.12`、`850-3` `-0.25→+0.12`），`restore_equal_budget` 仅 `856-1` 达到 `[TIE] (+0.00)`；`Streaming@0.50` `restore_equal_budget` 在 `850-3` 取得 `+1/-0` 严格翻转（`-0.12→+0.38`）。
-- **结论与下一步**：在严格固定淘汰集合与 5 种子等预算对照下，目标区域框恢复在 4 个方法上均持续优于全片随机等预算替换与同时间网格非目标区域替换（尤其 `Streaming@0.25` 在 `5/6` 题高于同网格非目标区域 `+0.621` margin），满足进入开发集 **“硬丢弃 → 仅合并 → 合并加偏置”** 三组单变量消融的准入条件。
+### 21B. `STC@0.25` 2×2 网格、并列检查与新旧漂移定位（`#79 / #83 / #85 / #86`）
+- **`STC@0.25` 2×2 子集观察**：`(cache=on, base)` `1/7 (+0.000)`；`(cache=off, base)` `1/7 (+0.321, +0/-0)`；`(cache=on, eq)` `3/7 (+0.464, +2/-0)`；`(cache=off, eq)` `3/7 (+0.893, +2/-0, 6/7 margin 改善)`；`(cache=off, add)` `4/7 (+1.018, +3/-0)`。在本 7 题子集上四格均值交互差为 `0.893 - 0.321 - 0.464 = +0.108`（仍属子集观察，非总体叠加规律）。
+- **严格翻转与并列（`#83`）**：`Streaming@0.25` `restore_additive` 在剔除并列后有 `+2/-0` 严格翻转（`856-1`, `850-3`），`restore_equal_budget` 仍为 `3/7`（`856-1` 仅达 `[TIE] +0.00`）；`Streaming@0.50` `restore_equal_budget` 在 `850-3` 取得 `+1/-0` 严格翻转（`-0.12→+0.38`）。
+- **`#85` Run 20 → Run 21 baseline 漂移核查**：对照两轮原件发现，28/28 组 baseline logits 最大差 `0.625`、4 组预测改变（如 `Stream50` `850-1` `A→B`），`Full` logits 亦有微变，且 `StreamingZeroProbe` 保留索引 `kept_in_evidence_tgrids_tyx` 在多题变化 1–5 格；`run_evidence_restoration.py` 已补入 `input_ids_sha256`、`pixel_values_sha256`、`gpu_name` / `sdpa_backends` 记录与 `--drift-check-repeats` 复跑探针，待在 `850-1` 上完成 3 次同输入重复检验以定位是否来自非确定性/环境变化。
+- **范围说明（`#86`）**：以上 5 种子只度量随机抽样波动而不增加独立视频数；合法配对显示“所选 7 题开发样本上平均 GT margin 差为正”（`Streaming@0.25` 对同网格非目标为 `+0.720`，`Stream50` 仅 `3/7` 与 `3/6` 胜均值），且空间框仅用于诊断、不可进入推理算法。待完成 `850-1` 漂移核查后，即按 `#81` 开展全开发集 **“硬丢弃 → 仅合并 → 合并加偏置”** 三组单变量消融。
