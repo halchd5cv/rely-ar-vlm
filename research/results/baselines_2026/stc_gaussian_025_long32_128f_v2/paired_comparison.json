@@ -1,0 +1,122 @@
+{
+  "primary_file": "/root/autodl-tmp/rely-ar-vlm/research/results/baselines_2026/stc_gaussian_025_long32_128f_v2/stc/predictions.jsonl",
+  "primary_method": "STC",
+  "budget_ratio": 0.25,
+  "primary_budget": 0.25,
+  "num_questions": 96,
+  "num_videos": 32,
+  "primary_correct": 42,
+  "comparisons": {
+    "STC_vs_FullVideoNative": {
+      "baseline_file": "/root/autodl-tmp/rely-ar-vlm/research/results/baselines_2026/native_videos_long32_128f/full_video_native/predictions.jsonl",
+      "baseline_method": "FullVideoNative",
+      "baseline_budget": 0.25,
+      "primary_correct": 42,
+      "baseline_correct": 47,
+      "bootstrap": {
+        "n_items": 96.0,
+        "n_groups": 32.0,
+        "mean_delta": -0.052083333333333336,
+        "ci_low": -0.125,
+        "ci_high": 0.020833333333333332,
+        "p_value": 0.26907309269073093
+      },
+      "mcnemar": {
+        "n10_a_only": 6.0,
+        "n01_b_only": 11.0,
+        "discordant": 17.0,
+        "p_value": 0.332305908203125
+      },
+      "perm_p_holm": 0.8072192780721927
+    },
+    "STC_vs_VideoMemComp": {
+      "baseline_file": "/root/autodl-tmp/rely-ar-vlm/research/results/baselines_2026/videomemcomp_long32_128f_kv1950/videomemcomp/predictions.jsonl",
+      "baseline_method": "VideoMemComp",
+      "baseline_budget": 0.25,
+      "primary_correct": 42,
+      "baseline_correct": 47,
+      "bootstrap": {
+        "n_items": 96.0,
+        "n_groups": 32.0,
+        "mean_delta": -0.052083333333333336,
+        "ci_low": -0.125,
+        "ci_high": 0.010416666666666666,
+        "p_value": 0.2756724327567243
+      },
+      "mcnemar": {
+        "n10_a_only": 6.0,
+        "n01_b_only": 11.0,
+        "discordant": 17.0,
+        "p_value": 0.332305908203125
+      },
+      "perm_p_holm": 0.8072192780721927
+    },
+    "STC_vs_StreamingZeroProbe": {
+      "baseline_file": "/root/autodl-tmp/rely-ar-vlm/research/results/visual_memory_pilot_archive/probe1_predictions-vm_unseen_long32_128f_v3.jsonl",
+      "baseline_method": "StreamingZeroProbe",
+      "baseline_budget": 0.25,
+      "primary_correct": 42,
+      "baseline_correct": 50,
+      "bootstrap": {
+        "n_items": 96.0,
+        "n_groups": 32.0,
+        "mean_delta": -0.08333333333333333,
+        "ci_low": -0.16666666666666666,
+        "ci_high": -0.010416666666666666,
+        "p_value": 0.09399060093990601
+      },
+      "mcnemar": {
+        "n10_a_only": 7.0,
+        "n01_b_only": 15.0,
+        "discordant": 22.0,
+        "p_value": 0.13380050659179688
+      },
+      "perm_p_holm": 0.46995300469953005
+    },
+    "STC_vs_UniformTemporalPruner": {
+      "baseline_file": "/root/autodl-tmp/rely-ar-vlm/research/results/visual_memory_pilot_archive/probe1_predictions-vm_unseen_long32_128f_v3.jsonl",
+      "baseline_method": "UniformTemporalPruner",
+      "baseline_budget": 0.25,
+      "primary_correct": 42,
+      "baseline_correct": 46,
+      "bootstrap": {
+        "n_items": 96.0,
+        "n_groups": 32.0,
+        "mean_delta": -0.041666666666666664,
+        "ci_low": -0.13541666666666666,
+        "ci_high": 0.052083333333333336,
+        "p_value": 0.5274472552744726
+      },
+      "mcnemar": {
+        "n10_a_only": 7.0,
+        "n01_b_only": 11.0,
+        "discordant": 18.0,
+        "p_value": 0.480682373046875
+      },
+      "perm_p_holm": 0.8072192780721927
+    },
+    "STC_vs_FastV": {
+      "baseline_file": "/root/autodl-tmp/rely-ar-vlm/research/results/visual_memory_pilot_archive/probe1_predictions-vm_unseen_long32_128f_v3.jsonl",
+      "baseline_method": "FastV",
+      "baseline_budget": 0.25,
+      "primary_correct": 42,
+      "baseline_correct": 50,
+      "bootstrap": {
+        "n_items": 96.0,
+        "n_groups": 32.0,
+        "mean_delta": -0.08333333333333333,
+        "ci_low": -0.16666666666666666,
+        "ci_high": 0.0,
+        "p_value": 0.11548845115488451
+      },
+      "mcnemar": {
+        "n10_a_only": 5.0,
+        "n01_b_only": 13.0,
+        "discordant": 18.0,
+        "p_value": 0.09625244140625
+      },
+      "perm_p_holm": 0.46995300469953005
+    }
+  },
+  "markdown": "| Comparison (`STC` @ 0.25) | Mean ΔAcc | 95% Bootstrap CI | Perm. p | Holm p | McNemar (`n10/n01`, p) |\n|---|---:|---|---:|---:|---:|\n| vs `FullVideoNative` | -0.052 | [-0.125, +0.021] | 0.2691 | 0.8072 | 6 / 11, p=0.3323 |\n| vs `VideoMemComp` | -0.052 | [-0.125, +0.010] | 0.2757 | 0.8072 | 6 / 11, p=0.3323 |\n| vs `StreamingZeroProbe` | -0.083 | [-0.167, -0.010] | 0.0940 | 0.4700 | 7 / 15, p=0.1338 |\n| vs `UniformTemporalPruner` | -0.042 | [-0.135, +0.052] | 0.5274 | 0.8072 | 7 / 11, p=0.4807 |\n| vs `FastV` | -0.083 | [-0.167, +0.000] | 0.1155 | 0.4700 | 5 / 13, p=0.0963 |"
+}
