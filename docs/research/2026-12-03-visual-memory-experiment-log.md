@@ -588,14 +588,16 @@
 
 ---
 
-## Run 19 · 128f 统一版本对照、512f 同 `videos` 对照与 128f 失败归因诊断（2026-12-07）
+## Run 19 · 128f 统一版本对照、512f 同 `videos` 对照与 128f 失败归因探索（2026-12-07）
 
-在提交 `945dfe6`（含 `kept_per_tgrid` / `vit_encoded_tgrids` 埋点与同步计时）上执行 `scripts/run_controls_and_512f_autodl.sh`，拉回全部 `*_v2` 128 帧对照与 `native_videos_long32_512f` 7 组 512 帧同 `videos` 对照，并基于 24 张 P1/P2 帧缩略图网格完成 128 帧失败归因闭环：
+在提交 `945dfe6`（含 `kept_per_tgrid` / `vit_encoded_tgrids` 埋点与同步计时）上执行 `scripts/run_controls_and_512f_autodl.sh`，拉回 128 帧 `*_v2` 对照与 `native_videos_long32_512f` 7 组 512 帧同 `videos` 对照，并基于 24 张 P1/P2 帧缩略图网格完成 128 帧探索性失败归因：
+
+> 口径说明（#73 / #78–#80）：本轮 GPU 耗时均为云端单次 96 题观测，重复测量待补；`VideoMemComp kv=6000_v2` 归档绑定 `dcc156c`、`kv=1950_v2 / kv=1000_v2` 绑定 `945dfe6`（已核实 `git diff dcc156c 945dfe6 -- research/visual_memory/eval_videomemcomp.py` 为空）；下述 13 题 P1/P2 为非盲标探索案例（其中 4 题为 `global_summary`、`603-2` 偏重音频）。
 
 ### 19A. 128f 统一版本控制复核（#72 / #73 / #74 / #76）
-- **`native_videos` 与 `STC` 9 组统一版本复跑（100% 预测一致）**：`Stream50`（47/96）、`Stream25`（44/96）、`Unif50`（46/96）、`Unif25`（42/96）、`STC gaussian@0.50`（49/96）、`STC dual_anchor@0.50`（48/96）、`STC gaussian@0.25`（42/96）、`STC dual_anchor@0.25`（41/96）与 `STC_PrunerOnly@0.25`（43/96）在统一版本下与 Run 17/18 **逐题预测差异均为 `0 / 96`**，确认先前 `bf8c3f1` 与 `dcc156c` 的跨版本策略×容量 2×2 规律（`gaussian` 稳定比 `dual_anchor` 高 `+1` 题，容量 `0.25 → 0.50` 贡献 `+7` 题）完全可复现，且全部补齐了同步分段计时与 `kept_per_tgrid` / `vit_encoded_tgrids` 轨迹。
-  - 统一版本同步分段耗时（`vit / sel / prefill` ms，单次 96 题均值）：`STC gaussian@0.50` `222.5 / 21.9 / 209.2`（`fwd=455.2 ms`）、`STC dual_anchor@0.50` `222.6 / 18.1 / 209.2`（`fwd=451.5 ms`）、`STC gaussian@0.25` `225.2 / 22.5 / 112.7`（`fwd=362.1 ms`）、`STC dual_anchor@0.25` `222.1 / 17.9 / 115.7`（`fwd=357.4 ms`）、`STC_PrunerOnly@0.25` `409.8 / 23.0 / 112.4`（`fwd=546.9 ms`）。
-- **`VideoMemComp` 统一版本三档复核（`945dfe6`）**：`kv=6000_v2` `46/96`（`kept=2,191.8`, `fwd=880.8 ms`, `kv=125.99 MiB`, `peak=19,761.2 MiB`，`0` diff）；`kv=1950_v2` **`46/96`**（`kept=1,948.2`, `fwd=887.7 ms`, `kv=112.67 MiB`, `peak=19,938.5 MiB`，较旧版 `47/96` 有 `2` 题预测变化：`822-1`、`856-1`）；`kv=1000_v2` `46/96`（`kept=1,130.3`, `fwd=996.6 ms`, `kv=67.95 MiB`, `peak=18,287.5 MiB`，`0` diff）。
+- **`native_videos` 与 `STC` 9 组 `945dfe6` 同版本复跑（预测差异 `0 / 96`）**：`Stream50`（47/96）、`Stream25`（44/96）、`Unif50`（46/96）、`Unif25`（42/96）、`STC gaussian@0.50`（49/96）、`STC dual_anchor@0.50`（48/96）、`STC gaussian@0.25`（42/96）、`STC dual_anchor@0.25`（41/96）与 `STC_PrunerOnly@0.25`（43/96）在 `945dfe6` 下与 Run 17/18 **逐题预测差异均为 `0 / 96`**，开发集上 `gaussian` 比 `dual_anchor` 多对 `1` 题、比例 `0.25 → 0.50` 多对 `7` 题的观察可复现，且全部补齐了同步分段计时与 `kept_per_tgrid` / `vit_encoded_tgrids` 轨迹。
+  - 单次 96 题同步分段均值（`vit / sel / prefill` ms）：`STC gaussian@0.50` `222.5 / 21.9 / 209.2`（`fwd=455.2 ms`）、`STC dual_anchor@0.50` `222.6 / 18.1 / 209.2`（`fwd=451.5 ms`）、`STC gaussian@0.25` `225.2 / 22.5 / 112.7`（`fwd=362.1 ms`）、`STC dual_anchor@0.25` `222.1 / 17.9 / 115.7`（`fwd=357.4 ms`）、`STC_PrunerOnly@0.25` `409.8 / 23.0 / 112.4`（`fwd=546.9 ms`）。
+- **`VideoMemComp` 三档 `_v2` 复核**：`kv=6000_v2`（`dcc156c`）`46/96`（`kept=2,191.8`, `fwd=880.8 ms`, `kv=125.99 MiB`, `peak=19,761.2 MiB`，`0` diff）；`kv=1950_v2`（`945dfe6`）**`46/96`**（`kept=1,948.2`, `fwd=887.7 ms`, `kv=112.67 MiB`, `peak=19,938.5 MiB`，较 `212ed36` 版 `47/96` 有 `2` 题预测变化：`822-1`、`856-1`）；`kv=1000_v2`（`945dfe6`）`46/96`（`kept=1,130.3`, `fwd=996.6 ms`, `kv=67.95 MiB`, `peak=18,287.5 MiB`，`0` diff）。
 
 ### 19B. 512f 同 `videos` 入口对照（`15,200` 视觉 token，32 长视频 / 96 题）
 
@@ -609,27 +611,27 @@
 | **`cap1900` 固定** | `StreamingZeroProbe --token-cap 1900` | 48 / 96 | 0.500 | `1,900.0` (全部精确 `1,900`) | `1,618.7 / 159.7 / 209.7` | 1,992.7 | 2,711.2 | 110.04 | 19,410.2 |
 | **`cap1900` 固定** | `UniformTemporalPruner --token-cap 1900` | 48 / 96 | 0.500 | `1,900.0` (全部精确 `1,900`) | `1,651.8 / 0.9 / 210.6` | 1,867.6 | 2,590.6 | 110.04 | 19,412.0 |
 
-- **512f 核心发现（32 视频簇探索性配对统计）**：
-  1. **长上下文压缩不仅保真、而且反超 `FullVideoNative`**：512 帧下 `FullVideoNative`（`15,200` tok）跌至 `45/96`，而 `StreamingZeroProbe @ 0.25`（`3,800` tok，正好等价 128 帧全量 token 数但覆盖 512 帧时空冗余过滤）达到 **`54/96`**（`+9.4 pp`, 95% CI `[+0.0, +18.8]`, `McNemar 16/7 p=0.0931`, 置换 `p=0.1152`, Holm `p=0.2304`），且较同 token 数 `Uniform @ 0.25`（`50/96`）高 `+4.2 pp`（`[-2.1, +11.5]`, `7/3`, `p=0.4019`）。
-  2. **极端 `cap1900`（`12.5%`）下的瓶颈定位**：当强压至固定 `1,900` token 时，`Streaming` 与 `Uniform` 均回落至 `48/96`（`+3.1 pp [-7.3, +13.5]` vs `Full`, `0.0 pp` vs `Uniform`），已从 512f 7 组提取出 **`40 / 96` 预测分歧题**（[512f 分歧清单](../../research/results/baselines_2026/failure_diagnosis_512f/DISAGREEMENT_CASES.md)）待进一步标出证据时段。
+- **512f 探索性发现（32 视频簇，非确认性结论）**：
+  1. **长上下文压缩的探索观察**：512 帧下 `FullVideoNative`（`15,200` tok）为 `45/96`，`StreamingZeroProbe @ 0.25`（`3,800` tok）达到 `54/96`（`+9.4 pp`, 95% CI `[+0.0, +18.8]`, `McNemar 16/7 p=0.0931`, 置换 `p=0.1152`, **Holm `p=0.2304`**），较同 token 数 `Uniform @ 0.25`（`50/96`）高 `+4.2 pp`（`[-2.1, +11.5]`, `7/3`, `p=0.4019`）。该现象值得继续研究，但 `Holm p=0.2304` 仍属探索观察；且本组仅含 `Full`、我方与 `Uniform`，与顶会基线同 512f 预算的对比尚待补齐。
+  2. **极端 `cap1900`（`12.5%`）下的现象**：固定 `1,900` token 时 `Streaming` 与 `Uniform` 均为 `48/96`（`+3.1 pp [-7.3, +13.5]` vs `Full`），已提取 `40 / 96` 预测分歧题（[512f 分歧清单](../../research/results/baselines_2026/failure_diagnosis_512f/DISAGREEMENT_CASES.md)）待进一步诊断。
 
-### 19C. 128f 失败归因结果（13 题 `P1+P2` 证据时段标注）与第一个单变量改动
+### 19C. 128f 探索性失败归因（13 题 `P1+P2`）与下一步证据恢复实验
 
-对 128 帧 `P1`（`6` 题）+ `P2`（`7` 题）全部 13 道 `Full=OK` 而压缩方法答错的题查看 128 帧缩略图网格并标注 `evidence_frame_spans`（9 题局部单/多段时刻、4 题全片摘要 `global_summary`），运行 `diagnose_failures.py score` 对统一版本 `_v2` 预测自动统计（[失败归因报告](../../research/results/baselines_2026/failure_diagnosis_128f/FAILURE_ATTRIBUTION.md)）：
+对 128 帧 `P1`（`6` 题）+ `P2`（`7` 题）共 13 道 `Full=OK` 而压缩方法答错的探索样本查看缩略图并标注 `evidence_frame_spans`（9 题局部、4 题 `global_summary`），用 `diagnose_failures.py score` 对 `_v2` 预测统计（[失败归因报告](../../research/results/baselines_2026/failure_diagnosis_128f/FAILURE_ATTRIBUTION.md)）：
 
-| Method (`Full=OK` 错题数) | `Evidence Dropped` | `Evidence ViT-Cached` | `Retained Still Wrong` | `Global / Unannotated` | 关键诊断结论 |
+| Method (`Full=OK` 错题数) | `Evidence Dropped` | `Evidence ViT-Cached` | `Retained Still Wrong` | `Global / Unannotated` | 规则口径说明（#78 / #79） |
 |---|---:|---:|---:|---:|---|
-| `Stream50` (2) | **0** | 0 | **2** | 0 | 证据 t-grid 保留率 `54.4%–54.6%` 仍错（`845-3`, `850-3`） |
-| `Stream25` (6) | **0** | 0 | **5** | 1 | 全部 5 道局部题证据 t-grid 均保留 `19.2%–35.0%` token 仍错 |
-| `Unif25` (5) | **0** | 0 | **3** | 2 | 局部题均匀保留 `25%` 仍错 |
-| `STC_g50` (4) | **0** | **4** | 0 | 0 | 4/4 局部错题（`845-3`, `850-3`, `856-1`, `717-3`）均有 `33%–58%` 证据 t-grid 被 ViT Cacher 跳过复用 |
-| `STC_g25` (11) | **0** | **7** | 0 | 4 | 7/7 局部错题均有证据 t-grid 被 ViT 缓存跳过 |
-| `STC_PrunerOnly@0.25` (8) | **0** | 0 | **6** | 2 | 关闭 ViT 缓存后恢复 4 题（`717-3`, `776-1`, `792-3`, `857-1`），余下 6 题局部仍属 `retained_still_wrong` |
+| `Stream50` (2) | 0 | 0 | 2 | 0 | 证据 t-grid 留存 `54.4%–54.6%` token（仅证网格非空） |
+| `Stream25` (6) | 0 | 0 | 5 | 1 | 证据 t-grid 留存 `19.2%–35.0%` token（未检查空间 patch） |
+| `Unif25` (5) | 0 | 0 | 3 | 2 | 均匀保留 `25%` 仍错 |
+| `STC_g50` (4) | 0 | 4 | 0 | 0 | 局部错题均触及未重编码 t-grid（`any` 缓存重叠规则，非因果证明） |
+| `STC_g25` (11) | 0 | 7 | 0 | 4 | 同上，7/7 局部错题均触及至少 1 个缓存 t-grid |
+| `STC_PrunerOnly@0.25` (8) | 0 | 0 | 6 | 2 | 关缓存后 `717-3 / 776-1 / 792-3 / 857-1` 改对，余 6 题局部网格非空仍错 |
 
-- **决定性结论与第一个单变量改动**：
-  1. **`StreamingZeroProbe` 的主要失败不是“时间段选漏”（`evidence_dropped = 0`），而是“帧/网格内空间硬丢弃（hard drop）导致细粒度视觉细节与数量/质量分布丢失”**——即使在证据时间网格保留了 `19.2%–54.6%` token（例如 `850-1` 保留 `42/120`、`845-3` 保留 `98/180`），直接删掉未选中 patch 使模型仍无法读出正确语义（例如 `856-1` 婴儿哭闹、`850-1` 门牌文字、`845-3` 项链细节）。
-  2. **`STC` 的主要额外失败来自 `STC-Cacher` 在动态场景下仍跳过 `33%–58%` 的证据时间网格**（`evidence_vit_cached` 占局部错题 100%）。
-  3. **第一个单变量改动（Next）**：保持 `StreamingZeroProbe` 选择器分数与目标保留预算完全不变，仅把帧/网格内被淘汰的 token **从“硬丢弃”改为“基于余弦相似度的网格内质心合并 + $\log w_k$ 质量守恒偏置”**（不增加任何输出 token 数与 KV 长度），在 128 帧（`0.25 / 0.50`）与 512 帧（`cap1900 / 0.25`）上做严格单变量消融验证。
+- **候选假设与下一步验证顺序（修正原“决定性结论”，按 #78–#81 执行）**：
+  1. **`kept_per_tgrid >= 1` 只能说明标注时间网格非空，不能证明关键文字/物体空间 patch 被保留**（例如 `850-1` 门牌、`845-3` 项链、`856-1` 哭闹画面）；同样，`STC` 的 `evidence_vit_cached` 仅是时间重叠覆盖规则，尚不能单独归因缓存致错。
+  2. **下一步先做证据恢复干预实验（`run_evidence_restoration.py`）**：选取 7 道视觉定位清晰的局部错题（`850-1`、`845-3`、`856-1`、`850-3`、`646-2`、`621-2`、`857-1`），先导出保留/丢弃的空间 `(t, y, x)` 索引并在原帧上叠加核对关键区域是否被删；随后恢复被删证据 token（对比增量恢复、等预算替换、随机恢复对照）并固定剪枝索引单独开关 `STC-Cacher`，观察答案与正确答案 logit margin 是否改善。
+  3. **消融准入条件（#81）**：仅当证据恢复实验证实“补回被删空间证据能稳定改善答案/选项分数”时，再进入严格三组单变量消融：① 硬丢弃（基线）→ ② 仅质心合并（无 `log w`）→ ③ 质心合并 + `log w`（列为近似方法，固定选择索引与逐题预算并记录注入位置与成本）。
 
 
 

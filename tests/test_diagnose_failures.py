@@ -228,3 +228,35 @@ def test_score_failure_attribution_all_four_categories(tmp_path: Path) -> None:
         ]
     )
     assert rc == 0
+
+
+def test_score_multi_segment_partial_drop_counts_as_evidence_dropped(tmp_path: Path) -> None:
+    annotations = _write_jsonl(
+        tmp_path / "ann_multi.jsonl",
+        [
+            {
+                "question_id": "q_multi",
+                "video_id": "v1",
+                "evidence_frame_spans": [[0, 1], [4, 5]],
+                "evidence_type": "multi_segment",
+            },
+        ],
+    )
+    p_full = _write_jsonl(
+        tmp_path / "full.jsonl",
+        [_make_pred("q_multi", "v1", "A", "A", kept=32, kept_per_tgrid=[8, 8, 8, 8])],
+    )
+    # First span (tgrid 0) has 4 tokens, second span (tgrid 2) has 0 -> must be evidence_dropped.
+    p_cand = _write_jsonl(
+        tmp_path / "cand.jsonl",
+        [_make_pred("q_multi", "v1", "A", "B", kept=8, kept_per_tgrid=[4, 4, 0, 0])],
+    )
+    report = score_failure_attribution(
+        annotations_path=annotations,
+        run_specs=[("Full", p_full), ("Stream25", p_cand)],
+        out_dir=tmp_path / "out_multi",
+    )
+    counts = report["methods"]["Stream25"]["ref_ok_method_bad_by_category"]
+    assert counts["evidence_dropped"] == 1
+    assert counts["retained_still_wrong"] == 0
+    assert report["cases"][0]["per_span_kept"] == [4, 0]

@@ -441,21 +441,34 @@ def score_failure_attribution(
                 cat = "global_or_unannotated"
                 ev_tgrids: list[int] = []
                 kept_ev_tokens = None
+                per_span_kept: list[int] = []
             else:
                 kept_per_tgrid = r_m.get("kept_per_tgrid")
                 if not isinstance(kept_per_tgrid, list) or len(kept_per_tgrid) == 0:
                     cat = "missing_retention_trace"
                     ev_tgrids = []
                     kept_ev_tokens = None
+                    per_span_kept = []
                 else:
                     ev_tgrids = _spans_to_tgrids(
                         spans,
                         num_tgrids=len(kept_per_tgrid),
                         temporal_patch_size=temporal_patch_size,
                     )
+                    per_span_kept = [
+                        sum(
+                            int(kept_per_tgrid[t])
+                            for t in _spans_to_tgrids(
+                                [sp],
+                                num_tgrids=len(kept_per_tgrid),
+                                temporal_patch_size=temporal_patch_size,
+                            )
+                        )
+                        for sp in spans
+                    ]
                     kept_ev_tokens = sum(int(kept_per_tgrid[t]) for t in ev_tgrids)
                     enc_tgrids = r_m.get("vit_encoded_tgrids")
-                    if kept_ev_tokens < int(min_evidence_tokens):
+                    if any(k < int(min_evidence_tokens) for k in per_span_kept):
                         cat = "evidence_dropped"
                     elif (
                         isinstance(enc_tgrids, list)
@@ -478,6 +491,7 @@ def score_failure_attribution(
                         "category": cat,
                         "evidence_frame_spans": spans,
                         "evidence_tgrids": ev_tgrids,
+                        "per_span_kept": per_span_kept,
                         "kept_evidence_tokens": kept_ev_tokens,
                         "kept_vis_tokens": int(r_m.get("kept_vis_tokens", 0)),
                         "pred": r_m["pred"],
@@ -527,6 +541,13 @@ def score_failure_attribution(
             f"{c['global_or_unannotated']} | {c['missing_retention_trace']} |"
         )
 
+    md_lines.extend(
+        [
+            "",
+            "> **Methodological Scope (#78/#79)**: `retained_still_wrong` only verifies every annotated span has `>= min_evidence_tokens` in its temporal grids (not spatial region coverage). `evidence_vit_cached` checks temporal overlap (`any(t not in vit_encoded_tgrids)`), which is not causal proof of caching error without a fixed-prune-index cache-off intervention.",
+            "",
+        ]
+    )
     md_path = out_dir / "FAILURE_ATTRIBUTION.md"
     md_path.write_text("\n".join(md_lines) + "\n", encoding="utf-8")
     return report
