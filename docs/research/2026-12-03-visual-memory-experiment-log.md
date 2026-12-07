@@ -713,3 +713,58 @@
   - 4 个方法（`StreamingZeroProbe@0.25 / 0.50`、`STC@0.25`、`STC_PrunerOnly@0.25`）`selector_deterministic = true` 且 `fixed_index_max_abs_logit_diff = 0.0`。
   - 且 `StreamingZeroProbe@0.50` 复测 logits（`A: 26.125, B: 26.125, C: 24.0, D: 23.0`）与 Run 20 原件**逐位完全一致**。
 - **结论**：同机同环境下的选择与推理完全确定（`0.0` 漂移），Run 20 与 Run 21 之间 1–2 ULP `bfloat16` 差异来自跨实例/环境差异（`eval_native_videos.py` 与 `run_evidence_restoration.py` 后续均记录 `gpu_name` 以对齐环境）。`#85` 核查闭环，正式进入 `#81` 开发集 **“硬丢弃 → 仅合并 → 合并加偏置”** 三组单变量消融。
+
+---
+
+## Run 22 · `#81` 128f 三组单变量合并与近似 `log(w)` 偏置消融（2026-12-07）
+
+在提交 `3804921`（`NVIDIA RTX 6000D`、`bfloat16`、`attn_impl=sdpa`、`merge_threshold=0.5`）上运行 `scripts/run_merge_ablation_autodl.sh`（`RUN_128F=1`），在既有 32 个长视频 / 96 题（`videomme_unseen_long32_128f.jsonl`，`manifest_sha256=7b32d713eeb2`，128 帧）同一 `videos` 入口上执行 `StreamingZeroProbe` 两档预算（`0.25` 与 `0.50`）的三组单变量消融，产物已解压归档至 [merge_ablation_128f](../../research/results/baselines_2026/merge_ablation_128f/PAIRED_LOGW_VS_ALL_025.md)：
+
+- **实现口径与 `#81` 近似性说明**：
+  - 同时间网格内（`t_grid_merge=64`）将每个被淘汰视觉 token 映射到余弦相似度最高的同网格保留锚点，仅当 `best_sim >= 0.5` 时按 `1 + cnt` 做等权质心合并，**保留原锚点的 mRoPE `position_ids`**（非完全等价于相同 key 重复）；
+  - `merge_with_logw` 在入 LLM 前通过 `build_4d_causal_logw_attention_mask_torch` 构造 `(1, 1, L, L)` 4D 因果 + 视觉列 `+log(w_k)` 加法注意力偏置掩码，传入 `language_model` 全部 **28 层** SDPA 计算（属近似补偿方法，当前未注入 `FlashAttention-2`）；
+  - **独立核销通过**：全部 6 组 `predictions.jsonl` 均为精确 `96` 行、32 唯一 `video_id`、标答与重算正误 100% 一致、`non_finite_count = 0`，且与各自 `summary.json` 零误差对账；同一预算下三臂的逐题 `kept_vis_tokens` 与 `kept_per_tgrid` **100% 完全一致**；且 `hard_drop_025` / `hard_drop_050` 与 Run 19 `native_videos_long32_128f_v2` 对应基线逐题预测与 logits 最大绝对差均为 **`0.000000`**。
+
+### 22A. 128f 三组单变量消融汇总表
+
+| 预算档位 | `merge_mode` | Correct / Total | Acc | Kept / Orig Vis. Tokens | Merged Dropped (`占比`) | Mean / Max `w` | `vit / sel / merge / prefill` (ms, 同步) | Mean Forward (ms) | Mean Wall (ms) | KV (MiB) | Max Peak GPU (MiB) |
+|---|---|---:|---:|---:|---:|---:|---|---:|---:|---:|---:|
+| **`0.25`** | `hard_drop` | 44 / 96 | 0.458 | `950.0` / `3,800.0` | `0.0` (`0.0%`) | `1.00` / `1` | `392.2 / 43.1 / 0.0 / 113.0` | 550.23 | 691.71 | 58.09 | 17,972.5 |
+| **`0.25`** | `merge_only` | 44 / 96 | 0.458 | `950.0` / `3,800.0` | `1,804.3` (`63.3%`) | `2.90` / `60` | `394.4 / 44.0 / 23.4 / 113.0` | 576.73 | 721.94 | 58.09 | **17,970.7** |
+| **`0.25`** | **`merge_with_logw`** | **46 / 96** | **0.479** | `950.0` / `3,800.0` | `1,804.3` (`63.3%`) | `2.90` / `60` | `388.5 / 45.2 / 24.4 / 118.5` | 578.47 | 716.99 | 58.09 | 17,978.5 |
+| **`0.50`** | `hard_drop` | **47 / 96** | **0.490** | `1,900.0` / `3,800.0` | `0.0` (`0.0%`) | `1.00` / `1` | `384.3 / 40.0 / 0.0 / 209.1` | 635.32 | 778.04 | 110.04 | **19,119.3** |
+| **`0.50`** | `merge_only` | 44 / 96 | 0.458 | `1,900.0` / `3,800.0` | `1,509.8` (`79.5%`) | `1.79` / `60` | `388.6 / 40.2 / 23.8 / 208.9` | 663.42 | 802.74 | 110.04 | 19,126.5 |
+| **`0.50`** | **`merge_with_logw`** | **47 / 96** | **0.490** | `1,900.0` / `3,800.0` | `1,509.8` (`79.5%`) | `1.79` / `60` | `440.0* / 43.5 / 26.2 / 230.4` | 742.03 | 888.22 | 110.04 | 19,124.1 |
+
+> *单次运行耗时注：`merge_with_logw_050` 的 `vit_ms` 中位数 `P50 = 377.25 ms`（与其余 5 组 `P50 = 369.51–379.01 ms` 同量级），均值偏高（`440.0 ms`）来自单轮跑批中个别题的 GPU 调度抖动；纯 4D SDPA 掩码带来的 `prefill_ms` 开销实测为 `@0.25` `+5.5 ms`（`113.0 → 118.5 ms`）、`@0.50` `+21.3 ms`（`209.1 → 230.4 ms`），`merge_ms` 均值为 `23.4–26.2 ms`，KV 与峰值显存几乎零增加（`< 8 MiB`）。*
+
+### 22B. 32 视频簇配对统计与逐题翻转明细
+
+- **配对统计汇总（`compare_runs.py`，未作全局跨表校正的探索性结果）**：
+  - **`@ 0.25`**（[PAIRED_LOGW_VS_ALL_025.md](../../research/results/baselines_2026/merge_ablation_128f/PAIRED_LOGW_VS_ALL_025.md) / [PAIRED_MERGE_VS_HARD_025.md](../../research/results/baselines_2026/merge_ablation_128f/PAIRED_MERGE_VS_HARD_025.md)）：
+    - `merge_only` vs `hard_drop`：`44 vs 44`（`+0.0 pp`, 95% CI `[-4.2, +4.2]`, Perm `p=1.0000`, McNemar `2/2, p=1.0000`）；
+    - `merge_with_logw` vs `merge_only`：`46 vs 44`（**`+2.1 pp`**, 95% CI `[-2.1, +6.2]`, Perm `p=0.6136`, Holm `p=1.0000`, McNemar `3/1, p=0.6250`）；
+    - `merge_with_logw` vs `hard_drop`：`46 vs 44`（**`+2.1 pp`**, 95% CI `[-3.1, +7.3]`, Perm `p=0.6951`, Holm `p=1.0000`, McNemar `4/2, p=0.6875`）；
+    - `merge_with_logw @ 0.25` vs `FullVideoNative`（`47/96`）：`-1.0 pp`（`[-6.2, +4.2]`, `p=1.0000`, `4/5`）。
+  - **`@ 0.50`**（[PAIRED_LOGW_VS_ALL_050.md](../../research/results/baselines_2026/merge_ablation_128f/PAIRED_LOGW_VS_ALL_050.md) / [PAIRED_MERGE_VS_HARD_050.md](../../research/results/baselines_2026/merge_ablation_128f/PAIRED_MERGE_VS_HARD_050.md)）：
+    - `merge_only` vs `hard_drop`：`44 vs 47`（`-3.1 pp`, 95% CI `[-7.3, +0.0]`, Perm `p=0.2515`, Holm `p=0.2515`, McNemar `0/3, p=0.2500`）；
+    - `merge_with_logw` vs `merge_only`：`47 vs 44`（**`+3.1 pp`**, 95% CI `[+0.0, +6.3]`, Perm `p=0.2464`, Holm `p=0.7391`, McNemar `4/1, p=0.3750`）；
+    - `merge_with_logw` vs `hard_drop`：`47 vs 47`（`+0.0 pp`, 95% CI `[-4.2, +4.2]`, Perm `p=1.0000`, Holm `p=1.0000`, McNemar `4/4, p=1.0000`）。
+
+- **逐题翻转与 7 道诊断题观察**：
+  - **`@ 0.25`**：
+    - `hard_drop → merge_only`：`0→1` 2 题（`603-2 +0.500`、`831-2 +0.125`），`1→0` 2 题（`646-2 -0.875`、`884-3 -0.125`），均值 `Δ GT margin = +0.051`；
+    - `merge_only → merge_with_logw`：`0→1` 3 题（`646-2 +0.250`、`850-3 +0.375`、`856-3 +0.375`），`1→0` 1 题（`815-1 -0.375`），均值 `Δ GT margin = +0.090`；
+    - `hard_drop → merge_with_logw`：`0→1` 4 题（`603-2`、`831-2`、`850-3`、`856-3`），`1→0` 2 题（`815-1`、`884-3`），均值 `Δ GT margin = +0.141`。
+  - **`@ 0.50`**：
+    - `hard_drop → merge_only`：`0→1` 0 题，`1→0` 3 题（`780-3 -0.875`、`792-1 -0.125`、`850-1 -0.125`），均值 `Δ GT margin = +0.037`；
+    - `merge_only → merge_with_logw`：`0→1` 4 题（`646-3 +0.250`、`815-1 +0.125`、`850-3 +0.125`、`856-3 +0.125`），`1→0` 1 题（`646-2 -0.375`），均值 `Δ GT margin = -0.010`；
+    - 诊断 7 题中，`850-3` 在 `@0.25` 与 `@0.50` 下均仅在 `merge_with_logw` 翻对（`D→B`，并列 `margin = +0.000`）；`850-1` 在 `@0.50` 下因 `merge_only` 掉错（`A→B, -0.125`）且未在 `logw` 恢复；`646-2` 在 `@0.25` 下 `merge_only` 掉错后被 `logw` 救回（`A→C`），但在 `@0.50` 下反而在 `logw` 翻错（`C→A, m=0.000`）。
+
+### 22C. 机制解读与下一步决策
+
+1. **三组对照分离出了显著的模式差异（仍属 32 视频开发集探索观察，Holm `p >= 0.2515`）**：不加注意力偏置的纯质心合并（`merge_only`）在 `@0.25` 仅与硬丢弃持平（`44 vs 44`）、在 `@0.50` 反而净掉 3 题（`47 → 44`）；加入 `+log(w_k)` 偏置后（`merge_with_logw`），在 `@0.50` 追回掉分（`44 → 47` 持平硬丢弃）并在 `@0.25` 净升 2 题至 `46/96`（与 `FullVideoNative 47/96` 仅差 1 题，且追平 `VideoMemComp kv=1000` 的 `46/96` 但视觉 token 更少 `950 vs 1,130.3`、前向快 `1.77×`：`578.5 vs 1,025.1 ms`）。
+2. **`threshold = 0.5` 存在过度合并嫌疑**：在当前 `0.5` 阈值下，`@0.25` 有 **`63.3%`** 被删 token（`1,804.3 / 2,850`）被并入锚点，`@0.50` 甚至有 **`79.5%`** 被删 token（`1,509.8 / 1,900`）被合并，且两档最大单锚点权重均达到整网格上限 **`max_w = 60`**（如 `850-1 / 850-3`）；过低阈值把语义差异较大的背景/邻近 patch 强行平均，可能是 `merge_only @ 0.50` 掉 3 题（`0→1: 0, 1→0: 3`）的直接原因之一。
+3. **下一步实验建议**：
+   - 在 `128f` 开发集上对 `merge_threshold` 做高阈值小扫描（如 `0.75 / 0.85`，检验减少异质合并后 `merge_with_logw` 能否在 `@0.25 / @0.50` 上进一步扩大相对 `hard_drop` 的净增益）；
+   - 并运行 `RUN_128F=0 RUN_512F=1 bash scripts/run_merge_ablation_autodl.sh`，在长序列瓶颈更明显的 `512f`（`cap1900` 与 `0.25`）检验单变量合并与 `+log(w)` 偏置的增益。

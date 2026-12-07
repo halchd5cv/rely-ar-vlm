@@ -1,0 +1,34 @@
+{
+  "primary_file": "/root/autodl-tmp/outputs/merge_ablation_128f/merge_only_050/predictions.jsonl",
+  "primary_method": "StreamingZeroProbe_merge_only",
+  "budget_ratio": 0.5,
+  "primary_budget": 0.5,
+  "num_questions": 96,
+  "num_videos": 32,
+  "primary_correct": 44,
+  "comparisons": {
+    "StreamingZeroProbe_merge_only_vs_StreamingZeroProbe": {
+      "baseline_file": "/root/autodl-tmp/outputs/merge_ablation_128f/hard_drop_050/predictions.jsonl",
+      "baseline_method": "StreamingZeroProbe",
+      "baseline_budget": 0.5,
+      "primary_correct": 44,
+      "baseline_correct": 47,
+      "bootstrap": {
+        "n_items": 96.0,
+        "n_groups": 32.0,
+        "mean_delta": -0.03125,
+        "ci_low": -0.07291666666666667,
+        "ci_high": 0.0,
+        "p_value": 0.25147485251474855
+      },
+      "mcnemar": {
+        "n10_a_only": 0.0,
+        "n01_b_only": 3.0,
+        "discordant": 3.0,
+        "p_value": 0.25
+      },
+      "perm_p_holm": 0.25147485251474855
+    }
+  },
+  "markdown": "| Comparison (`StreamingZeroProbe_merge_only` @ 0.5) | Mean ΔAcc | 95% Bootstrap CI | Perm. p | Holm p | McNemar (`n10/n01`, p) |\n|---|---:|---|---:|---:|---:|\n| vs `StreamingZeroProbe` | -0.031 | [-0.073, +0.000] | 0.2515 | 0.2515 | 0 / 3, p=0.2500 |"
+}
