@@ -1,0 +1,100 @@
+{
+  "primary_file": "d:\\OneDrive\\文档\\ChatGPT\\衣来rely\\research\\results\\baselines_2026\\spatial2x2_merge_step4\\128f_025_merge_with_logw\\predictions.jsonl",
+  "primary_method": "StreamingZeroProbe_spatial2x2_merge_with_logw",
+  "budget_ratio": 0.25,
+  "primary_budget": 0.25,
+  "num_questions": 96,
+  "num_videos": 32,
+  "primary_correct": 46,
+  "comparisons": {
+    "StreamingZeroProbe_spatial2x2_merge_with_logw_vs_StreamingZeroProbe_spatial2x2_merge_zero_bias": {
+      "baseline_file": "d:\\OneDrive\\文档\\ChatGPT\\衣来rely\\research\\results\\baselines_2026\\spatial2x2_merge_step4\\128f_025_merge_zero_bias\\predictions.jsonl",
+      "baseline_method": "StreamingZeroProbe_spatial2x2_merge_zero_bias",
+      "baseline_budget": 0.25,
+      "primary_correct": 46,
+      "baseline_correct": 48,
+      "bootstrap": {
+        "n_items": 96.0,
+        "n_groups": 32.0,
+        "mean_delta": -0.020833333333333332,
+        "ci_low": -0.0625,
+        "ci_high": 0.020833333333333332,
+        "p_value": 0.6261373862613738
+      },
+      "mcnemar": {
+        "n10_a_only": 2.0,
+        "n01_b_only": 4.0,
+        "discordant": 6.0,
+        "p_value": 0.6875
+      },
+      "perm_p_holm": 1.0
+    },
+    "StreamingZeroProbe_spatial2x2_merge_with_logw_vs_StreamingZeroProbe_spatial2x2_merge_only": {
+      "baseline_file": "d:\\OneDrive\\文档\\ChatGPT\\衣来rely\\research\\results\\baselines_2026\\spatial2x2_merge_step4\\128f_025_merge_only\\predictions.jsonl",
+      "baseline_method": "StreamingZeroProbe_spatial2x2_merge_only",
+      "baseline_budget": 0.25,
+      "primary_correct": 46,
+      "baseline_correct": 47,
+      "bootstrap": {
+        "n_items": 96.0,
+        "n_groups": 32.0,
+        "mean_delta": -0.010416666666666666,
+        "ci_low": -0.041666666666666664,
+        "ci_high": 0.020833333333333332,
+        "p_value": 1.0
+      },
+      "mcnemar": {
+        "n10_a_only": 2.0,
+        "n01_b_only": 3.0,
+        "discordant": 5.0,
+        "p_value": 1.0
+      },
+      "perm_p_holm": 1.0
+    },
+    "StreamingZeroProbe_spatial2x2_merge_with_logw_vs_StreamingZeroProbe_spatial2x2": {
+      "baseline_file": "d:\\OneDrive\\文档\\ChatGPT\\衣来rely\\research\\results\\baselines_2026\\spatial_selector_128f_025\\spatial2x2_025\\predictions.jsonl",
+      "baseline_method": "StreamingZeroProbe_spatial2x2",
+      "baseline_budget": 0.25,
+      "primary_correct": 46,
+      "baseline_correct": 46,
+      "bootstrap": {
+        "n_items": 96.0,
+        "n_groups": 32.0,
+        "mean_delta": 0.0,
+        "ci_low": -0.03125,
+        "ci_high": 0.03125,
+        "p_value": 1.0
+      },
+      "mcnemar": {
+        "n10_a_only": 2.0,
+        "n01_b_only": 2.0,
+        "discordant": 4.0,
+        "p_value": 1.0
+      },
+      "perm_p_holm": 1.0
+    },
+    "StreamingZeroProbe_spatial2x2_merge_with_logw_vs_StreamingZeroProbe": {
+      "baseline_file": "d:\\OneDrive\\文档\\ChatGPT\\衣来rely\\research\\results\\baselines_2026\\spatial_selector_128f_025\\baseline_025\\predictions.jsonl",
+      "baseline_method": "StreamingZeroProbe",
+      "baseline_budget": 0.25,
+      "primary_correct": 46,
+      "baseline_correct": 44,
+      "bootstrap": {
+        "n_items": 96.0,
+        "n_groups": 32.0,
+        "mean_delta": 0.020833333333333332,
+        "ci_low": -0.03125,
+        "ci_high": 0.07291666666666667,
+        "p_value": 0.6893310668933107
+      },
+      "mcnemar": {
+        "n10_a_only": 5.0,
+        "n01_b_only": 3.0,
+        "discordant": 8.0,
+        "p_value": 0.7265625
+      },
+      "perm_p_holm": 1.0
+    }
+  },
+  "markdown": "| Comparison (`StreamingZeroProbe_spatial2x2_merge_with_logw` @ 0.25) | Mean ΔAcc | 95% Bootstrap CI | Perm. p | Holm p | McNemar (`n10/n01`, p) |\n|---|---:|---|---:|---:|---:|\n| vs `StreamingZeroProbe_spatial2x2_merge_zero_bias` | -0.021 | [-0.062, +0.021] | 0.6261 | 1.0000 | 2 / 4, p=0.6875 |\n| vs `StreamingZeroProbe_spatial2x2_merge_only` | -0.010 | [-0.042, +0.021] | 1.0000 | 1.0000 | 2 / 3, p=1.0000 |\n| vs `StreamingZeroProbe_spatial2x2` | +0.000 | [-0.031, +0.031] | 1.0000 | 1.0000 | 2 / 2, p=1.0000 |\n| vs `StreamingZeroProbe` | +0.021 | [-0.031, +0.073] | 0.6893 | 1.0000 | 5 / 3, p=0.7266 |"
+}
