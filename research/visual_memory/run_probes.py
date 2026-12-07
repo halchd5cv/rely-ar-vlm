@@ -155,9 +155,15 @@ class StreamingVisualMemoryBuffer:
         balanced_tie_break: bool = True,
         spatial_block_size: int = 0,
         spatial_grid_hw: tuple[int, int] | None = None,
+        intra_frame_dedup_order: str = "forward",
+        record_raw_scores: bool = False,
     ) -> None:
         if int(spatial_block_size) < 0:
             raise ValueError(f"spatial_block_size must be >= 0, got {spatial_block_size}")
+        if intra_frame_dedup_order not in ("forward", "reverse"):
+            raise ValueError(
+                f"intra_frame_dedup_order must be 'forward' or 'reverse', got {intra_frame_dedup_order!r}"
+            )
         self.capacity = int(capacity)
         self.decay = float(decay)
         self.use_intra_frame_dedup = bool(use_intra_frame_dedup)
@@ -165,6 +171,9 @@ class StreamingVisualMemoryBuffer:
         self.use_neutral_frame0 = bool(use_neutral_frame0)
         self.balanced_tie_break = bool(balanced_tie_break)
         self.spatial_block_size = int(spatial_block_size)
+        self.intra_frame_dedup_order = str(intra_frame_dedup_order)
+        self.record_raw_scores = bool(record_raw_scores)
+        self._raw_score_chunks: list[tuple[np.ndarray, np.ndarray]] = []
         if spatial_grid_hw is not None:
             gh, gw = int(spatial_grid_hw[0]), int(spatial_grid_hw[1])
             if gh <= 0 or gw <= 0:
@@ -287,7 +296,10 @@ class StreamingVisualMemoryBuffer:
             max_sim = torch.zeros(m, device=device, dtype=torch.float32)
             if self.use_intra_frame_dedup:
                 within_sim = torch.matmul(cur_unit, cur_unit.transpose(0, 1))
-                causal_mask = torch.tril(torch.ones((m, m), device=device, dtype=torch.bool), diagonal=-1)
+                if self.intra_frame_dedup_order == "reverse":
+                    causal_mask = torch.triu(torch.ones((m, m), device=device, dtype=torch.bool), diagonal=1)
+                else:
+                    causal_mask = torch.tril(torch.ones((m, m), device=device, dtype=torch.bool), diagonal=-1)
                 within_masked = torch.where(causal_mask, within_sim, torch.full_like(within_sim, -1.0))
                 has_within = torch.any(causal_mask, dim=1)
                 max_sim = torch.clamp(within_masked.amax(dim=1), min=0.0)
@@ -314,6 +326,13 @@ class StreamingVisualMemoryBuffer:
                 )
 
             scores = 0.45 * novelty + 0.30 * motion + 0.25 * distinct
+            if self.record_raw_scores:
+                self._raw_score_chunks.append(
+                    (
+                        cur_idx.detach().cpu().numpy().astype(np.int64),
+                        scores.detach().cpu().numpy().astype(np.float32),
+                    )
+                )
             order_f = torch.argsort(cur_idx, stable=True)
             order_f = order_f[torch.argsort(-scores[order_f], stable=True)]
             if self.spatial_block_size > 0:
@@ -408,7 +427,10 @@ class StreamingVisualMemoryBuffer:
         max_sim_np = np.zeros(m, dtype=np.float32)
         if self.use_intra_frame_dedup:
             within_sim = cur_unit_np @ cur_unit_np.T
-            causal_mask = np.tril(np.ones((m, m), dtype=bool), k=-1)
+            if self.intra_frame_dedup_order == "reverse":
+                causal_mask = np.triu(np.ones((m, m), dtype=bool), k=1)
+            else:
+                causal_mask = np.tril(np.ones((m, m), dtype=bool), k=-1)
             within_masked = np.where(causal_mask, within_sim, -1.0)
             has_within = np.any(causal_mask, axis=1)
             if np.any(has_within):
@@ -429,6 +451,8 @@ class StreamingVisualMemoryBuffer:
             ).astype(np.float32)
 
         scores_np = (0.45 * novelty_np + 0.30 * motion_np + 0.25 * distinct_np).astype(np.float32)
+        if self.record_raw_scores:
+            self._raw_score_chunks.append((cur_idx_np.copy(), scores_np.copy()))
         order_f = np.lexsort((cur_idx_np, -scores_np))
         if self.spatial_block_size > 0:
             if self.spatial_grid_hw is None:
@@ -492,8 +516,17 @@ class StreamingVisualMemoryBuffer:
     def get_features(self) -> Any:
         return self.buf_features
 
+    def get_raw_scores(self) -> np.ndarray:
+        """Returns pre-boost per-token scores ordered by original token index."""
+        if not self._raw_score_chunks or self._total_seen <= 0:
+            return np.empty(0, dtype=np.float32)
+        out = np.zeros(self._total_seen, dtype=np.float32)
+        for idx_arr, score_arr in self._raw_score_chunks:
+            out[idx_arr] = score_arr
+        return out
 
-def select_streaming_zero_probe(
+
+def _run_streaming_selection(
     vis_tokens: Any,
     timestamps: Sequence[float] | np.ndarray,
     budget: int,
@@ -505,20 +538,14 @@ def select_streaming_zero_probe(
     balanced_tie_break: bool = True,
     spatial_block_size: int = 0,
     spatial_grid_hw: tuple[int, int] | None = None,
-) -> np.ndarray:
-    """Strict-causal streaming visual token selector with an O(budget) buffer.
-
-    Accepts either a GPU/CPU ``torch.Tensor`` or a ``np.ndarray``. Uses neutral
-    frame-0 priors, causal intra-frame duplicate suppression, per-frame top-1
-    anchor protection, optional intra-frame spatial-block coverage priority, and
-    balanced slot tie-breaking (default ``decay=1.0``) with earlier global
-    indices winning exact ties when anchors exceed capacity.
-    """
+    intra_frame_dedup_order: str = "forward",
+    record_raw_scores: bool = False,
+) -> tuple[np.ndarray, np.ndarray]:
     n = int(vis_tokens.shape[0])
     if n == 0 or budget <= 0:
-        return np.empty(0, dtype=np.int64)
-    if budget >= n:
-        return np.arange(n, dtype=np.int64)
+        return np.empty(0, dtype=np.int64), np.empty(0, dtype=np.float32)
+    if budget >= n and not record_raw_scores:
+        return np.arange(n, dtype=np.int64), np.empty(0, dtype=np.float32)
 
     ts_np = np.asarray(timestamps, dtype=np.float32)
     is_torch = hasattr(vis_tokens, "detach") and hasattr(vis_tokens, "device")
@@ -531,9 +558,10 @@ def select_streaming_zero_probe(
         balanced_tie_break=balanced_tie_break,
         spatial_block_size=spatial_block_size,
         spatial_grid_hw=spatial_grid_hw,
+        intra_frame_dedup_order=intra_frame_dedup_order,
+        record_raw_scores=record_raw_scores,
     )
 
-    # Fast contiguous frame slicing avoids per-frame full-tensor nonzero scans.
     is_non_decreasing = bool(np.all(np.diff(ts_np) >= 0)) if n > 1 else True
     if is_non_decreasing:
         _, first_idx, counts = np.unique(ts_np, return_index=True, return_counts=True)
@@ -569,7 +597,77 @@ def select_streaming_zero_probe(
                 cur_idx = np.flatnonzero(ts_np == float(t_val)).astype(np.int64)
                 buf.ingest_frame(tokens_arr[cur_idx], frame_id=fid, token_indices=cur_idx)
 
-    return buf.get_indices()
+    return buf.get_indices(), buf.get_raw_scores()
+
+
+def select_streaming_zero_probe(
+    vis_tokens: Any,
+    timestamps: Sequence[float] | np.ndarray,
+    budget: int,
+    decay: float = 1.0,
+    *,
+    use_intra_frame_dedup: bool = True,
+    use_frame_anchor: bool = True,
+    use_neutral_frame0: bool = True,
+    balanced_tie_break: bool = True,
+    spatial_block_size: int = 0,
+    spatial_grid_hw: tuple[int, int] | None = None,
+    intra_frame_dedup_order: str = "forward",
+) -> np.ndarray:
+    """Strict-causal streaming visual token selector with an O(budget) buffer.
+
+    Accepts either a GPU/CPU ``torch.Tensor`` or a ``np.ndarray``. Uses neutral
+    frame-0 priors, causal intra-frame duplicate suppression, per-frame top-1
+    anchor protection, optional intra-frame spatial-block coverage priority, and
+    balanced slot tie-breaking (default ``decay=1.0``) with earlier global
+    indices winning exact ties when anchors exceed capacity.
+    """
+    indices, _ = _run_streaming_selection(
+        vis_tokens,
+        timestamps,
+        budget,
+        decay=decay,
+        use_intra_frame_dedup=use_intra_frame_dedup,
+        use_frame_anchor=use_frame_anchor,
+        use_neutral_frame0=use_neutral_frame0,
+        balanced_tie_break=balanced_tie_break,
+        spatial_block_size=spatial_block_size,
+        spatial_grid_hw=spatial_grid_hw,
+        intra_frame_dedup_order=intra_frame_dedup_order,
+        record_raw_scores=False,
+    )
+    return indices
+
+
+def select_streaming_zero_probe_with_scores(
+    vis_tokens: Any,
+    timestamps: Sequence[float] | np.ndarray,
+    budget: int,
+    decay: float = 1.0,
+    *,
+    use_intra_frame_dedup: bool = True,
+    use_frame_anchor: bool = True,
+    use_neutral_frame0: bool = True,
+    balanced_tie_break: bool = True,
+    spatial_block_size: int = 0,
+    spatial_grid_hw: tuple[int, int] | None = None,
+    intra_frame_dedup_order: str = "forward",
+) -> tuple[np.ndarray, np.ndarray]:
+    """Runs ``select_streaming_zero_probe`` and also returns per-token raw scores."""
+    return _run_streaming_selection(
+        vis_tokens,
+        timestamps,
+        budget,
+        decay=decay,
+        use_intra_frame_dedup=use_intra_frame_dedup,
+        use_frame_anchor=use_frame_anchor,
+        use_neutral_frame0=use_neutral_frame0,
+        balanced_tie_break=balanced_tie_break,
+        spatial_block_size=spatial_block_size,
+        spatial_grid_hw=spatial_grid_hw,
+        intra_frame_dedup_order=intra_frame_dedup_order,
+        record_raw_scores=True,
+    )
 
 
 def _paired_probe_rows(groups):

@@ -55,12 +55,15 @@ def effective_method_label(
     method: str,
     merge_mode: str = "hard_drop",
     spatial_block_size: int = 0,
+    intra_frame_dedup_order: str = "forward",
 ) -> str:
     """Returns record/summary method label, keeping defaults backward-compatible."""
     base = str(method)
     b = int(spatial_block_size)
     if b > 0 and method == "StreamingZeroProbe":
         base = f"{base}_spatial{b}x{b}"
+    if intra_frame_dedup_order == "reverse" and method == "StreamingZeroProbe":
+        base = f"{base}_revdedup"
     if merge_mode == "hard_drop" or method == "FullVideoNative":
         return base
     return f"{base}_{merge_mode}"
@@ -359,6 +362,7 @@ def _run_native_videos_forward(
     merge_mode: str = "hard_drop",
     merge_threshold: float = 0.5,
     spatial_block_size: int = 0,
+    intra_frame_dedup_order: str = "forward",
     dtype: Any,
     tokenizer: Any,
 ) -> Any:
@@ -438,6 +442,7 @@ def _run_native_videos_forward(
                     decay=float(decay),
                     spatial_block_size=int(spatial_block_size),
                     spatial_grid_hw=spatial_hw,
+                    intra_frame_dedup_order=str(intra_frame_dedup_order),
                 )
             else:  # UniformTemporalPruner
                 kept_np = select_uniform_temporal_indices_np(total_vis, target_budget)
@@ -553,6 +558,7 @@ def evaluate_native_videos_items(
     merge_mode: str = "hard_drop",
     merge_threshold: float = 0.5,
     spatial_block_size: int = 0,
+    intra_frame_dedup_order: str = "forward",
     use_submods: bool = True,
     load_pil_frames: bool = True,
     dtype: Any = None,
@@ -564,7 +570,16 @@ def evaluate_native_videos_items(
         raise ValueError(f"Unsupported merge_mode {merge_mode!r}; expected one of {VALID_MERGE_MODES}")
     if int(spatial_block_size) < 0:
         raise ValueError(f"spatial_block_size must be >= 0, got {spatial_block_size}")
-    eff_method = effective_method_label(method, merge_mode, spatial_block_size=int(spatial_block_size))
+    if intra_frame_dedup_order not in ("forward", "reverse"):
+        raise ValueError(
+            f"intra_frame_dedup_order must be 'forward' or 'reverse', got {intra_frame_dedup_order!r}"
+        )
+    eff_method = effective_method_label(
+        method,
+        merge_mode,
+        spatial_block_size=int(spatial_block_size),
+        intra_frame_dedup_order=str(intra_frame_dedup_order),
+    )
 
     tokenizer = processor.tokenizer
     option_token_ids = {
@@ -643,6 +658,7 @@ def evaluate_native_videos_items(
                     merge_mode=str(merge_mode),
                     merge_threshold=float(merge_threshold),
                     spatial_block_size=int(spatial_block_size),
+                    intra_frame_dedup_order=str(intra_frame_dedup_order),
                     dtype=dtype,
                     tokenizer=tokenizer,
                 )
@@ -658,6 +674,7 @@ def evaluate_native_videos_items(
                     merge_mode=str(merge_mode),
                     merge_threshold=float(merge_threshold),
                     spatial_block_size=int(spatial_block_size),
+                    intra_frame_dedup_order=str(intra_frame_dedup_order),
                 )
 
             if has_cuda:
@@ -750,6 +767,7 @@ def evaluate_native_videos_items(
                     "token_cap": token_cap,
                     "decay": float(decay),
                     "spatial_block_size": int(spatial_block_size),
+                    "intra_frame_dedup_order": str(intra_frame_dedup_order),
                 }
             )
 
@@ -783,6 +801,7 @@ def evaluate_native_videos_items(
         "token_cap": token_cap,
         "decay": float(decay),
         "spatial_block_size": int(spatial_block_size),
+        "intra_frame_dedup_order": str(intra_frame_dedup_order),
     }
     return records, summary
 
@@ -849,6 +868,7 @@ def _build_dry_run_components(num_frames: int = 16) -> tuple[Any, Any, list[dict
             merge_mode = str(kwargs.get("merge_mode", "hard_drop"))
             merge_threshold = float(kwargs.get("merge_threshold", 0.5))
             spatial_block_size = int(kwargs.get("spatial_block_size", 0))
+            intra_frame_dedup_order = str(kwargs.get("intra_frame_dedup_order", "forward"))
 
             kept_idx_trace: np.ndarray | None = None
             merged_dropped = 0
@@ -870,6 +890,7 @@ def _build_dry_run_components(num_frames: int = 16) -> tuple[Any, Any, list[dict
                         decay=decay,
                         spatial_block_size=spatial_block_size,
                         spatial_grid_hw=spatial_hw,
+                        intra_frame_dedup_order=intra_frame_dedup_order,
                     )
                     kept_vis = int(kept_idx.size)
                 else:
@@ -999,6 +1020,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Optional 2D block size (e.g. 2 for 2x2) prioritizing intra-grid spatial coverage (0 disables)",
     )
     parser.add_argument(
+        "--intra-frame-dedup-order",
+        choices=["forward", "reverse"],
+        default="forward",
+        help="Intra-frame dedup causal scan direction (forward=tril, reverse=triu diagnostic)",
+    )
+    parser.add_argument(
         "--merge-mode",
         choices=list(VALID_MERGE_MODES),
         default="hard_drop",
@@ -1034,6 +1061,7 @@ def main(argv: list[str] | None = None) -> int:
             merge_mode=str(args.merge_mode),
             merge_threshold=float(args.merge_threshold),
             spatial_block_size=int(args.spatial_block_size),
+            intra_frame_dedup_order=str(args.intra_frame_dedup_order),
             use_submods=False,
             load_pil_frames=False,
         )
@@ -1092,6 +1120,7 @@ def main(argv: list[str] | None = None) -> int:
         merge_mode=str(args.merge_mode),
         merge_threshold=float(args.merge_threshold),
         spatial_block_size=int(args.spatial_block_size),
+        intra_frame_dedup_order=str(args.intra_frame_dedup_order),
         use_submods=True,
         load_pil_frames=True,
         dtype=torch_dtype,

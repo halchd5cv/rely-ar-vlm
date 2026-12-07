@@ -28,7 +28,16 @@ from research.visual_memory.eval_native_videos import (  # noqa: E402
     merge_dropped_into_kept_intra_tgrid_np,
     select_uniform_temporal_indices_np,
 )
-from research.visual_memory.run_probes import select_streaming_zero_probe  # noqa: E402
+from research.visual_memory.run_probes import (  # noqa: E402
+    select_streaming_zero_probe,
+    select_streaming_zero_probe_with_scores,
+)
+from research.visual_memory.run_stage1_diagnostics import (  # noqa: E402
+    DIAG_ARMS,
+    compute_merge_spatial_geometry,
+    main as run_stage1_diagnostics_main,
+    select_within_tgrid_fixed_quota,
+)
 
 
 def test_select_uniform_temporal_indices_and_grid_timestamps() -> None:
@@ -325,3 +334,57 @@ def test_spatial_block_size_cli_dry_run_and_helpers(tmp_path: Path) -> None:
     assert summary["spatial_block_size"] == 2
     rows = [json.loads(l) for l in (out_sp / "predictions.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()]
     assert all(r["method"] == "StreamingZeroProbe_spatial2x2" and r["spatial_block_size"] == 2 for r in rows)
+
+
+def test_reverse_intra_frame_dedup_and_with_scores_parity() -> None:
+    # Single frame of 6 identical vectors: forward (tril) gives token 0 higher novelty than tokens 1..5;
+    # reverse (triu) gives the last token (index 5) higher novelty than tokens 0..4.
+    feats = np.tile(np.array([1.0, 0.0, 0.0, 0.0], dtype=np.float32), (6, 1))
+    ts = np.zeros(6, dtype=np.float32)
+
+    kept_fwd, scores_fwd = select_streaming_zero_probe_with_scores(
+        feats, ts, budget=2, intra_frame_dedup_order="forward"
+    )
+    kept_rev, scores_rev = select_streaming_zero_probe_with_scores(
+        feats, ts, budget=2, intra_frame_dedup_order="reverse"
+    )
+    assert np.array_equal(kept_fwd, select_streaming_zero_probe(feats, ts, budget=2))
+    assert np.array_equal(kept_rev, select_streaming_zero_probe(feats, ts, budget=2, intra_frame_dedup_order="reverse"))
+    assert int(kept_fwd[0]) == 0
+    assert int(kept_rev[-1]) == 5
+    assert scores_fwd[0] > scores_fwd[5]
+    assert scores_rev[5] > scores_rev[0]
+
+    with pytest.raises(ValueError, match="intra_frame_dedup_order"):
+        select_streaming_zero_probe(feats, ts, budget=2, intra_frame_dedup_order="invalid")
+
+    # Verify select_within_tgrid_fixed_quota matches orig_stream when quotas match.
+    rng = np.random.default_rng(19)
+    feats2 = rng.normal(size=(24, 8)).astype(np.float32)
+    ts2 = np.repeat(np.array([0.0, 1.0, 2.0], dtype=np.float32), 8)
+    kept2, raw2 = select_streaming_zero_probe_with_scores(feats2, ts2, budget=9, spatial_block_size=0)
+    quotas2 = [int(np.sum((kept2 >= t * 8) & (kept2 < (t + 1) * 8))) for t in range(3)]
+    repro = select_within_tgrid_fixed_quota(raw2, quotas2, spatial_block_size=0, spatial_grid_hw=(4, 2))
+    assert np.array_equal(repro, kept2)
+
+
+def test_run_stage1_diagnostics_dry_run_and_merge_geom(tmp_path: Path) -> None:
+    # Geometry check: 1 frame 4x2, keep (0,0) and (2,1), dropped (0,1) identical to (0,0) -> L2 dist 1.0, same 2x2 block.
+    feats = np.zeros((8, 4), dtype=np.float32)
+    feats[0, 0] = 1.0  # (0, 0)
+    feats[1, 0] = 1.0  # (0, 1) -> merges into (0, 0), dist=1.0, same 2x2 block
+    feats[5, 1] = 1.0  # (2, 1)
+    geom = compute_merge_spatial_geometry(feats, np.array([0, 5]), (4, 2), num_tgrids=1, block_size=2, merge_threshold=0.5)
+    assert geom["merged"] == pytest.approx(1.0)
+    assert geom["mean_l2_dist"] == pytest.approx(1.0)
+    assert geom["same_block_merged"] == pytest.approx(1.0)
+
+    diag_dir = tmp_path / "stage1_dry"
+    assert run_stage1_diagnostics_main(["--mode", "dry-run", "--out-dir", str(diag_dir)]) == 0
+    report = json.loads((diag_dir / "stage1_diagnostics.json").read_text(encoding="utf-8"))
+    assert report["num_questions"] == 6
+    assert report["diagonal_reconciliation"]["c00_exact_match"] == 6
+    assert (diag_dir / "STAGE1_DIAGNOSTICS.md").is_file()
+    for arm_key, _ in DIAG_ARMS:
+        assert (diag_dir / arm_key / "predictions.jsonl").is_file()
+        assert (diag_dir / arm_key / "summary.json").is_file()
