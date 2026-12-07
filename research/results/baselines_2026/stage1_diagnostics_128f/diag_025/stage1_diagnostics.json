@@ -1,0 +1,2334 @@
+{
+  "num_questions": 96,
+  "num_videos": 32,
+  "budget_ratio": 0.25,
+  "spatial_block_size": 2,
+  "merge_threshold": 0.5,
+  "diagonal_reconciliation": {
+    "c00_exact_match": 96,
+    "c00_mean_jaccard": 1.0,
+    "c11_exact_match": 0,
+    "c11_mean_jaccard": 0.9214479166293073
+  },
+  "orig_vs_rev_mean_jaccard": 0.4138117071109521,
+  "arm_summaries": {
+    "orig_stream": {
+      "correct": 44,
+      "acc": 0.4583333333333333
+    },
+    "sp_stream": {
+      "correct": 46,
+      "acc": 0.4791666666666667
+    },
+    "rev_stream": {
+      "correct": 46,
+      "acc": 0.4791666666666667
+    },
+    "c00_orig_q_orig_intra": {
+      "correct": 44,
+      "acc": 0.4583333333333333
+    },
+    "c01_orig_q_sp_intra": {
+      "correct": 43,
+      "acc": 0.4479166666666667
+    },
+    "c10_sp_q_orig_intra": {
+      "correct": 44,
+      "acc": 0.4583333333333333
+    },
+    "c11_sp_q_sp_intra": {
+      "correct": 46,
+      "acc": 0.4791666666666667
+    }
+  },
+  "row_distributions": {
+    "orig_stream": {
+      "0": 17286,
+      "1": 17472,
+      "2": 16719,
+      "3": 15618,
+      "4": 14451,
+      "5": 9654
+    },
+    "sp_stream": {
+      "0": 15174,
+      "1": 15369,
+      "2": 15945,
+      "3": 14646,
+      "4": 19353,
+      "5": 10713
+    },
+    "rev_stream": {
+      "0": 9225,
+      "1": 12789,
+      "2": 15993,
+      "3": 17367,
+      "4": 18381,
+      "5": 17445
+    }
+  },
+  "col_distributions": {
+    "orig_stream": {
+      "0": 6273,
+      "1": 9267,
+      "2": 10737,
+      "3": 12147,
+      "4": 11784,
+      "5": 11088,
+      "6": 10425,
+      "7": 8049,
+      "8": 7275,
+      "9": 4155
+    },
+    "sp_stream": {
+      "0": 7302,
+      "1": 10887,
+      "2": 8418,
+      "3": 9903,
+      "4": 9573,
+      "5": 8742,
+      "6": 10665,
+      "7": 7614,
+      "8": 11322,
+      "9": 6774
+    },
+    "rev_stream": {
+      "0": 4734,
+      "1": 7914,
+      "2": 9771,
+      "3": 11076,
+      "4": 11124,
+      "5": 11832,
+      "6": 11511,
+      "7": 8868,
+      "8": 8349,
+      "9": 6021
+    }
+  },
+  "merge_spatial_geometry": {
+    "orig_stream": {
+      "total_dropped": 273600.0,
+      "total_merged": 173211.0,
+      "merge_frac": 0.6330811403508771,
+      "mean_l2_dist": 3.0398494429826544,
+      "same_2x2_block_frac": 0.16244349377349013
+    },
+    "sp_stream": {
+      "total_dropped": 273600.0,
+      "total_merged": 219228.0,
+      "merge_frac": 0.8012719298245614,
+      "mean_l2_dist": 2.9101031686654832,
+      "same_2x2_block_frac": 0.23004816902950354
+    }
+  },
+  "per_question": [
+    {
+      "question_id": "603-1",
+      "video_id": "7D-gxaie6UI",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.8640776699029126,
+      "orig_vs_rev_jaccard": 0.4645308924485126,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 1544.0,
+        "mean_l2_dist": 3.1961774321917087,
+        "same_block_merged": 265.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2102.0,
+        "mean_l2_dist": 3.0489053218249453,
+        "same_block_merged": 464.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "603-2",
+      "video_id": "7D-gxaie6UI",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.8640776699029126,
+      "orig_vs_rev_jaccard": 0.4645308924485126,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 1544.0,
+        "mean_l2_dist": 3.1961774321917087,
+        "same_block_merged": 265.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2102.0,
+        "mean_l2_dist": 3.0489053218249453,
+        "same_block_merged": 464.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "603-3",
+      "video_id": "7D-gxaie6UI",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.8640776699029126,
+      "orig_vs_rev_jaccard": 0.4645308924485126,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 1544.0,
+        "mean_l2_dist": 3.1961774321917087,
+        "same_block_merged": 265.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2102.0,
+        "mean_l2_dist": 3.0489053218249453,
+        "same_block_merged": 464.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "621-1",
+      "video_id": "5LU_XY0z2ZY",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.9028741328047571,
+      "orig_vs_rev_jaccard": 0.47126436781609193,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 1228.0,
+        "mean_l2_dist": 3.1568967229049,
+        "same_block_merged": 208.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 1767.0,
+        "mean_l2_dist": 3.0376231610490745,
+        "same_block_merged": 436.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "621-2",
+      "video_id": "5LU_XY0z2ZY",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.9028741328047571,
+      "orig_vs_rev_jaccard": 0.47126436781609193,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 1228.0,
+        "mean_l2_dist": 3.1568967229049,
+        "same_block_merged": 208.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 1767.0,
+        "mean_l2_dist": 3.0376231610490745,
+        "same_block_merged": 436.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "621-3",
+      "video_id": "5LU_XY0z2ZY",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.9028741328047571,
+      "orig_vs_rev_jaccard": 0.47126436781609193,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 1228.0,
+        "mean_l2_dist": 3.1568967229049,
+        "same_block_merged": 208.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 1767.0,
+        "mean_l2_dist": 3.0376231610490745,
+        "same_block_merged": 436.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "646-1",
+      "video_id": "5iA7wZfxglE",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.9354838709677419,
+      "orig_vs_rev_jaccard": 0.384282624369142,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2170.0,
+        "mean_l2_dist": 3.48202264030738,
+        "same_block_merged": 265.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2578.0,
+        "mean_l2_dist": 3.2569878526459535,
+        "same_block_merged": 539.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "646-2",
+      "video_id": "5iA7wZfxglE",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.9354838709677419,
+      "orig_vs_rev_jaccard": 0.384282624369142,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2170.0,
+        "mean_l2_dist": 3.48202264030738,
+        "same_block_merged": 265.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2578.0,
+        "mean_l2_dist": 3.2569878526459535,
+        "same_block_merged": 539.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "646-3",
+      "video_id": "5iA7wZfxglE",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.9354838709677419,
+      "orig_vs_rev_jaccard": 0.384282624369142,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2170.0,
+        "mean_l2_dist": 3.48202264030738,
+        "same_block_merged": 265.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2578.0,
+        "mean_l2_dist": 3.2569878526459535,
+        "same_block_merged": 539.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "648-1",
+      "video_id": "4iC9Qi3y9q8",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.92,
+      "orig_vs_rev_jaccard": 0.4264487369985141,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2220.0,
+        "mean_l2_dist": 3.5349416487224037,
+        "same_block_merged": 241.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2631.0,
+        "mean_l2_dist": 3.264212895103001,
+        "same_block_merged": 467.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "648-2",
+      "video_id": "4iC9Qi3y9q8",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.92,
+      "orig_vs_rev_jaccard": 0.4264487369985141,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2220.0,
+        "mean_l2_dist": 3.5349416487224037,
+        "same_block_merged": 241.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2631.0,
+        "mean_l2_dist": 3.264212895103001,
+        "same_block_merged": 467.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "648-3",
+      "video_id": "4iC9Qi3y9q8",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.92,
+      "orig_vs_rev_jaccard": 0.4264487369985141,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2220.0,
+        "mean_l2_dist": 3.5349416487224037,
+        "same_block_merged": 241.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2631.0,
+        "mean_l2_dist": 3.264212895103001,
+        "same_block_merged": 467.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "657-1",
+      "video_id": "74TEQfw6L60",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.9732785200411099,
+      "orig_vs_rev_jaccard": 0.3492621222768798,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2142.0,
+        "mean_l2_dist": 3.254721488182588,
+        "same_block_merged": 305.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2504.0,
+        "mean_l2_dist": 3.062879888182494,
+        "same_block_merged": 507.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "657-2",
+      "video_id": "74TEQfw6L60",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.9732785200411099,
+      "orig_vs_rev_jaccard": 0.3492621222768798,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2142.0,
+        "mean_l2_dist": 3.254721488182588,
+        "same_block_merged": 305.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2504.0,
+        "mean_l2_dist": 3.062879888182494,
+        "same_block_merged": 507.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "657-3",
+      "video_id": "74TEQfw6L60",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.9732785200411099,
+      "orig_vs_rev_jaccard": 0.3492621222768798,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2142.0,
+        "mean_l2_dist": 3.254721488182588,
+        "same_block_merged": 305.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2504.0,
+        "mean_l2_dist": 3.062879888182494,
+        "same_block_merged": 507.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "660-1",
+      "video_id": "7MFKy7DJsCY",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.9085487077534792,
+      "orig_vs_rev_jaccard": 0.3435969209237229,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2027.0,
+        "mean_l2_dist": 3.08270663829033,
+        "same_block_merged": 333.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2305.0,
+        "mean_l2_dist": 2.9065265648125194,
+        "same_block_merged": 517.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "660-2",
+      "video_id": "7MFKy7DJsCY",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.9085487077534792,
+      "orig_vs_rev_jaccard": 0.3435969209237229,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2027.0,
+        "mean_l2_dist": 3.08270663829033,
+        "same_block_merged": 333.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2305.0,
+        "mean_l2_dist": 2.9065265648125194,
+        "same_block_merged": 517.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "660-3",
+      "video_id": "7MFKy7DJsCY",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.9085487077534792,
+      "orig_vs_rev_jaccard": 0.3435969209237229,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2027.0,
+        "mean_l2_dist": 3.08270663829033,
+        "same_block_merged": 333.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2305.0,
+        "mean_l2_dist": 2.9065265648125194,
+        "same_block_merged": 517.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "686-1",
+      "video_id": "8IZvEF4Ui10",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.9393939393939394,
+      "orig_vs_rev_jaccard": 0.3876843018213356,
+      "orig_merge_geom": {
+        "dropped": 2400.0,
+        "merged": 1417.0,
+        "mean_l2_dist": 2.6516345888756927,
+        "same_block_merged": 253.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2400.0,
+        "merged": 1815.0,
+        "mean_l2_dist": 2.670949236714198,
+        "same_block_merged": 416.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "686-2",
+      "video_id": "8IZvEF4Ui10",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.9393939393939394,
+      "orig_vs_rev_jaccard": 0.3876843018213356,
+      "orig_merge_geom": {
+        "dropped": 2400.0,
+        "merged": 1417.0,
+        "mean_l2_dist": 2.6516345888756927,
+        "same_block_merged": 253.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2400.0,
+        "merged": 1815.0,
+        "mean_l2_dist": 2.670949236714198,
+        "same_block_merged": 416.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "686-3",
+      "video_id": "8IZvEF4Ui10",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.9393939393939394,
+      "orig_vs_rev_jaccard": 0.3876843018213356,
+      "orig_merge_geom": {
+        "dropped": 2400.0,
+        "merged": 1417.0,
+        "mean_l2_dist": 2.6516345888756927,
+        "same_block_merged": 253.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2400.0,
+        "merged": 1815.0,
+        "mean_l2_dist": 2.670949236714198,
+        "same_block_merged": 416.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "700-1",
+      "video_id": "1NYQf_OXDqI",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.953204476093591,
+      "orig_vs_rev_jaccard": 0.33611691022964507,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2053.0,
+        "mean_l2_dist": 2.840230129218116,
+        "same_block_merged": 376.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2397.0,
+        "mean_l2_dist": 2.817983104039343,
+        "same_block_merged": 617.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "700-2",
+      "video_id": "1NYQf_OXDqI",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.953204476093591,
+      "orig_vs_rev_jaccard": 0.33611691022964507,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2053.0,
+        "mean_l2_dist": 2.840230129218116,
+        "same_block_merged": 376.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2397.0,
+        "mean_l2_dist": 2.817983104039343,
+        "same_block_merged": 617.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "700-3",
+      "video_id": "1NYQf_OXDqI",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.953204476093591,
+      "orig_vs_rev_jaccard": 0.33611691022964507,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2053.0,
+        "mean_l2_dist": 2.840230129218116,
+        "same_block_merged": 376.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2397.0,
+        "mean_l2_dist": 2.817983104039343,
+        "same_block_merged": 617.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "717-1",
+      "video_id": "068rdc75mHM",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.955193482688391,
+      "orig_vs_rev_jaccard": 0.31326949384404923,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 1979.0,
+        "mean_l2_dist": 3.1274235881040595,
+        "same_block_merged": 290.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2259.0,
+        "mean_l2_dist": 2.8829960491266693,
+        "same_block_merged": 534.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "717-2",
+      "video_id": "068rdc75mHM",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.955193482688391,
+      "orig_vs_rev_jaccard": 0.31326949384404923,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 1979.0,
+        "mean_l2_dist": 3.1274235881040595,
+        "same_block_merged": 290.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2259.0,
+        "mean_l2_dist": 2.8829960491266693,
+        "same_block_merged": 534.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "717-3",
+      "video_id": "068rdc75mHM",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.955193482688391,
+      "orig_vs_rev_jaccard": 0.31326949384404923,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 1979.0,
+        "mean_l2_dist": 3.1274235881040595,
+        "same_block_merged": 290.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2259.0,
+        "mean_l2_dist": 2.8829960491266693,
+        "same_block_merged": 534.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "730-1",
+      "video_id": "1NH5dJ9VRvU",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.9123505976095617,
+      "orig_vs_rev_jaccard": 0.3333333333333333,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 1532.0,
+        "mean_l2_dist": 2.8485939351822296,
+        "same_block_merged": 268.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 1927.0,
+        "mean_l2_dist": 2.693893882183303,
+        "same_block_merged": 521.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "730-2",
+      "video_id": "1NH5dJ9VRvU",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.9123505976095617,
+      "orig_vs_rev_jaccard": 0.3333333333333333,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 1532.0,
+        "mean_l2_dist": 2.8485939351822296,
+        "same_block_merged": 268.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 1927.0,
+        "mean_l2_dist": 2.693893882183303,
+        "same_block_merged": 521.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "730-3",
+      "video_id": "1NH5dJ9VRvU",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.9123505976095617,
+      "orig_vs_rev_jaccard": 0.3333333333333333,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 1532.0,
+        "mean_l2_dist": 2.8485939351822296,
+        "same_block_merged": 268.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 1927.0,
+        "mean_l2_dist": 2.693893882183303,
+        "same_block_merged": 521.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "754-1",
+      "video_id": "0k2ey_okQ4E",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.949238578680203,
+      "orig_vs_rev_jaccard": 0.2903225806451613,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2031.0,
+        "mean_l2_dist": 3.0546405158172503,
+        "same_block_merged": 331.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2309.0,
+        "mean_l2_dist": 2.8174188394859883,
+        "same_block_merged": 521.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "754-2",
+      "video_id": "0k2ey_okQ4E",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.949238578680203,
+      "orig_vs_rev_jaccard": 0.2903225806451613,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2031.0,
+        "mean_l2_dist": 3.0546405158172503,
+        "same_block_merged": 331.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2309.0,
+        "mean_l2_dist": 2.8174188394859883,
+        "same_block_merged": 521.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "754-3",
+      "video_id": "0k2ey_okQ4E",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.949238578680203,
+      "orig_vs_rev_jaccard": 0.2903225806451613,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2031.0,
+        "mean_l2_dist": 3.0546405158172503,
+        "same_block_merged": 331.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2309.0,
+        "mean_l2_dist": 2.8174188394859883,
+        "same_block_merged": 521.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "776-1",
+      "video_id": "7tLtu3QT2OI",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.8957345971563981,
+      "orig_vs_rev_jaccard": 0.4072119613016711,
+      "orig_merge_geom": {
+        "dropped": 2400.0,
+        "merged": 1398.0,
+        "mean_l2_dist": 2.7913288701432144,
+        "same_block_merged": 246.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2400.0,
+        "merged": 1702.0,
+        "mean_l2_dist": 2.7390220044264897,
+        "same_block_merged": 383.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "776-2",
+      "video_id": "7tLtu3QT2OI",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.8957345971563981,
+      "orig_vs_rev_jaccard": 0.4072119613016711,
+      "orig_merge_geom": {
+        "dropped": 2400.0,
+        "merged": 1398.0,
+        "mean_l2_dist": 2.7913288701432144,
+        "same_block_merged": 246.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2400.0,
+        "merged": 1702.0,
+        "mean_l2_dist": 2.7390220044264897,
+        "same_block_merged": 383.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "776-3",
+      "video_id": "7tLtu3QT2OI",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.8957345971563981,
+      "orig_vs_rev_jaccard": 0.4072119613016711,
+      "orig_merge_geom": {
+        "dropped": 2400.0,
+        "merged": 1398.0,
+        "mean_l2_dist": 2.7913288701432144,
+        "same_block_merged": 246.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2400.0,
+        "merged": 1702.0,
+        "mean_l2_dist": 2.7390220044264897,
+        "same_block_merged": 383.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "779-1",
+      "video_id": "1wzgMHrkrys",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.9028741328047571,
+      "orig_vs_rev_jaccard": 0.45564821834723274,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 1462.0,
+        "mean_l2_dist": 2.933539431616934,
+        "same_block_merged": 258.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2073.0,
+        "mean_l2_dist": 2.8279497473943636,
+        "same_block_merged": 481.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "779-2",
+      "video_id": "1wzgMHrkrys",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.9028741328047571,
+      "orig_vs_rev_jaccard": 0.45564821834723274,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 1462.0,
+        "mean_l2_dist": 2.933539431616934,
+        "same_block_merged": 258.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2073.0,
+        "mean_l2_dist": 2.8279497473943636,
+        "same_block_merged": 481.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "779-3",
+      "video_id": "1wzgMHrkrys",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.9028741328047571,
+      "orig_vs_rev_jaccard": 0.45564821834723274,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 1462.0,
+        "mean_l2_dist": 2.933539431616934,
+        "same_block_merged": 258.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2073.0,
+        "mean_l2_dist": 2.8279497473943636,
+        "same_block_merged": 481.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "780-1",
+      "video_id": "0iED5BojTMI",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.8045112781954887,
+      "orig_vs_rev_jaccard": 0.6120906801007556,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 1254.0,
+        "mean_l2_dist": 3.3604074094918963,
+        "same_block_merged": 195.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2041.0,
+        "mean_l2_dist": 3.15787372542115,
+        "same_block_merged": 444.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "780-2",
+      "video_id": "0iED5BojTMI",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.8045112781954887,
+      "orig_vs_rev_jaccard": 0.6120906801007556,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 1254.0,
+        "mean_l2_dist": 3.3604074094918963,
+        "same_block_merged": 195.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2041.0,
+        "mean_l2_dist": 3.15787372542115,
+        "same_block_merged": 444.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "780-3",
+      "video_id": "0iED5BojTMI",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.8045112781954887,
+      "orig_vs_rev_jaccard": 0.6120906801007556,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 1254.0,
+        "mean_l2_dist": 3.3604074094918963,
+        "same_block_merged": 195.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2041.0,
+        "mean_l2_dist": 3.15787372542115,
+        "same_block_merged": 444.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "788-1",
+      "video_id": "6dmTmP4Dsw8",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.9611848825331971,
+      "orig_vs_rev_jaccard": 0.3578500707213578,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2212.0,
+        "mean_l2_dist": 2.95569027866576,
+        "same_block_merged": 361.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2455.0,
+        "mean_l2_dist": 2.8383540091308666,
+        "same_block_merged": 580.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "788-2",
+      "video_id": "6dmTmP4Dsw8",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.9611848825331971,
+      "orig_vs_rev_jaccard": 0.3578500707213578,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2212.0,
+        "mean_l2_dist": 2.95569027866576,
+        "same_block_merged": 361.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2455.0,
+        "mean_l2_dist": 2.8383540091308666,
+        "same_block_merged": 580.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "788-3",
+      "video_id": "6dmTmP4Dsw8",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.9611848825331971,
+      "orig_vs_rev_jaccard": 0.3578500707213578,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2212.0,
+        "mean_l2_dist": 2.95569027866576,
+        "same_block_merged": 361.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2455.0,
+        "mean_l2_dist": 2.8383540091308666,
+        "same_block_merged": 580.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "792-1",
+      "video_id": "0bwyCF0HteE",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.9413549039433772,
+      "orig_vs_rev_jaccard": 0.37339055793991416,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 1818.0,
+        "mean_l2_dist": 2.784444784789676,
+        "same_block_merged": 372.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2300.0,
+        "mean_l2_dist": 2.8000738742833233,
+        "same_block_merged": 591.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "792-2",
+      "video_id": "0bwyCF0HteE",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.9413549039433772,
+      "orig_vs_rev_jaccard": 0.37339055793991416,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 1818.0,
+        "mean_l2_dist": 2.784444784789676,
+        "same_block_merged": 372.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2300.0,
+        "mean_l2_dist": 2.8000738742833233,
+        "same_block_merged": 591.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "792-3",
+      "video_id": "0bwyCF0HteE",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.9413549039433772,
+      "orig_vs_rev_jaccard": 0.37339055793991416,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 1818.0,
+        "mean_l2_dist": 2.784444784789676,
+        "same_block_merged": 372.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2300.0,
+        "mean_l2_dist": 2.8000738742833233,
+        "same_block_merged": 591.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "813-1",
+      "video_id": "5y5_VyEwZhc",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.9413549039433772,
+      "orig_vs_rev_jaccard": 0.4024835646457268,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 1866.0,
+        "mean_l2_dist": 3.0031154874447235,
+        "same_block_merged": 315.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2500.0,
+        "mean_l2_dist": 3.0030418885960732,
+        "same_block_merged": 568.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "813-2",
+      "video_id": "5y5_VyEwZhc",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.9413549039433772,
+      "orig_vs_rev_jaccard": 0.4024835646457268,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 1866.0,
+        "mean_l2_dist": 3.0031154874447235,
+        "same_block_merged": 315.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2500.0,
+        "mean_l2_dist": 3.0030418885960732,
+        "same_block_merged": 568.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "813-3",
+      "video_id": "5y5_VyEwZhc",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.9413549039433772,
+      "orig_vs_rev_jaccard": 0.4024835646457268,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 1866.0,
+        "mean_l2_dist": 3.0031154874447235,
+        "same_block_merged": 315.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2500.0,
+        "mean_l2_dist": 3.0030418885960732,
+        "same_block_merged": 568.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "815-1",
+      "video_id": "7TydWUguPRU",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.9413549039433772,
+      "orig_vs_rev_jaccard": 0.38929088277858176,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2062.0,
+        "mean_l2_dist": 2.9403931603048683,
+        "same_block_merged": 344.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2431.0,
+        "mean_l2_dist": 2.9904086611495444,
+        "same_block_merged": 560.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "815-2",
+      "video_id": "7TydWUguPRU",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.9413549039433772,
+      "orig_vs_rev_jaccard": 0.38929088277858176,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2062.0,
+        "mean_l2_dist": 2.9403931603048683,
+        "same_block_merged": 344.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2431.0,
+        "mean_l2_dist": 2.9904086611495444,
+        "same_block_merged": 560.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "815-3",
+      "video_id": "7TydWUguPRU",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.9413549039433772,
+      "orig_vs_rev_jaccard": 0.38929088277858176,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2062.0,
+        "mean_l2_dist": 2.9403931603048683,
+        "same_block_merged": 344.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2431.0,
+        "mean_l2_dist": 2.9904086611495444,
+        "same_block_merged": 560.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "822-1",
+      "video_id": "3MJNKd10kxM",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.9433198380566802,
+      "orig_vs_rev_jaccard": 0.37142857142857144,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 1795.0,
+        "mean_l2_dist": 2.8300929021639707,
+        "same_block_merged": 322.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2267.0,
+        "mean_l2_dist": 2.7424369946565514,
+        "same_block_merged": 539.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "822-2",
+      "video_id": "3MJNKd10kxM",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.9433198380566802,
+      "orig_vs_rev_jaccard": 0.37142857142857144,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 1795.0,
+        "mean_l2_dist": 2.8300929021639707,
+        "same_block_merged": 322.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2267.0,
+        "mean_l2_dist": 2.7424369946565514,
+        "same_block_merged": 539.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "822-3",
+      "video_id": "3MJNKd10kxM",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.9433198380566802,
+      "orig_vs_rev_jaccard": 0.37142857142857144,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 1795.0,
+        "mean_l2_dist": 2.8300929021639707,
+        "same_block_merged": 322.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2267.0,
+        "mean_l2_dist": 2.7424369946565514,
+        "same_block_merged": 539.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "831-1",
+      "video_id": "6Pt3-NDxzRk",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.9413549039433772,
+      "orig_vs_rev_jaccard": 0.34548002803083394,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 1846.0,
+        "mean_l2_dist": 2.8684960107551776,
+        "same_block_merged": 360.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2303.0,
+        "mean_l2_dist": 2.6769641233959995,
+        "same_block_merged": 584.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "831-2",
+      "video_id": "6Pt3-NDxzRk",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.9413549039433772,
+      "orig_vs_rev_jaccard": 0.34548002803083394,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 1846.0,
+        "mean_l2_dist": 2.8684960107551776,
+        "same_block_merged": 360.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2303.0,
+        "mean_l2_dist": 2.6769641233959995,
+        "same_block_merged": 584.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "831-3",
+      "video_id": "6Pt3-NDxzRk",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.9413549039433772,
+      "orig_vs_rev_jaccard": 0.34548002803083394,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 1846.0,
+        "mean_l2_dist": 2.8684960107551776,
+        "same_block_merged": 360.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2303.0,
+        "mean_l2_dist": 2.6769641233959995,
+        "same_block_merged": 584.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "845-1",
+      "video_id": "1evyOuQz-jM",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.8479307025986526,
+      "orig_vs_rev_jaccard": 0.6652211621856028,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 1508.0,
+        "mean_l2_dist": 2.905500655666079,
+        "same_block_merged": 246.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2365.0,
+        "mean_l2_dist": 2.812771733120757,
+        "same_block_merged": 563.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "845-2",
+      "video_id": "1evyOuQz-jM",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.8479307025986526,
+      "orig_vs_rev_jaccard": 0.6652211621856028,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 1508.0,
+        "mean_l2_dist": 2.905500655666079,
+        "same_block_merged": 246.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2365.0,
+        "mean_l2_dist": 2.812771733120757,
+        "same_block_merged": 563.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "845-3",
+      "video_id": "1evyOuQz-jM",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.8479307025986526,
+      "orig_vs_rev_jaccard": 0.6652211621856028,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 1508.0,
+        "mean_l2_dist": 2.905500655666079,
+        "same_block_merged": 246.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2365.0,
+        "mean_l2_dist": 2.812771733120757,
+        "same_block_merged": 563.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "847-1",
+      "video_id": "0eJvnKwGThw",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.9512195121951219,
+      "orig_vs_rev_jaccard": 0.3803019410496046,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2028.0,
+        "mean_l2_dist": 3.1505795894044373,
+        "same_block_merged": 322.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2499.0,
+        "mean_l2_dist": 3.026002712236017,
+        "same_block_merged": 565.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "847-2",
+      "video_id": "0eJvnKwGThw",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.9512195121951219,
+      "orig_vs_rev_jaccard": 0.3803019410496046,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2028.0,
+        "mean_l2_dist": 3.1505795894044373,
+        "same_block_merged": 322.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2499.0,
+        "mean_l2_dist": 3.026002712236017,
+        "same_block_merged": 565.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "847-3",
+      "video_id": "0eJvnKwGThw",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.9512195121951219,
+      "orig_vs_rev_jaccard": 0.3803019410496046,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2028.0,
+        "mean_l2_dist": 3.1505795894044373,
+        "same_block_merged": 322.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2499.0,
+        "mean_l2_dist": 3.026002712236017,
+        "same_block_merged": 565.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "850-1",
+      "video_id": "5Z2_uRf7ckY",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.9651995905834186,
+      "orig_vs_rev_jaccard": 0.2903225806451613,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2128.0,
+        "mean_l2_dist": 3.088254672674818,
+        "same_block_merged": 318.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2390.0,
+        "mean_l2_dist": 2.8297910315990804,
+        "same_block_merged": 548.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "850-2",
+      "video_id": "5Z2_uRf7ckY",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.9651995905834186,
+      "orig_vs_rev_jaccard": 0.2903225806451613,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2128.0,
+        "mean_l2_dist": 3.088254672674818,
+        "same_block_merged": 318.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2390.0,
+        "mean_l2_dist": 2.8297910315990804,
+        "same_block_merged": 548.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "850-3",
+      "video_id": "5Z2_uRf7ckY",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.9651995905834186,
+      "orig_vs_rev_jaccard": 0.2903225806451613,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2128.0,
+        "mean_l2_dist": 3.088254672674818,
+        "same_block_merged": 318.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2390.0,
+        "mean_l2_dist": 2.8297910315990804,
+        "same_block_merged": 548.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "856-1",
+      "video_id": "3HEYqZgC4ko",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.927710843373494,
+      "orig_vs_rev_jaccard": 0.38929088277858176,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 1749.0,
+        "mean_l2_dist": 2.7727697536691656,
+        "same_block_merged": 326.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2327.0,
+        "mean_l2_dist": 2.6518987068344546,
+        "same_block_merged": 586.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "856-2",
+      "video_id": "3HEYqZgC4ko",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.927710843373494,
+      "orig_vs_rev_jaccard": 0.38929088277858176,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 1749.0,
+        "mean_l2_dist": 2.7727697536691656,
+        "same_block_merged": 326.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2327.0,
+        "mean_l2_dist": 2.6518987068344546,
+        "same_block_merged": 586.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "856-3",
+      "video_id": "3HEYqZgC4ko",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.927710843373494,
+      "orig_vs_rev_jaccard": 0.38929088277858176,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 1749.0,
+        "mean_l2_dist": 2.7727697536691656,
+        "same_block_merged": 326.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2327.0,
+        "mean_l2_dist": 2.6518987068344546,
+        "same_block_merged": 586.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "857-1",
+      "video_id": "25Pt1AZO9EM",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.971252566735113,
+      "orig_vs_rev_jaccard": 0.29554655870445345,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2129.0,
+        "mean_l2_dist": 2.895483860659482,
+        "same_block_merged": 355.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2386.0,
+        "mean_l2_dist": 2.810996717891611,
+        "same_block_merged": 555.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "857-2",
+      "video_id": "25Pt1AZO9EM",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.971252566735113,
+      "orig_vs_rev_jaccard": 0.29554655870445345,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2129.0,
+        "mean_l2_dist": 2.895483860659482,
+        "same_block_merged": 355.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2386.0,
+        "mean_l2_dist": 2.810996717891611,
+        "same_block_merged": 555.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "857-3",
+      "video_id": "25Pt1AZO9EM",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.971252566735113,
+      "orig_vs_rev_jaccard": 0.29554655870445345,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2129.0,
+        "mean_l2_dist": 2.895483860659482,
+        "same_block_merged": 355.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2386.0,
+        "mean_l2_dist": 2.810996717891611,
+        "same_block_merged": 555.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "858-1",
+      "video_id": "5i5Be73ESUc",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.8786692759295499,
+      "orig_vs_rev_jaccard": 0.5597075548334687,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 1370.0,
+        "mean_l2_dist": 2.9699172318771834,
+        "same_block_merged": 238.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2363.0,
+        "mean_l2_dist": 2.823782119825521,
+        "same_block_merged": 535.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "858-2",
+      "video_id": "5i5Be73ESUc",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.8786692759295499,
+      "orig_vs_rev_jaccard": 0.5597075548334687,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 1370.0,
+        "mean_l2_dist": 2.9699172318771834,
+        "same_block_merged": 238.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2363.0,
+        "mean_l2_dist": 2.823782119825521,
+        "same_block_merged": 535.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "858-3",
+      "video_id": "5i5Be73ESUc",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.8786692759295499,
+      "orig_vs_rev_jaccard": 0.5597075548334687,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 1370.0,
+        "mean_l2_dist": 2.9699172318771834,
+        "same_block_merged": 238.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2363.0,
+        "mean_l2_dist": 2.823782119825521,
+        "same_block_merged": 535.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "875-1",
+      "video_id": "4IenX7OHumk",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.927710843373494,
+      "orig_vs_rev_jaccard": 0.3617021276595745,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 1922.0,
+        "mean_l2_dist": 3.0482152014325097,
+        "same_block_merged": 286.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2399.0,
+        "mean_l2_dist": 2.87713806026798,
+        "same_block_merged": 583.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "875-2",
+      "video_id": "4IenX7OHumk",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.927710843373494,
+      "orig_vs_rev_jaccard": 0.3617021276595745,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 1922.0,
+        "mean_l2_dist": 3.0482152014325097,
+        "same_block_merged": 286.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2399.0,
+        "mean_l2_dist": 2.87713806026798,
+        "same_block_merged": 583.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "875-3",
+      "video_id": "4IenX7OHumk",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.927710843373494,
+      "orig_vs_rev_jaccard": 0.3617021276595745,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 1922.0,
+        "mean_l2_dist": 3.0482152014325097,
+        "same_block_merged": 286.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2399.0,
+        "mean_l2_dist": 2.87713806026798,
+        "same_block_merged": 583.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "877-1",
+      "video_id": "5WIdIs3A9Ok",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.92,
+      "orig_vs_rev_jaccard": 0.4190687361419069,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 1861.0,
+        "mean_l2_dist": 3.148133234575688,
+        "same_block_merged": 254.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2382.0,
+        "mean_l2_dist": 2.9006890146733424,
+        "same_block_merged": 547.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "877-2",
+      "video_id": "5WIdIs3A9Ok",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.92,
+      "orig_vs_rev_jaccard": 0.4190687361419069,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 1861.0,
+        "mean_l2_dist": 3.148133234575688,
+        "same_block_merged": 254.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2382.0,
+        "mean_l2_dist": 2.9006890146733424,
+        "same_block_merged": 547.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "877-3",
+      "video_id": "5WIdIs3A9Ok",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.92,
+      "orig_vs_rev_jaccard": 0.4190687361419069,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 1861.0,
+        "mean_l2_dist": 3.148133234575688,
+        "same_block_merged": 254.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2382.0,
+        "mean_l2_dist": 2.9006890146733424,
+        "same_block_merged": 547.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "883-1",
+      "video_id": "2LDriAWltwM",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.927710843373494,
+      "orig_vs_rev_jaccard": 0.44469525959367945,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 1566.0,
+        "mean_l2_dist": 2.9526494184132632,
+        "same_block_merged": 285.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2320.0,
+        "mean_l2_dist": 2.9648980426964937,
+        "same_block_merged": 543.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "883-2",
+      "video_id": "2LDriAWltwM",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.927710843373494,
+      "orig_vs_rev_jaccard": 0.44469525959367945,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 1566.0,
+        "mean_l2_dist": 2.9526494184132632,
+        "same_block_merged": 285.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2320.0,
+        "mean_l2_dist": 2.9648980426964937,
+        "same_block_merged": 543.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "883-3",
+      "video_id": "2LDriAWltwM",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.927710843373494,
+      "orig_vs_rev_jaccard": 0.44469525959367945,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 1566.0,
+        "mean_l2_dist": 2.9526494184132632,
+        "same_block_merged": 285.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2320.0,
+        "mean_l2_dist": 2.9648980426964937,
+        "same_block_merged": 543.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "884-1",
+      "video_id": "0kRsiSdDFYg",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.9028741328047571,
+      "orig_vs_rev_jaccard": 0.5213946117274167,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 1662.0,
+        "mean_l2_dist": 3.1080346366341343,
+        "same_block_merged": 268.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2204.0,
+        "mean_l2_dist": 3.0695070945957252,
+        "same_block_merged": 483.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "884-2",
+      "video_id": "0kRsiSdDFYg",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.9028741328047571,
+      "orig_vs_rev_jaccard": 0.5213946117274167,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 1662.0,
+        "mean_l2_dist": 3.1080346366341343,
+        "same_block_merged": 268.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2204.0,
+        "mean_l2_dist": 3.0695070945957252,
+        "same_block_merged": 483.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "884-3",
+      "video_id": "0kRsiSdDFYg",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.9028741328047571,
+      "orig_vs_rev_jaccard": 0.5213946117274167,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 1662.0,
+        "mean_l2_dist": 3.1080346366341343,
+        "same_block_merged": 268.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2204.0,
+        "mean_l2_dist": 3.0695070945957252,
+        "same_block_merged": 483.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "895-1",
+      "video_id": "1O1TfTrEnss",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.8181818181818182,
+      "orig_vs_rev_jaccard": 0.7728531855955678,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 1651.0,
+        "mean_l2_dist": 3.3997144345396957,
+        "same_block_merged": 189.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2320.0,
+        "mean_l2_dist": 3.1183044303746366,
+        "same_block_merged": 438.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "895-2",
+      "video_id": "1O1TfTrEnss",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.8181818181818182,
+      "orig_vs_rev_jaccard": 0.7728531855955678,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 1651.0,
+        "mean_l2_dist": 3.3997144345396957,
+        "same_block_merged": 189.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2320.0,
+        "mean_l2_dist": 3.1183044303746366,
+        "same_block_merged": 438.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "895-3",
+      "video_id": "1O1TfTrEnss",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.8181818181818182,
+      "orig_vs_rev_jaccard": 0.7728531855955678,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 1651.0,
+        "mean_l2_dist": 3.3997144345396957,
+        "same_block_merged": 189.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2320.0,
+        "mean_l2_dist": 3.1183044303746366,
+        "same_block_merged": 438.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "900-1",
+      "video_id": "5KlS-p5eYH8",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.9611848825331971,
+      "orig_vs_rev_jaccard": 0.32688320663441606,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2107.0,
+        "mean_l2_dist": 2.913296437486285,
+        "same_block_merged": 384.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2455.0,
+        "mean_l2_dist": 2.8358417587808584,
+        "same_block_merged": 596.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "900-2",
+      "video_id": "5KlS-p5eYH8",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.9611848825331971,
+      "orig_vs_rev_jaccard": 0.32688320663441606,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2107.0,
+        "mean_l2_dist": 2.913296437486285,
+        "same_block_merged": 384.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2455.0,
+        "mean_l2_dist": 2.8358417587808584,
+        "same_block_merged": 596.0,
+        "zero_dist_count": 0.0
+      }
+    },
+    {
+      "question_id": "900-3",
+      "video_id": "5KlS-p5eYH8",
+      "c00_exact_match": true,
+      "c11_exact_match": false,
+      "c00_jaccard": 1.0,
+      "c11_jaccard": 0.9611848825331971,
+      "orig_vs_rev_jaccard": 0.32688320663441606,
+      "orig_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2107.0,
+        "mean_l2_dist": 2.913296437486285,
+        "same_block_merged": 384.0,
+        "zero_dist_count": 0.0
+      },
+      "sp_merge_geom": {
+        "dropped": 2880.0,
+        "merged": 2455.0,
+        "mean_l2_dist": 2.8358417587808584,
+        "same_block_merged": 596.0,
+        "zero_dist_count": 0.0
+      }
+    }
+  ]
+}

@@ -1,0 +1,78 @@
+{
+  "primary_file": "/root/autodl-tmp/outputs/stage1_diagnostics_128f/diag_025/c01_orig_q_sp_intra/predictions.jsonl",
+  "primary_method": "Stage1_c01_origQ_spIntra",
+  "budget_ratio": 0.25,
+  "primary_budget": 0.25,
+  "num_questions": 96,
+  "num_videos": 32,
+  "primary_correct": 43,
+  "comparisons": {
+    "Stage1_c01_origQ_spIntra_vs_Stage1_c00_origQ_origIntra": {
+      "baseline_file": "/root/autodl-tmp/outputs/stage1_diagnostics_128f/diag_025/c00_orig_q_orig_intra/predictions.jsonl",
+      "baseline_method": "Stage1_c00_origQ_origIntra",
+      "baseline_budget": 0.25,
+      "primary_correct": 43,
+      "baseline_correct": 44,
+      "bootstrap": {
+        "n_items": 96.0,
+        "n_groups": 32.0,
+        "mean_delta": -0.010416666666666666,
+        "ci_low": -0.052083333333333336,
+        "ci_high": 0.020833333333333332,
+        "p_value": 1.0
+      },
+      "mcnemar": {
+        "n10_a_only": 1.0,
+        "n01_b_only": 2.0,
+        "discordant": 3.0,
+        "p_value": 1.0
+      },
+      "perm_p_holm": 1.0
+    },
+    "Stage1_c01_origQ_spIntra_vs_Stage1_c10_spQ_origIntra": {
+      "baseline_file": "/root/autodl-tmp/outputs/stage1_diagnostics_128f/diag_025/c10_sp_q_orig_intra/predictions.jsonl",
+      "baseline_method": "Stage1_c10_spQ_origIntra",
+      "baseline_budget": 0.25,
+      "primary_correct": 43,
+      "baseline_correct": 44,
+      "bootstrap": {
+        "n_items": 96.0,
+        "n_groups": 32.0,
+        "mean_delta": -0.010416666666666666,
+        "ci_low": -0.052083333333333336,
+        "ci_high": 0.020833333333333332,
+        "p_value": 1.0
+      },
+      "mcnemar": {
+        "n10_a_only": 1.0,
+        "n01_b_only": 2.0,
+        "discordant": 3.0,
+        "p_value": 1.0
+      },
+      "perm_p_holm": 1.0
+    },
+    "Stage1_c01_origQ_spIntra_vs_Stage1_c11_spQ_spIntra": {
+      "baseline_file": "/root/autodl-tmp/outputs/stage1_diagnostics_128f/diag_025/c11_sp_q_sp_intra/predictions.jsonl",
+      "baseline_method": "Stage1_c11_spQ_spIntra",
+      "baseline_budget": 0.25,
+      "primary_correct": 43,
+      "baseline_correct": 46,
+      "bootstrap": {
+        "n_items": 96.0,
+        "n_groups": 32.0,
+        "mean_delta": -0.03125,
+        "ci_low": -0.07291666666666667,
+        "ci_high": 0.0,
+        "p_value": 0.26107389261073893
+      },
+      "mcnemar": {
+        "n10_a_only": 0.0,
+        "n01_b_only": 3.0,
+        "discordant": 3.0,
+        "p_value": 0.25
+      },
+      "perm_p_holm": 0.7832216778322167
+    }
+  },
+  "markdown": "| Comparison (`Stage1_c01_origQ_spIntra` @ 0.25) | Mean ΔAcc | 95% Bootstrap CI | Perm. p | Holm p | McNemar (`n10/n01`, p) |\n|---|---:|---|---:|---:|---:|\n| vs `Stage1_c00_origQ_origIntra` | -0.010 | [-0.052, +0.021] | 1.0000 | 1.0000 | 1 / 2, p=1.0000 |\n| vs `Stage1_c10_spQ_origIntra` | -0.010 | [-0.052, +0.021] | 1.0000 | 1.0000 | 1 / 2, p=1.0000 |\n| vs `Stage1_c11_spQ_spIntra` | -0.031 | [-0.073, +0.000] | 0.2611 | 0.7832 | 0 / 3, p=0.2500 |"
+}

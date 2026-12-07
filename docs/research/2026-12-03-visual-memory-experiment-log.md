@@ -904,3 +904,51 @@
 ### Run 24 后执行口径同步（2026-12-07）
 
 最新安排以[研究方向的Run24后当前执行顺序](../../研究方向.md)为准。Run23/23B/24已经完成，历史各Run的“下一步”仅保留当时决策，不作为当前待办。FlashAttention-2兼容性未在本轮GPU记录中实测。先分离空间选择与时间配额贡献，同时准备当前候选的计时和匹配基线；不重跑已完成步骤、不继续扩大logw阈值搜索。
+
+---
+
+## Run 25 · 阶段 1 选择器机制拆解、反向扫描与 `128f @ 0.50` 补齐（2026-12-07）
+
+在提交 `8986b39`（`NVIDIA RTX 6000D`、`bfloat16`、`attn_impl=sdpa`）上运行 `scripts/run_stage1_diagnostics_autodl.sh`，归档于 [stage1_diagnostics_128f](../../research/results/baselines_2026/stage1_diagnostics_128f/diag_025/STAGE1_DIAGNOSTICS.md)。全部 8 组输出（`diag_025` 7 臂 + `spatial2x2_merge_only_050`）均通过 96 题 / 32 视频清单核销、`non_finite_count = 0`、`summary.json` 零误差复算，配对组逐网格配额严格对齐；且 `orig_stream` / `sp_stream` 与 Run 23 归档的预测与 logits 最大绝对差均为 **`0.000000`**：
+
+### 25A. `buf_units` 感知的 `2×2` 配额 × 空间选择拆解（`128f @ 0.25`，关闭合并）
+
+| Arm (`diag_025`) | 配额来源 | 网格内选择 | `buf_units` 历史特征 | 对角格精确复现率 (`Jaccard`) | Correct / 96 | Acc |
+|---|---|---|---|---:|---:|---:|
+| `orig_stream` | 原流式 | 原评分 top-k | 原流式 | — | 44 / 96 | 0.458 |
+| `c00_orig_q_orig_intra` | 原流式配额 `q_orig` | 原评分 top-k | 固定 `raw_scores_orig` | **`96 / 96` (`1.0000`)** | 44 / 96 | 0.458 |
+| `c01_orig_q_sp_intra` | 原流式配额 `q_orig` | `2×2` 块代表优先 | 固定 `raw_scores_orig` | — | 43 / 96 | 0.448 |
+| `c10_sp_q_orig_intra` | 空间流式配额 `q_sp` | 原评分 top-k | 固定 `raw_scores_orig` | — | 44 / 96 | 0.458 |
+| `c11_sp_q_sp_intra` | 空间流式配额 `q_sp` | `2×2` 块代表优先 | 固定 `raw_scores_orig` | **`0 / 96` (`0.9214`)** vs `sp_stream` | **46 / 96** | **0.479** |
+| `sp_stream` | 空间流式 `q_sp` | `2×2` 块代表优先 | 空间流式 | — | **46 / 96** | **0.479** |
+
+- **拆解与耦合实证**：
+  1. **验证了 `buf_units` 耦合预期**：固定 `raw_scores_orig` 的 `c00` 与 `orig_stream` 逐题 `96/96` 完全一致；但 `c11` 与真实 `sp_stream` 为 `0/96` 逐题完全一致（平均 Jaccard `0.9214`），说明空间选择改变 `buf_units` 后确实会改变约 `7.9%` 的后续帧选择（不过 `c11` 与 `sp_stream` 在总分上同为 `46/96`，仅 `884-2` 与 `815-1` 一正一负互换）。
+  2. **时间配额与网格内空间覆盖需协同才见效**：在固定 `raw_scores_orig` 四格（[PAIRED_2X2_CELLS.md](../../research/results/baselines_2026/stage1_diagnostics_128f/diag_025/PAIRED_2X2_CELLS.md)）中，仅改配额不改网格内选择（`c10 = 44`）或仅改网格内选择不改配额（`c01 = 43`）均未取得提升；**只有“均衡时间配额 + `2×2` 块优先”（`c11 = 46`, `sp_stream = 46`）才共同取得 `+2` 题增益**（`c11` vs `c01`：`46 vs 43`, `3/0`, Perm `p=0.2611`）。
+
+### 25B. 纯去重顺序翻转诊断（`tril` vs `triu`，`128f @ 0.25`）
+
+| Arm (`diag_025`) | 帧内去重掩码 | `y=0..5` 留存分布（全 96 题合计） | Correct / 96 | Acc | vs `orig_stream` (`ΔAcc`, `n10/n01`) |
+|---|---|---|---:|---:|---|
+| `orig_stream` | `tril(diag=-1)`（左上→右下） | `17286, 17472, 16719, 15618, 14451, 9654` | 44 / 96 | 0.458 | `—` |
+| `rev_stream` | `triu(diag=+1)`（右下→左上） | `9225, 12789, 15993, 17367, 18381, 17445` | **46 / 96** | **0.479** | **`+2.1 pp`** (`3/1`, `p=0.6216`) |
+| `sp_stream` | `tril` + `2×2` 块优先 | `15174, 15369, 15945, 14646, 19353, 10713` | **46 / 96** | **0.479** | `+2.1 pp` (`4/2`) |
+
+- **实证结论**：保持真实 2D 坐标、mRoPE 与帧间 `motion` 不变，仅把 `tril` 翻成 `triu`，两者的平均 Jaccard 仅 **`0.4138`**（`58.6%` token 随扫描方向切换！），且 `y=0..5` 留存倾向完全反转（`orig`: 顶行 `17.3k` / 底行 `9.7k`；`rev`: 顶行 `9.2k` / 底行 `17.4k`），同时 `rev_stream` 在 `850-1`（门牌题 `B→A✓`）、`730-1`、`780-3` 翻对（[PAIRED_REV_VS_ORIG.md](../../research/results/baselines_2026/stage1_diagnostics_128f/diag_025/PAIRED_REV_VS_ORIG.md)）。这**证实单向 `tril` 引入了强光栅起始边位置偏置**，为阶段 3（Step 2B 对称去重）提供了直接实证依据。
+
+### 25C. `merge_only`（`th=0.50`）源 → 锚点 2D 空间距离统计（`128f @ 0.25`）
+
+| Stream | 合并率 (`merged / dropped`) | 源→锚点平均 2D 网格欧氏距离 | 同 `2×2` 空间块内合并占比 |
+|---|---:|---:|---:|
+| `orig_stream` (`block=0`) | `63.3%` | `3.040` | `16.2%` |
+| **`sp_stream` (`block=2`)** | **`80.1%`** | **`2.910`** | **`23.0%`** |
+
+- 空间均匀化后，不仅总体可合并率由 `63.3% → 80.1%`，源→锚点 2D 网格距离缩短（`3.040 → 2.910`），且落在同一 `2×2` 块内的局部合并占比由 `16.2%` 提高至 **`23.0%`**（相对 `+42%`）。
+
+### 25D. `StreamingZeroProbe_spatial2x2_merge_only @ 128f 0.50` 补齐与三基线真实资源对照
+
+- 在 `128f @ 0.50`（`spatial_block_size=2` + `merge_only` + `th=0.50`）测得 **`48 / 96`（`0.500`）**：平均保留 `1,900.0` 视觉 token（合并 `1,645.0 / 1,900` 丢弃 token、`mean_w = 1.87`, `max_w = 46`），`vit / sel / merge / prefill` = `402.3 / 51.8 / 24.7 / 209.2 ms`，`forward = 690.09 ms`，`wall = 843.01 ms`，`KV = 110.04 MiB`，`peak = 19,782.4 MiB`（[PAIRED_SPATIAL_MERGE_050.md](../../research/results/baselines_2026/stage1_diagnostics_128f/PAIRED_SPATIAL_MERGE_050.md)：vs `StreamingZeroProbe@0.50` `+1.0 pp, 4/3, p=1.0000`；vs `FullVideoNative` `+1.0 pp, 4/3, p=1.0000`）。
+- **128f 同 `videos` 入口下真实资源与分数并列（不作跨预算等价）**：
+  - `~950` token 档：`spatial2x2_merge_only @ 0.25`（`950.0` tok, `58.09 MiB` KV, `570.15 ms` fwd）**`47/96`**，高于 `STC @ 0.25`（`42/96`, `948.0` tok, `57.98 MiB` KV, `362.1 ms` fwd）与 `VideoMemComp kv=1000`（`46/96`, `1,130.3` tok, `67.95 MiB` KV, `996.6 ms` fwd）；
+  - `~1,900` token 档：`spatial2x2_merge_only @ 0.50`（`1,900.0` tok, `110.04 MiB` KV, `690.09 ms` fwd, `19,782 MiB` peak）**`48/96`**，高于 `VideoMemComp kv=1950`（`46/96`, `1,948.2` tok, `112.67 MiB` KV, `887.7 ms` fwd）、持平 `STC dual_anchor @ 0.50`（`48/96`），距 `STC gaussian @ 0.50`（`49/96`, `1,900.0` tok, `455.2 ms` fwd, `21,968 MiB` peak）与 `FluxMem`（`49/96`, `3,259.5` tok, `184.38 MiB` KV, `765.7 ms` fwd）仍差 `1` 题。
+- **阶段 2 / 阶段 3 推进决策**：阶段 1 已确认两项关键可行动信号——① `512f` 三核心对手匹配配置尚未摸底（阶段 2）；② 单向 `tril` 扫描确有强烈光栅位置偏置（`Jaccard=0.4138`，阶段 3 具备充分诊断依据做**对称帧内去重**单变量实验）。建议先跑通阶段 2（三大基线 `512f cap1900` 单轮摸底）或与阶段 3（对称去重）紧邻验证，随后在阶段 4 冻结并独立盲测。
