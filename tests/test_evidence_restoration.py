@@ -14,7 +14,10 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from research.visual_memory.run_evidence_restoration import (  # noqa: E402
+    build_equal_budget_swap_plan,
+    build_random_equal_budget_indices,
     build_restored_indices,
+    build_same_tgrid_nontarget_equal_budget_indices,
     evidence_token_indices,
     flat_to_tyx,
     ground_truth_margin,
@@ -64,6 +67,37 @@ def test_build_restored_indices_controls_and_gt_margin() -> None:
     assert mg_wrong == pytest.approx(-1.2)
 
 
+def test_matched_equal_budget_random_and_same_tgrid_nontarget_controls() -> None:
+    # 4 tgrids x 4x4 = 64 tokens; tgrid 1 is [16..31]. Target bbox covers [16, 17, 20, 21].
+    kept = np.array([0, 1, 2, 3, 16, 25, 40, 41, 42], dtype=np.int64)
+    ev = np.array([16, 17, 20, 21], dtype=np.int64)
+    ev_tgrid_all = np.arange(16, 32, dtype=np.int64)
+    total_vis = 64
+
+    plan = build_equal_budget_swap_plan(kept, total_vis, ev)
+    evicted = plan["evicted"]
+    swap_k = int(plan["added_ev"].size)
+    assert swap_k == 3
+    assert plan["restored_idx"].size == kept.size
+
+    rand_eq = build_random_equal_budget_indices(kept, total_vis, ev, evicted, swap_k, seed=101)
+    assert rand_eq.size == kept.size
+    assert set(rand_eq.tolist()) & set(evicted.tolist()) == set()
+    assert set(rand_eq.tolist()) & {17, 20, 21} == set()
+
+    nt_out = build_same_tgrid_nontarget_equal_budget_indices(
+        kept, ev, ev_tgrid_all, evicted, swap_k, seed=202
+    )
+    assert nt_out is not None
+    nt_idx, pool_sz = nt_out
+    assert pool_sz == 11  # 16 in tgrid 1 minus {16,17,20,21,25} = 11
+    assert nt_idx.size == kept.size
+    assert set(nt_idx.tolist()) & set(evicted.tolist()) == set()
+    added_nt = set(nt_idx.tolist()) - set(kept.tolist())
+    assert len(added_nt) == 3
+    assert added_nt.issubset(set(ev_tgrid_all.tolist()) - set(ev.tolist()))
+
+
 def test_render_spatial_overlay_and_dry_run_cli(tmp_path: Path) -> None:
     from PIL import Image  # type: ignore[import-not-found]
 
@@ -83,6 +117,8 @@ def test_render_spatial_overlay_and_dry_run_cli(tmp_path: Path) -> None:
             "850-1,845-3",
             "--methods",
             "StreamingZeroProbe@0.25,STC@0.25",
+            "--seeds",
+            "42,101,202",
             "--out-dir",
             str(out_dir),
         ]
@@ -99,6 +135,11 @@ def test_render_spatial_overlay_and_dry_run_cli(tmp_path: Path) -> None:
     assert len(data["cases"]) == 4  # 2 qids x 2 methods
     stc_rows = [r for r in data["cases"] if r["method_spec"] == "STC@0.25"]
     assert "stc_cache_off_fixed_prune" in stc_rows[0]["interventions"]
+    assert "stc_cache_off_restored_equal_budget" in stc_rows[0]["interventions"]
+    assert "restore_random_equal_budget" in stc_rows[0]["multi_seed_controls"]
+    assert stc_rows[0]["multi_seed_controls"]["restore_random_equal_budget"]["num_seeds"] == 3
+    # Case 0 ("850-1") has evidence_bboxes in dry-run, so same-tgrid non-target control must exist
+    assert "restore_same_tgrid_nontarget_equal_budget" in stc_rows[0]["multi_seed_controls"]
     sp_lines = [json.loads(l) for l in sp_path.read_text(encoding="utf-8").splitlines() if l.strip()]
     assert len(sp_lines) == 4
     assert "kept_in_evidence_tgrids_tyx" in sp_lines[0]

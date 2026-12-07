@@ -17,6 +17,7 @@ Addresses Section 15 / Run 19 review items (#78-#81):
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
 import time
@@ -63,6 +64,7 @@ DEFAULT_ANNOTATIONS_128F = (
 )
 DEFAULT_OUT_DIR = REPO_ROOT / "research/results/baselines_2026/evidence_restoration_128f"
 DEFAULT_CLEAR_VISUAL_QIDS = ("850-1", "845-3", "856-1", "850-3", "646-2", "621-2", "857-1")
+DEFAULT_SEEDS = (42, 101, 202, 303, 404)
 DEFAULT_METHODS = (
     "StreamingZeroProbe@0.25",
     "StreamingZeroProbe@0.50",
@@ -172,6 +174,90 @@ def evidence_token_indices(
     return np.array(sorted(out), dtype=np.int64)
 
 
+def build_equal_budget_swap_plan(
+    kept_idx: Sequence[int] | np.ndarray,
+    total_vis: int,
+    ev_idx: Sequence[int] | np.ndarray,
+) -> dict[str, np.ndarray]:
+    """Computes the deterministic evicted/added token sets for equal-budget restoration."""
+    kept = np.unique(np.asarray(kept_idx, dtype=np.int64))
+    ev = np.unique(np.asarray(ev_idx, dtype=np.int64))
+    ev = ev[(ev >= 0) & (ev < int(total_vis))]
+    dropped_ev = np.setdiff1d(ev, kept, assume_unique=True)
+    kept_non_ev = np.setdiff1d(kept, ev, assume_unique=True)
+    swap_k = min(int(dropped_ev.size), int(kept_non_ev.size))
+    if swap_k == 0:
+        empty = np.empty(0, dtype=np.int64)
+        return {
+            "evicted": empty,
+            "dropped_ev": dropped_ev,
+            "added_ev": empty,
+            "restored_idx": kept,
+        }
+    evict_pos = np.linspace(0, int(kept_non_ev.size) - 1, num=swap_k, dtype=np.int64)
+    evicted = kept_non_ev[np.unique(evict_pos)]
+    actual_swap = int(evicted.size)
+    kept_remaining = np.setdiff1d(kept, evicted, assume_unique=True)
+    added_ev = dropped_ev[:actual_swap]
+    return {
+        "evicted": evicted,
+        "dropped_ev": dropped_ev,
+        "added_ev": added_ev,
+        "restored_idx": np.union1d(kept_remaining, added_ev),
+    }
+
+
+def build_random_equal_budget_indices(
+    kept_idx: Sequence[int] | np.ndarray,
+    total_vis: int,
+    ev_idx: Sequence[int] | np.ndarray,
+    evicted: Sequence[int] | np.ndarray,
+    swap_k: int,
+    *,
+    seed: int,
+) -> np.ndarray:
+    """Replaces the exact ``evicted`` set with ``swap_k`` random dropped non-evidence tokens."""
+    kept = np.unique(np.asarray(kept_idx, dtype=np.int64))
+    ev = np.unique(np.asarray(ev_idx, dtype=np.int64))
+    evicted_arr = np.unique(np.asarray(evicted, dtype=np.int64))
+    kept_remaining = np.setdiff1d(kept, evicted_arr, assume_unique=True)
+    if int(swap_k) <= 0:
+        return kept_remaining
+    all_idx = np.arange(int(total_vis), dtype=np.int64)
+    forbidden = np.union1d(kept, ev)
+    pool = np.setdiff1d(all_idx, forbidden, assume_unique=True)
+    pick_k = min(int(swap_k), int(pool.size))
+    if pick_k == 0:
+        return kept_remaining
+    rng = np.random.default_rng(int(seed))
+    chosen = np.sort(rng.choice(pool, size=pick_k, replace=False).astype(np.int64))
+    return np.union1d(kept_remaining, chosen)
+
+
+def build_same_tgrid_nontarget_equal_budget_indices(
+    kept_idx: Sequence[int] | np.ndarray,
+    ev_idx: Sequence[int] | np.ndarray,
+    ev_tgrid_all_idx: Sequence[int] | np.ndarray,
+    evicted: Sequence[int] | np.ndarray,
+    swap_k: int,
+    *,
+    seed: int,
+) -> tuple[np.ndarray, int] | None:
+    """Replaces ``evicted`` with dropped tokens inside the same evidence t-grids outside ``ev_idx``."""
+    kept = np.unique(np.asarray(kept_idx, dtype=np.int64))
+    ev = np.unique(np.asarray(ev_idx, dtype=np.int64))
+    tgrid_all = np.unique(np.asarray(ev_tgrid_all_idx, dtype=np.int64))
+    evicted_arr = np.unique(np.asarray(evicted, dtype=np.int64))
+    kept_remaining = np.setdiff1d(kept, evicted_arr, assume_unique=True)
+    pool = np.setdiff1d(tgrid_all, np.union1d(kept, ev), assume_unique=True)
+    if int(pool.size) == 0 or int(swap_k) <= 0:
+        return None
+    pick_k = min(int(swap_k), int(pool.size))
+    rng = np.random.default_rng(int(seed))
+    chosen = np.sort(rng.choice(pool, size=pick_k, replace=False).astype(np.int64))
+    return np.union1d(kept_remaining, chosen), int(pool.size)
+
+
 def build_restored_indices(
     kept_idx: Sequence[int] | np.ndarray,
     total_vis: int,
@@ -190,20 +276,7 @@ def build_restored_indices(
         return np.union1d(kept, ev)
 
     if mode == "equal_budget":
-        k = int(dropped_ev.size)
-        if k == 0:
-            return kept
-        kept_non_ev = np.setdiff1d(kept, ev, assume_unique=True)
-        swap_k = min(k, int(kept_non_ev.size))
-        if swap_k == 0:
-            return kept
-        evict_pos = np.linspace(0, int(kept_non_ev.size) - 1, num=swap_k, dtype=np.int64)
-        evicted = kept_non_ev[np.unique(evict_pos)]
-        # Recompute swap_k in case np.unique shortened it (cannot happen when swap_k <= size, but safe)
-        actual_swap = int(evicted.size)
-        kept_remaining = np.setdiff1d(kept, evicted, assume_unique=True)
-        add_ev = dropped_ev[:actual_swap]
-        return np.union1d(kept_remaining, add_ev)
+        return build_equal_budget_swap_plan(kept, total_vis, ev)["restored_idx"]
 
     if mode == "random_control":
         k = int(dropped_ev.size)
@@ -245,8 +318,10 @@ def render_spatial_overlay(
     h_m: int,
     w_m: int,
     out_png: Path,
+    *,
+    bbox: Sequence[float] | None = None,
 ) -> bool:
-    """Draws kept (green box) vs dropped (red tint) grid cells on a source frame."""
+    """Draws kept (green), dropped (red), and optional target bbox (cyan) on a frame."""
     if not frame_path.is_file():
         return False
     from PIL import Image, ImageDraw  # type: ignore[import-not-found]
@@ -268,6 +343,19 @@ def render_spatial_overlay(
                 draw.rectangle([x0, y0, max(x0, x1 - 1), max(y0, y1 - 1)], outline=(30, 225, 70, 220), width=2)
             else:
                 draw.rectangle([x0, y0, max(x0, x1 - 1), max(y0, y1 - 1)], fill=(225, 45, 45, 90), outline=(225, 45, 45, 140), width=1)
+
+    if bbox is not None and len(bbox) == 4:
+        bx0, by0, bx1, by1 = [float(v) for v in bbox]
+        draw.rectangle(
+            [
+                int(round(bx0 * width)),
+                int(round(by0 * height)),
+                max(0, int(round(bx1 * width)) - 1),
+                max(0, int(round(by1 * height)) - 1),
+            ],
+            outline=(0, 230, 255, 240),
+            width=3,
+        )
 
     out_png.parent.mkdir(parents=True, exist_ok=True)
     Image.alpha_composite(base, overlay).convert("RGB").save(out_png, format="PNG")
@@ -291,13 +379,29 @@ def parse_method_specs(raw: str | Sequence[str]) -> list[tuple[str, float]]:
     return specs
 
 
+def parse_seeds_arg(raw: str | Sequence[int] | None) -> list[int]:
+    """Parses comma-separated integer seeds."""
+    if raw is None:
+        return list(DEFAULT_SEEDS)
+    if not isinstance(raw, str):
+        return [int(x) for x in raw]
+    seeds = [int(x.strip()) for x in raw.split(",") if x.strip()]
+    if not seeds:
+        raise ValueError("At least one seed is required in --seeds")
+    return seeds
+
+
 def _load_jsonl(path: Path) -> list[dict[str, Any]]:
     with path.open("r", encoding="utf-8") as f:
         return [json.loads(line) for line in f if line.strip()]
 
 
+def _is_tie_margin(gt_margin: float | None, tol: float = 1e-6) -> bool:
+    return gt_margin is not None and abs(float(gt_margin)) < tol
+
+
 def _summarize_interventions(case_rows: Sequence[dict[str, Any]]) -> dict[str, Any]:
-    """Aggregates per-method intervention flips and GT margin shifts."""
+    """Aggregates per-method intervention flips (including strict non-tie) and GT margin shifts."""
     summary: dict[str, Any] = {}
     by_method: dict[str, list[dict[str, Any]]] = {}
     for row in case_rows:
@@ -310,13 +414,19 @@ def _summarize_interventions(case_rows: Sequence[dict[str, Any]]) -> dict[str, A
             "baseline_correct": sum(1 for r in rows if r["interventions"]["baseline"]["correct"]),
             "baseline_wrong": len(base_wrong),
             "interventions": {},
+            "multi_seed_controls": {},
         }
-        int_names = list(rows[0]["interventions"].keys()) if rows else []
+        int_names: list[str] = []
+        for r in rows:
+            for k in r["interventions"].keys():
+                if k != "baseline" and k not in int_names:
+                    int_names.append(k)
+
         for i_name in int_names:
-            if i_name == "baseline":
-                continue
             flips_to_ok = 0
+            flips_to_ok_strict = 0
             flips_to_bad = 0
+            tie_count = 0
             margins: list[float] = []
             improved_margin = 0
             worsened_margin = 0
@@ -325,8 +435,13 @@ def _summarize_interventions(case_rows: Sequence[dict[str, Any]]) -> dict[str, A
                 cur = r["interventions"].get(i_name)
                 if cur is None:
                     continue
+                is_tie = bool(cur.get("is_tie", _is_tie_margin(cur.get("gt_margin"))))
+                if is_tie:
+                    tie_count += 1
                 if (not b["correct"]) and cur["correct"]:
                     flips_to_ok += 1
+                    if not is_tie:
+                        flips_to_ok_strict += 1
                 elif b["correct"] and (not cur["correct"]):
                     flips_to_bad += 1
                 if b["gt_margin"] is not None and cur["gt_margin"] is not None:
@@ -340,11 +455,47 @@ def _summarize_interventions(case_rows: Sequence[dict[str, Any]]) -> dict[str, A
                 "evaluated_cases": sum(1 for r in rows if i_name in r["interventions"]),
                 "correct": sum(1 for r in rows if r["interventions"].get(i_name, {}).get("correct")),
                 "flips_to_correct": flips_to_ok,
+                "flips_to_correct_strict": flips_to_ok_strict,
                 "flips_to_wrong": flips_to_bad,
+                "tie_count": tie_count,
                 "margin_improved": improved_margin,
                 "margin_worsened": worsened_margin,
                 "mean_delta_gt_margin": float(np.mean(margins)) if margins else None,
             }
+
+        ctrl_names: list[str] = []
+        for r in rows:
+            for k in (r.get("multi_seed_controls") or {}).keys():
+                if k not in ctrl_names:
+                    ctrl_names.append(k)
+
+        for c_name in ctrl_names:
+            ref_key = "restore_additive" if c_name == "restore_random_additive" else "restore_equal_budget"
+            eval_n = 0
+            mean_accs: list[float] = []
+            delta_vs_base: list[float] = []
+            target_minus_ctrl: list[float] = []
+            for r in rows:
+                ctrl = (r.get("multi_seed_controls") or {}).get(c_name)
+                if not ctrl or ctrl.get("mean_gt_margin") is None:
+                    continue
+                eval_n += 1
+                mean_accs.append(float(ctrl["mean_correct"]))
+                b_m = r["interventions"]["baseline"].get("gt_margin")
+                if b_m is not None:
+                    delta_vs_base.append(float(ctrl["mean_gt_margin"]) - float(b_m))
+                t_m = r["interventions"].get(ref_key, {}).get("gt_margin")
+                if t_m is not None:
+                    target_minus_ctrl.append(float(t_m) - float(ctrl["mean_gt_margin"]))
+            m_sum["multi_seed_controls"][c_name] = {
+                "evaluated_cases": eval_n,
+                "target_reference": ref_key,
+                "mean_correct_sum": float(sum(mean_accs)),
+                "mean_delta_gt_margin": float(np.mean(delta_vs_base)) if delta_vs_base else None,
+                "mean_target_minus_control_margin": float(np.mean(target_minus_ctrl)) if target_minus_ctrl else None,
+                "cases_target_beats_control": sum(1 for d in target_minus_ctrl if d > 1e-6),
+            }
+
         summary[m_spec] = m_sum
     return summary
 
@@ -372,26 +523,48 @@ def _write_restoration_outputs(
             f.write(json.dumps(_sanitize_json_value(row), ensure_ascii=False, allow_nan=False) + "\n")
 
     md_lines = [
-        "# Evidence Restoration & Fixed-Prune Cache Intervention",
+        "# Evidence Restoration & Matched Spatial/Cache Interventions",
         "",
-        f"- Mode: `{meta.get('mode')}` | QIDs: `{', '.join(meta.get('qids', []))}`",
+        f"- Mode: `{meta.get('mode')}` | QIDs: `{', '.join(meta.get('qids', []))}` | Seeds: `{meta.get('seeds', [])}`",
         f"- Cases evaluated: `{len(set(r['question_id'] for r in case_rows))}` | Method specs: `{', '.join(agg.keys())}`",
         "",
         "## Aggregate Intervention Summary",
         "",
-        "| Method Spec | Intervention | Correct / N | Flips (+ / -) | Margin Improved / Worsened | Mean Δ GT Margin |",
-        "|---|---|---:|---:|---:|---:|",
+        "| Method Spec | Intervention | Correct / N | Flips (+ / -, strict) | Ties | Margin Improved / Worsened | Mean Δ GT Margin |",
+        "|---|---|---:|---:|---:|---:|---:|",
     ]
     for m_spec, m_st in agg.items():
         md_lines.append(
-            f"| `{m_spec}` | `baseline` | {m_st['baseline_correct']}/{m_st['num_cases']} | 0 / 0 | — | 0.000 |"
+            f"| `{m_spec}` | `baseline` | {m_st['baseline_correct']}/{m_st['num_cases']} | 0 / 0 (0) | 0 | — | 0.000 |"
         )
         for i_name, i_st in m_st["interventions"].items():
             dm_str = f"{i_st['mean_delta_gt_margin']:+.3f}" if i_st["mean_delta_gt_margin"] is not None else "—"
             md_lines.append(
                 f"| `{m_spec}` | `{i_name}` | {i_st['correct']}/{i_st['evaluated_cases']} | "
-                f"+{i_st['flips_to_correct']} / -{i_st['flips_to_wrong']} | "
-                f"{i_st['margin_improved']} / {i_st['margin_worsened']} | {dm_str} |"
+                f"+{i_st['flips_to_correct']} / -{i_st['flips_to_wrong']} (+{i_st['flips_to_correct_strict']}) | "
+                f"{i_st['tie_count']} | {i_st['margin_improved']} / {i_st['margin_worsened']} | {dm_str} |"
+            )
+
+    md_lines.extend(
+        [
+            "",
+            "## Multi-Seed Matched Control Summary",
+            "",
+            "| Method Spec | Control | Target Ref | Evaluated | Mean Correct | Mean Δ GT Margin | Target − Control Margin (Win/N) |",
+            "|---|---|---|---:|---:|---:|---:|",
+        ]
+    )
+    for m_spec, m_st in agg.items():
+        for c_name, c_st in m_st["multi_seed_controls"].items():
+            dm_str = f"{c_st['mean_delta_gt_margin']:+.3f}" if c_st["mean_delta_gt_margin"] is not None else "—"
+            tm_str = (
+                f"{c_st['mean_target_minus_control_margin']:+.3f} ({c_st['cases_target_beats_control']}/{c_st['evaluated_cases']})"
+                if c_st["mean_target_minus_control_margin"] is not None
+                else "—"
+            )
+            md_lines.append(
+                f"| `{m_spec}` | `{c_name}` | `{c_st['target_reference']}` | {c_st['evaluated_cases']} | "
+                f"{c_st['mean_correct_sum']:.2f}/{c_st['evaluated_cases']} | {dm_str} | {tm_str} |"
             )
 
     md_lines.extend(
@@ -399,8 +572,8 @@ def _write_restoration_outputs(
             "",
             "## Per-Case Breakdown",
             "",
-            "| QID | Method | Ev Kept / Total | Baseline | Additive | Equal-Budget | Random-Ctrl | STC Cache-Off |",
-            "|---|---|---:|---|---|---|---|---|",
+            "| QID | Method | Ev Kept / Total | Baseline | Additive | Eq-Budget | Rand-EqB (mean±std) | SameTG-NonTgt (mean±std) | STC Cache-Off (base / eq) |",
+            "|---|---|---:|---|---|---|---|---|---|",
         ]
     )
 
@@ -408,23 +581,52 @@ def _write_restoration_outputs(
         if entry is None:
             return "—"
         mark = "✓" if entry["correct"] else "✗"
+        tie_tag = "[TIE]" if entry.get("is_tie") else ""
         mg = f"{entry['gt_margin']:+.2f}" if entry["gt_margin"] is not None else "nan"
-        return f"{entry['pred']}{mark} ({mg})"
+        return f"{entry['pred']}{mark}{tie_tag} ({mg})"
+
+    def _fmt_ctrl(ctrl: dict[str, Any] | None) -> str:
+        if not ctrl or ctrl.get("mean_gt_margin") is None:
+            return "—"
+        return f"{ctrl['mean_correct']:.2f} ({ctrl['mean_gt_margin']:+.2f}±{ctrl['std_gt_margin']:.2f})"
 
     for r in case_rows:
         ints = r["interventions"]
+        ctrls = r.get("multi_seed_controls") or {}
+        stc_base = ints.get("stc_cache_off_fixed_prune")
+        stc_eq = ints.get("stc_cache_off_restored_equal_budget")
+        stc_str = f"{_fmt_cell(stc_base)} / {_fmt_cell(stc_eq)}" if (stc_base or stc_eq) else "—"
         md_lines.append(
             f"| `{r['question_id']}` | `{r['method_spec']}` | "
             f"{r['evidence_kept_tokens']}/{r['evidence_total_tokens']} | "
             f"{_fmt_cell(ints.get('baseline'))} | "
             f"{_fmt_cell(ints.get('restore_additive'))} | "
             f"{_fmt_cell(ints.get('restore_equal_budget'))} | "
-            f"{_fmt_cell(ints.get('restore_random_control'))} | "
-            f"{_fmt_cell(ints.get('stc_cache_off_fixed_prune'))} |"
+            f"{_fmt_ctrl(ctrls.get('restore_random_equal_budget'))} | "
+            f"{_fmt_ctrl(ctrls.get('restore_same_tgrid_nontarget_equal_budget'))} | "
+            f"{stc_str} |"
         )
 
     (out_dir / "EVIDENCE_RESTORATION.md").write_text("\n".join(md_lines) + "\n", encoding="utf-8")
     return payload
+
+
+def _aggregate_seed_runs(seed_runs: Sequence[dict[str, Any]]) -> dict[str, Any]:
+    if not seed_runs:
+        return {"mean_gt_margin": None, "std_gt_margin": None, "mean_correct": 0.0, "per_seed": []}
+    margins = [float(r["gt_margin"]) for r in seed_runs if r.get("gt_margin") is not None]
+    corrects = [int(r["correct"]) for r in seed_runs]
+    strict_corrects = [int(r["correct"]) for r in seed_runs if not r.get("is_tie")]
+    return {
+        "num_seeds": len(seed_runs),
+        "mean_correct": float(np.mean(corrects)),
+        "strict_correct_count": int(sum(strict_corrects)),
+        "mean_gt_margin": float(np.mean(margins)) if margins else None,
+        "std_gt_margin": float(np.std(margins)) if margins else None,
+        "min_gt_margin": float(np.min(margins)) if margins else None,
+        "max_gt_margin": float(np.max(margins)) if margins else None,
+        "per_seed": list(seed_runs),
+    }
 
 
 def run_interventions_with_evaluator(
@@ -434,10 +636,12 @@ def run_interventions_with_evaluator(
     eval_case_fn: Callable[[dict[str, Any]], dict[str, Any]],
     out_dir: Path,
     meta: dict[str, Any],
+    seeds: Sequence[int] = DEFAULT_SEEDS,
 ) -> dict[str, Any]:
-    """Runs restoration interventions across prepared cases using a backend evaluator."""
+    """Runs restoration, matched multi-seed controls, and STC 2x2 interventions."""
     case_rows: list[dict[str, Any]] = []
     spatial_rows: list[dict[str, Any]] = []
+    seed_list = [int(s) for s in seeds]
 
     for item in cases:
         bundle = eval_case_fn(item)
@@ -447,27 +651,70 @@ def run_interventions_with_evaluator(
         spans = item["evidence_frame_spans"]
         bboxes = item.get("evidence_bboxes")
         ev_idx = evidence_token_indices(spans, grid_shape, bboxes=bboxes)
-        ev_tgrids = sorted({int(i // (h_m * w_m)) for i in ev_idx.tolist()})
+        ev_tgrid_all_idx = evidence_token_indices(spans, grid_shape, bboxes=None)
+        ev_tgrids = sorted({int(i // (h_m * w_m)) for i in ev_tgrid_all_idx.tolist()})
 
         for m_name, ratio in method_specs:
             m_spec = f"{m_name}@{ratio:.2f}"
             sel = bundle["select_fn"](m_name, ratio)
             kept_idx = np.unique(np.asarray(sel["kept_idx"], dtype=np.int64))
             kept_ev = np.intersect1d(kept_idx, ev_idx, assume_unique=True)
+            use_cached = bool(sel.get("use_cached_vis", False))
 
-            interventions: dict[str, dict[str, Any]] = {}
-            interventions["baseline"] = bundle["score_fn"](kept_idx, use_cached_vis=sel.get("use_cached_vis", False))
-            for mode in ("additive", "equal_budget", "random_control"):
-                restored = build_restored_indices(
-                    kept_idx, total_vis, ev_idx, mode=mode, seed=42
+            swap_plan = build_equal_budget_swap_plan(kept_idx, total_vis, ev_idx)
+            evicted = swap_plan["evicted"]
+            swap_k = int(swap_plan["added_ev"].size)
+            add_idx = build_restored_indices(kept_idx, total_vis, ev_idx, mode="additive")
+            eq_idx = swap_plan["restored_idx"]
+
+            interventions: dict[str, dict[str, Any]] = {
+                "baseline": bundle["score_fn"](kept_idx, use_cached_vis=use_cached),
+                "restore_additive": bundle["score_fn"](add_idx, use_cached_vis=use_cached),
+                "restore_equal_budget": bundle["score_fn"](eq_idx, use_cached_vis=use_cached),
+            }
+            if use_cached:
+                interventions["stc_cache_off_fixed_prune"] = bundle["score_fn"](kept_idx, use_cached_vis=False)
+                interventions["stc_cache_off_restored_equal_budget"] = bundle["score_fn"](eq_idx, use_cached_vis=False)
+                interventions["stc_cache_off_restored_additive"] = bundle["score_fn"](add_idx, use_cached_vis=False)
+
+            rand_eq_runs: list[dict[str, Any]] = []
+            rand_add_runs: list[dict[str, Any]] = []
+            nontarget_runs: list[dict[str, Any]] = []
+            nontarget_pool_size: int | None = None
+
+            for sd in seed_list:
+                r_eq_idx = build_random_equal_budget_indices(
+                    kept_idx, total_vis, ev_idx, evicted, swap_k, seed=sd
                 )
-                interventions[f"restore_{mode}"] = bundle["score_fn"](
-                    restored, use_cached_vis=sel.get("use_cached_vis", False)
+                r_eq_res = bundle["score_fn"](r_eq_idx, use_cached_vis=use_cached)
+                r_eq_res["seed"] = sd
+                rand_eq_runs.append(r_eq_res)
+
+                r_add_idx = build_restored_indices(
+                    kept_idx, total_vis, ev_idx, mode="random_control", seed=sd
                 )
-            if sel.get("use_cached_vis", False):
-                interventions["stc_cache_off_fixed_prune"] = bundle["score_fn"](
-                    kept_idx, use_cached_vis=False
-                )
+                r_add_res = bundle["score_fn"](r_add_idx, use_cached_vis=use_cached)
+                r_add_res["seed"] = sd
+                rand_add_runs.append(r_add_res)
+
+                if bboxes is not None and len(bboxes) > 0:
+                    nt_out = build_same_tgrid_nontarget_equal_budget_indices(
+                        kept_idx, ev_idx, ev_tgrid_all_idx, evicted, swap_k, seed=sd
+                    )
+                    if nt_out is not None:
+                        nt_idx, pool_sz = nt_out
+                        nontarget_pool_size = pool_sz
+                        nt_res = bundle["score_fn"](nt_idx, use_cached_vis=use_cached)
+                        nt_res["seed"] = sd
+                        nt_res["pool_size"] = pool_sz
+                        nontarget_runs.append(nt_res)
+
+            multi_seed_controls: dict[str, Any] = {
+                "restore_random_equal_budget": _aggregate_seed_runs(rand_eq_runs),
+                "restore_random_additive": _aggregate_seed_runs(rand_add_runs),
+            }
+            if nontarget_runs:
+                multi_seed_controls["restore_same_tgrid_nontarget_equal_budget"] = _aggregate_seed_runs(nontarget_runs)
 
             overlays = bundle["render_overlays_fn"](
                 qid=str(item["question_id"]),
@@ -487,12 +734,18 @@ def run_interventions_with_evaluator(
                     "total_vis_tokens": total_vis,
                     "kept_vis_tokens": int(kept_idx.size),
                     "evidence_frame_spans": spans,
+                    "evidence_bboxes": bboxes,
                     "evidence_tgrids": ev_tgrids,
                     "evidence_total_tokens": int(ev_idx.size),
                     "evidence_kept_tokens": int(kept_ev.size),
+                    "equal_budget_swap_count": swap_k,
+                    "evicted_indices": [int(x) for x in evicted.tolist()],
+                    "restored_evidence_indices": [int(x) for x in swap_plan["added_ev"].tolist()],
+                    "nontarget_same_tgrid_pool_size": nontarget_pool_size,
                     "full_reference": bundle["full_reference"],
                     "overlays": overlays,
                     "interventions": interventions,
+                    "multi_seed_controls": multi_seed_controls,
                 }
             )
 
@@ -504,6 +757,7 @@ def run_interventions_with_evaluator(
                     "method_spec": m_spec,
                     "grid_shape": list(grid_shape),
                     "evidence_tgrids": ev_tgrids,
+                    "evidence_bboxes": bboxes,
                     "vit_encoded_tgrids": sel.get("vit_encoded_tgrids", list(range(t_grid))),
                     "kept_evidence_tyx": flat_to_tyx(kept_ev, h_m, w_m),
                     "kept_in_evidence_tgrids_tyx": flat_to_tyx(kept_in_ev_grids, h_m, w_m),
@@ -521,6 +775,7 @@ def run_interventions_with_evaluator(
 def _run_dry_run(args: argparse.Namespace) -> dict[str, Any]:
     """Lightweight CPU dry-run exercising index geometry, controls, and serialization."""
     method_specs = parse_method_specs(args.methods)
+    seeds = parse_seeds_arg(args.seeds)
     qids = [q.strip() for q in args.qids.split(",") if q.strip()]
     dry_cases = [
         {
@@ -528,6 +783,7 @@ def _run_dry_run(args: argparse.Namespace) -> dict[str, Any]:
             "video_id": f"dry_vid_{i}",
             "answer": "B",
             "evidence_frame_spans": [[2, 5]],
+            "evidence_bboxes": [[0.0, 0.0, 0.5, 0.5]] if i % 2 == 0 else None,
             "frame_paths": [f"frame_{k:03d}.jpg" for k in range(16)],
         }
         for i, qid in enumerate(qids[:3])
@@ -541,22 +797,28 @@ def _run_dry_run(args: argparse.Namespace) -> dict[str, Any]:
         rng = np.random.default_rng(13)
         feats = rng.normal(size=(total_vis, 16)).astype(np.float32)
         ts = _build_timestamps_from_grid(total_vis, thw)
-        ev_set = set(evidence_token_indices(item["evidence_frame_spans"], grid_shape).tolist())
+        ev_set = set(
+            evidence_token_indices(
+                item["evidence_frame_spans"], grid_shape, bboxes=item.get("evidence_bboxes")
+            ).tolist()
+        )
 
         def _score_fn(indices: np.ndarray, *, use_cached_vis: bool = False) -> dict[str, Any]:
             ev_hit = len(set(int(x) for x in indices.tolist()) & ev_set)
-            # Simulate accuracy improving once >= 80% of evidence tokens are present and un-cached.
-            b_logit = 1.0 + 0.08 * ev_hit - (0.6 if use_cached_vis else 0.0)
+            # Simulate accuracy improving as target evidence tokens are restored and un-cached.
+            b_logit = 1.0 + 0.15 * ev_hit - (0.6 if use_cached_vis else 0.0)
             logits = {"A": 2.2, "B": float(b_logit), "C": 0.5, "D": 0.3}
             pred, entropy = extract_option_choice(logits)
             ans = str(item["answer"]).strip().upper()
+            gt_m = ground_truth_margin(logits, ans)
             return {
                 "pred": pred,
                 "correct": int(pred == ans),
+                "is_tie": _is_tie_margin(gt_m),
                 "kept_vis_tokens": int(indices.size),
                 "option_logits": logits,
                 "option_entropy": entropy,
-                "gt_margin": ground_truth_margin(logits, ans),
+                "gt_margin": gt_m,
             }
 
         def _select_fn(m_name: str, ratio: float) -> dict[str, Any]:
@@ -591,7 +853,8 @@ def _run_dry_run(args: argparse.Namespace) -> dict[str, Any]:
         method_specs=method_specs,
         eval_case_fn=_eval_dry_case,
         out_dir=args.out_dir,
-        meta={"mode": "dry-run", "qids": [c["question_id"] for c in dry_cases]},
+        meta={"mode": "dry-run", "qids": [c["question_id"] for c in dry_cases], "seeds": seeds},
+        seeds=seeds,
     )
 
 
@@ -603,6 +866,7 @@ def _run_cloud(args: argparse.Namespace) -> dict[str, Any]:
     if not args.annotations.is_file():
         raise FileNotFoundError(f"Annotations JSONL not found: {args.annotations}")
 
+    import transformers  # type: ignore[import-not-found]
     from PIL import Image  # type: ignore[import-not-found]
     from transformers import AutoProcessor  # type: ignore[import-not-found]
 
@@ -615,7 +879,10 @@ def _run_cloud(args: argparse.Namespace) -> dict[str, Any]:
 
         model_cls = Qwen2_5_VLForConditionalGeneration
 
+    seeds = parse_seeds_arg(args.seeds)
     qids = [q.strip() for q in args.qids.split(",") if q.strip()]
+    manifest_sha256 = hashlib.sha256(args.manifest.read_bytes()).hexdigest()
+    annotations_sha256 = hashlib.sha256(args.annotations.read_bytes()).hexdigest()
     ann_by_qid = {str(r["question_id"]): r for r in _load_jsonl(args.annotations)}
     raw_manifest = _load_jsonl(args.manifest)
     manifest_by_qid = {str(r["question_id"]): r for r in validate_manifest_items(raw_manifest, require_frames=True)}
@@ -734,13 +1001,15 @@ def _run_cloud(args: argparse.Namespace) -> dict[str, Any]:
                 else:
                     pred, entropy = extract_option_choice(raw_logits)
                 ans = str(item["answer"]).strip().upper()
+                gt_m = ground_truth_margin(raw_logits, ans)
                 return {
                     "pred": pred,
                     "correct": int((not non_finite) and pred == ans),
+                    "is_tie": _is_tie_margin(gt_m),
                     "kept_vis_tokens": int(kept_rel.numel()),
                     "option_logits": raw_logits,
                     "option_entropy": entropy,
-                    "gt_margin": ground_truth_margin(raw_logits, ans),
+                    "gt_margin": gt_m,
                 }
 
             def _select_fn(m_name: str, ratio: float) -> dict[str, Any]:
@@ -795,21 +1064,24 @@ def _run_cloud(args: argparse.Namespace) -> dict[str, Any]:
                 per_grid = h_m * w_m
                 saved: list[str] = []
                 safe_spec = m_spec.replace("@", "_")
-                # Pick representative frames from evidence spans up to --max-overlay-frames
-                ev_frames: list[int] = []
-                for f0, f1 in item["evidence_frame_spans"]:
+                bboxes = item.get("evidence_bboxes")
+                ev_frames: list[tuple[int, Sequence[float] | None]] = []
+                seen_f: set[int] = set()
+                for idx_sp, (f0, f1) in enumerate(item["evidence_frame_spans"]):
+                    sp_box = bboxes[idx_sp] if (bboxes and idx_sp < len(bboxes)) else (bboxes[-1] if bboxes else None)
                     step = max(1, (f1 - f0 + 1) // 2)
                     for f in range(int(f0), int(f1) + 1, step):
-                        if f not in ev_frames:
-                            ev_frames.append(f)
-                for f_idx in ev_frames[: int(args.max_overlay_frames)]:
+                        if f not in seen_f:
+                            seen_f.add(f)
+                            ev_frames.append((f, sp_box))
+                for f_idx, f_box in ev_frames[: int(args.max_overlay_frames)]:
                     if f_idx < 0 or f_idx >= len(item["frame_paths"]):
                         continue
                     t = min(grid_shape[0] - 1, f_idx // 2)
                     in_t = kept_idx[(kept_idx >= t * per_grid) & (kept_idx < (t + 1) * per_grid)] - t * per_grid
                     kept_yx = {(int(i // w_m), int(i % w_m)) for i in in_t.tolist()}
                     out_png = args.out_dir / "overlays" / f"{qid}_{safe_spec}_f{f_idx:03d}_t{t:02d}.png"
-                    if render_spatial_overlay(Path(item["frame_paths"][f_idx]), kept_yx, h_m, w_m, out_png):
+                    if render_spatial_overlay(Path(item["frame_paths"][f_idx]), kept_yx, h_m, w_m, out_png, bbox=f_box):
                         saved.append(str(out_png))
                 return saved
 
@@ -833,11 +1105,17 @@ def _run_cloud(args: argparse.Namespace) -> dict[str, Any]:
                 "mode": "cloud",
                 "git_head": _git_head_short(REPO_ROOT),
                 "model_name": str(args.model_name),
+                "torch_version": str(getattr(torch, "__version__", "unknown")),
+                "transformers_version": str(getattr(transformers, "__version__", "unknown")),
+                "manifest_sha256": manifest_sha256,
+                "annotations_sha256": annotations_sha256,
                 "dtype": str(args.dtype),
                 "attn_impl": args.attn_impl,
                 "qids": qids,
+                "seeds": seeds,
                 "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
             },
+            seeds=seeds,
         )
 
 
@@ -849,6 +1127,7 @@ def _build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument("--model-name", type=str, default="/root/autodl-tmp/hf_cache/Qwen2.5-VL-7B-Instruct")
     p.add_argument("--qids", type=str, default=",".join(DEFAULT_CLEAR_VISUAL_QIDS))
     p.add_argument("--methods", type=str, default=",".join(DEFAULT_METHODS))
+    p.add_argument("--seeds", type=str, default=",".join(str(s) for s in DEFAULT_SEEDS))
     p.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR)
     p.add_argument("--max-overlay-frames", type=int, default=4)
     p.add_argument("--dtype", choices=["bfloat16", "float16", "float32"], default="bfloat16")
