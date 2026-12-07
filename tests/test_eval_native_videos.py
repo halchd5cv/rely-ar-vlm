@@ -20,8 +20,10 @@ from research.visual_memory.eval_native_videos import (  # noqa: E402
     _build_timestamps_from_grid,
     _compute_kept_per_tgrid,
     _infer_kept_visual_tokens,
+    build_4d_causal_logw_attention_mask_np,
     evaluate_native_videos_items,
     main as eval_native_videos_main,
+    merge_dropped_into_kept_intra_tgrid_np,
     select_uniform_temporal_indices_np,
 )
 
@@ -145,3 +147,92 @@ def test_cli_dry_run_and_compare_runs_compatibility(tmp_path: Path) -> None:
     assert "perm_p_holm" in comp
     summary_data = json.loads((stream_dir / "summary.json").read_text(encoding="utf-8"))
     assert summary_data["method"] == "StreamingZeroProbe"
+
+
+def test_intra_tgrid_merge_centroid_threshold_and_4d_logw_mask() -> None:
+    # 2 tgrids, 3 tokens per grid = 6 tokens total, dim = 2.
+    # Grid 0: token 0 kept [1, 0]; token 1 similar [1, 0.2] (cos~0.98 >= 0.5 -> merge);
+    #         token 2 orthogonal [0, 1] (cos=0.0 < 0.5 -> skip).
+    # Grid 1: token 3 kept [0, 1]; token 4 similar [0.1, 1] -> merge; token 5 kept [1, 0].
+    feats = np.array(
+        [
+            [1.0, 0.0],
+            [1.0, 0.2],
+            [0.0, 1.0],
+            [0.0, 1.0],
+            [0.1, 1.0],
+            [1.0, 0.0],
+        ],
+        dtype=np.float32,
+    )
+    kept_idx = np.array([0, 3, 5], dtype=np.int64)
+    merged, weights, n_merged = merge_dropped_into_kept_intra_tgrid_np(
+        feats, kept_idx, num_tgrids=2, merge_threshold=0.5
+    )
+    assert n_merged == 2
+    assert weights.tolist() == pytest.approx([2.0, 2.0, 1.0])
+    assert int(weights.sum()) == len(kept_idx) + n_merged
+    assert merged.shape == (3, 2)
+    assert merged[0].tolist() == pytest.approx([1.0, 0.1])
+    assert merged[1].tolist() == pytest.approx([0.05, 1.0])
+    assert merged[2].tolist() == pytest.approx([1.0, 0.0])
+
+    # 4D causal + log(w) mask on seq_len=5 (visual positions 0, 1, 2; text 3, 4).
+    mask = build_4d_causal_logw_attention_mask_np(5, [0, 1, 2], weights)
+    assert mask.shape == (1, 1, 5, 5)
+    # Query at text pos 4 can attend to all keys: gets log(2) at 0, 1 and 0.0 at 2, 3, 4.
+    assert mask[0, 0, 4, 0] == pytest.approx(np.log(2.0))
+    assert mask[0, 0, 4, 1] == pytest.approx(np.log(2.0))
+    assert mask[0, 0, 4, 2] == pytest.approx(0.0)
+    assert mask[0, 0, 4, 3] == pytest.approx(0.0)
+    # Strict causality: query 1 cannot attend to key 2.
+    assert mask[0, 0, 1, 2] < -1e8
+
+
+def test_merge_ablation_dry_run_three_modes_compare_runs_compatible(tmp_path: Path) -> None:
+    d_hard = tmp_path / "hard_drop_025"
+    d_merge = tmp_path / "merge_only_025"
+    d_logw = tmp_path / "merge_logw_025"
+
+    for mode, out_d in (
+        ("hard_drop", d_hard),
+        ("merge_only", d_merge),
+        ("merge_with_logw", d_logw),
+    ):
+        assert eval_native_videos_main(
+            [
+                "--mode",
+                "dry-run",
+                "--method",
+                "StreamingZeroProbe",
+                "--budget-ratio",
+                "0.25",
+                "--merge-mode",
+                mode,
+                "--merge-threshold",
+                "0.0",
+                "--out-dir",
+                str(out_d),
+            ]
+        ) == 0
+
+    s_merge = json.loads((d_merge / "summary.json").read_text(encoding="utf-8"))
+    s_logw = json.loads((d_logw / "summary.json").read_text(encoding="utf-8"))
+    assert s_merge["method"] == "StreamingZeroProbe_merge_only"
+    assert s_logw["method"] == "StreamingZeroProbe_merge_with_logw"
+    assert s_merge["mean_merged_dropped_tokens"] > 0
+    assert s_logw["mean_anchor_weight"] > 1.0
+
+    report = compare_prediction_files(
+        primary_path=d_logw / "predictions.jsonl",
+        primary_method="StreamingZeroProbe_merge_with_logw",
+        baseline_specs=[
+            (d_hard / "predictions.jsonl", "StreamingZeroProbe"),
+            (d_merge / "predictions.jsonl", "StreamingZeroProbe_merge_only"),
+        ],
+        budget_ratio=0.25,
+        n_boot=200,
+        seed=7,
+    )
+    assert "StreamingZeroProbe_merge_with_logw_vs_StreamingZeroProbe" in report["comparisons"]
+    assert "StreamingZeroProbe_merge_with_logw_vs_StreamingZeroProbe_merge_only" in report["comparisons"]

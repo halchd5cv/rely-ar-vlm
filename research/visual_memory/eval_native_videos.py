@@ -47,6 +47,14 @@ from research.visual_memory.prepare_videomme import validate_manifest_items  # n
 from research.visual_memory.run_probes import select_streaming_zero_probe  # noqa: E402
 
 VALID_METHODS = ("StreamingZeroProbe", "UniformTemporalPruner", "FullVideoNative")
+VALID_MERGE_MODES = ("hard_drop", "merge_only", "merge_with_logw")
+
+
+def effective_method_label(method: str, merge_mode: str = "hard_drop") -> str:
+    """Returns record/summary method label, keeping ``hard_drop`` backward-compatible."""
+    if merge_mode == "hard_drop" or method == "FullVideoNative":
+        return str(method)
+    return f"{method}_{merge_mode}"
 
 
 def select_uniform_temporal_indices_np(total_tokens: int, budget: int) -> np.ndarray:
@@ -97,6 +105,186 @@ def _compute_kept_per_tgrid(
     return t_grid, [int(x) for x in counts.tolist()]
 
 
+def merge_dropped_into_kept_intra_tgrid_np(
+    vis_feats: np.ndarray,
+    kept_idx: Sequence[int] | np.ndarray,
+    num_tgrids: int,
+    *,
+    merge_threshold: float = 0.5,
+) -> tuple[np.ndarray, np.ndarray, int]:
+    """Merges dropped visual tokens into highest-similarity kept anchors within each t-grid.
+
+    Returns ``(merged_kept_feats, anchor_weights, merged_dropped_count)`` where
+    ``anchor_weights[k] = 1 + |M_k|`` counts total source tokens represented by anchor ``k``.
+    """
+    feats = np.asarray(vis_feats, dtype=np.float32)
+    kept = np.unique(np.asarray(kept_idx, dtype=np.int64))
+    total_vis = int(feats.shape[0])
+    k_len = int(kept.size)
+    if (
+        k_len == 0
+        or num_tgrids <= 0
+        or total_vis <= 0
+        or total_vis % int(num_tgrids) != 0
+        or k_len >= total_vis
+    ):
+        out_f = feats[kept] if k_len > 0 else np.empty((0, feats.shape[1]), dtype=np.float32)
+        return out_f.astype(vis_feats.dtype, copy=False), np.ones((k_len,), dtype=np.float32), 0
+
+    per_grid = total_vis // int(num_tgrids)
+    is_kept = np.zeros((total_vis,), dtype=bool)
+    is_kept[kept] = True
+    merged_feats = feats[kept].copy()
+    weights = np.ones((k_len,), dtype=np.float32)
+    merged_count = 0
+
+    for t in range(int(num_tgrids)):
+        start = t * per_grid
+        end = (t + 1) * per_grid
+        kept_pos = np.where((kept >= start) & (kept < end))[0]
+        if kept_pos.size == 0:
+            continue
+        dropped_local = np.where(~is_kept[start:end])[0]
+        if dropped_local.size == 0:
+            continue
+
+        k_vecs = feats[kept[kept_pos]]
+        d_vecs = feats[start + dropped_local]
+        k_norm = k_vecs / np.maximum(np.linalg.norm(k_vecs, axis=1, keepdims=True), 1e-8)
+        d_norm = d_vecs / np.maximum(np.linalg.norm(d_vecs, axis=1, keepdims=True), 1e-8)
+        sim = d_norm @ k_norm.T
+        best_col = np.argmax(sim, axis=1)
+        best_sim = sim[np.arange(d_vecs.shape[0]), best_col]
+
+        sum_vecs = np.zeros_like(k_vecs)
+        cnt_adds = np.zeros((kept_pos.size,), dtype=np.float32)
+        for j_idx in range(d_vecs.shape[0]):
+            if float(best_sim[j_idx]) >= float(merge_threshold):
+                col = int(best_col[j_idx])
+                sum_vecs[col] += d_vecs[j_idx]
+                cnt_adds[col] += 1.0
+                merged_count += 1
+
+        new_w = 1.0 + cnt_adds
+        merged_feats[kept_pos] = (k_vecs + sum_vecs) / new_w[:, None]
+        weights[kept_pos] = new_w
+
+    return merged_feats.astype(vis_feats.dtype, copy=False), weights, merged_count
+
+
+def merge_dropped_into_kept_intra_tgrid_torch(
+    vis_feats: Any,
+    kept_idx: Any,
+    num_tgrids: int,
+    *,
+    merge_threshold: float = 0.5,
+) -> tuple[Any, Any, int]:
+    """PyTorch device-native version of ``merge_dropped_into_kept_intra_tgrid_np``."""
+    import torch.nn.functional as F  # type: ignore[import-not-found]
+
+    feats_f = vis_feats.float()
+    kept = torch.unique(kept_idx.long(), sorted=True)
+    total_vis = int(feats_f.shape[0])
+    k_len = int(kept.numel())
+    if (
+        k_len == 0
+        or num_tgrids <= 0
+        or total_vis <= 0
+        or total_vis % int(num_tgrids) != 0
+        or k_len >= total_vis
+    ):
+        out_f = vis_feats.index_select(0, kept) if k_len > 0 else vis_feats[:0]
+        return out_f, torch.ones((k_len,), device=vis_feats.device, dtype=torch.float32), 0
+
+    per_grid = total_vis // int(num_tgrids)
+    is_kept = torch.zeros((total_vis,), device=vis_feats.device, dtype=torch.bool)
+    is_kept[kept] = True
+    merged_feats = feats_f.index_select(0, kept).clone()
+    weights = torch.ones((k_len,), device=vis_feats.device, dtype=torch.float32)
+    merged_count_t = torch.zeros((), device=vis_feats.device, dtype=torch.long)
+
+    for t in range(int(num_tgrids)):
+        start = t * per_grid
+        end = (t + 1) * per_grid
+        kept_pos = torch.nonzero((kept >= start) & (kept < end), as_tuple=True)[0]
+        if kept_pos.numel() == 0:
+            continue
+        dropped_local = torch.nonzero(~is_kept[start:end], as_tuple=True)[0]
+        if dropped_local.numel() == 0:
+            continue
+
+        k_vecs = feats_f.index_select(0, kept[kept_pos])
+        d_vecs = feats_f.index_select(0, start + dropped_local)
+        k_norm = F.normalize(k_vecs, p=2, dim=-1)
+        d_norm = F.normalize(d_vecs, p=2, dim=-1)
+        sim = d_norm @ k_norm.transpose(0, 1)
+        best_sim, best_col = sim.max(dim=1)
+        valid_mask = best_sim >= float(merge_threshold)
+        if bool(valid_mask.any()):
+            merged_count_t = merged_count_t + valid_mask.sum()
+            sel_cols = best_col[valid_mask]
+            sel_vecs = d_vecs[valid_mask]
+            sum_vecs = torch.zeros_like(k_vecs)
+            cnt_adds = torch.zeros((kept_pos.numel(),), device=vis_feats.device, dtype=torch.float32)
+            sum_vecs.index_add_(0, sel_cols, sel_vecs)
+            cnt_adds.index_add_(0, sel_cols, torch.ones((sel_cols.numel(),), device=vis_feats.device, dtype=torch.float32))
+            new_w = 1.0 + cnt_adds
+            merged_feats[kept_pos] = (k_vecs + sum_vecs) / new_w.unsqueeze(-1)
+            weights[kept_pos] = new_w
+
+    return merged_feats.to(dtype=vis_feats.dtype), weights, int(merged_count_t.item())
+
+
+def build_4d_causal_logw_attention_mask_np(
+    seq_len: int,
+    vis_keep_positions: Sequence[int] | np.ndarray,
+    anchor_weights: Sequence[float] | np.ndarray,
+    *,
+    fill_value: float = -1e9,
+) -> np.ndarray:
+    """Builds 4D causal + approximate ``+log(w_k)`` SDPA additive mask ``(1, 1, L, L)``."""
+    L = int(seq_len)
+    mask = np.zeros((1, 1, L, L), dtype=np.float32)
+    vis_pos = np.asarray(vis_keep_positions, dtype=np.int64)
+    w = np.clip(np.asarray(anchor_weights, dtype=np.float32), 1.0, None)
+    if vis_pos.size > 0:
+        mask[:, :, :, vis_pos] += np.log(w)[None, None, None, :]
+    if L > 1:
+        upper = np.triu(np.ones((L, L), dtype=bool), k=1)
+        mask[:, :, upper] = float(fill_value)
+    return mask
+
+
+def build_4d_causal_logw_attention_mask_torch(
+    seq_len: int,
+    vis_keep_positions: Any,
+    anchor_weights: Any,
+    *,
+    comp_attn_2d: Any = None,
+    device: Any,
+    dtype: Any,
+) -> Any:
+    """Builds 4D causal + approximate ``+log(w_k)`` SDPA additive mask ``(1, 1, L, L)``.
+
+    Note (#81): injects ``+log(w_k)`` across all decoder layers as an approximate
+    multiplicity compensation for merged visual anchors; requires ``sdpa`` / ``eager``
+    attention (not FlashAttention-2).
+    """
+    L = int(seq_len)
+    mask = torch.zeros((1, 1, L, L), device=device, dtype=dtype)
+    if vis_keep_positions.numel() > 0:
+        w_clamped = torch.clamp(anchor_weights.to(device=device, dtype=dtype), min=1.0)
+        mask[:, :, :, vis_keep_positions] += torch.log(w_clamped).view(1, 1, 1, -1)
+    min_val = torch.finfo(dtype).min
+    if comp_attn_2d is not None:
+        pad_mask = (comp_attn_2d == 0).view(1, 1, 1, L)
+        mask.masked_fill_(pad_mask, min_val)
+    if L > 1:
+        causal_upper = torch.triu(torch.ones((L, L), device=device, dtype=torch.bool), diagonal=1)
+        mask[:, :, causal_upper] = min_val
+    return mask
+
+
 def _infer_kept_visual_tokens(
     outputs: Any,
     *,
@@ -133,6 +321,8 @@ def _run_native_videos_forward(
     budget_ratio: float,
     token_cap: int | None,
     decay: float,
+    merge_mode: str = "hard_drop",
+    merge_threshold: float = 0.5,
     dtype: Any,
     tokenizer: Any,
 ) -> Any:
@@ -184,6 +374,8 @@ def _run_native_videos_forward(
         torch.cuda.synchronize()
     t_sel0 = time.perf_counter()
     kept_np_trace: np.ndarray | None = None
+    kept_rel: Any = None
+    keep_mask: Any = None
     total_vis_count = int(vis_mask.sum().item()) if vis_mask is not None else 0
     if method != "FullVideoNative" and vis_mask is not None and bool(vis_mask.any()):
         total_vis = total_vis_count
@@ -224,6 +416,46 @@ def _run_native_videos_forward(
     select_ms = (time.perf_counter() - t_sel0) * 1000.0
     num_tgrids, kept_per_tgrid = _compute_kept_per_tgrid(total_vis_count, kept_np_trace, video_grid_thw)
 
+    merge_ms = 0.0
+    merged_dropped_tokens = 0
+    mean_anchor_weight = 1.0
+    max_anchor_weight = 1.0
+    if (
+        merge_mode != "hard_drop"
+        and method != "FullVideoNative"
+        and vis_mask is not None
+        and kept_rel is not None
+        and keep_mask is not None
+        and kept_vis_count < total_vis_count
+    ):
+        if has_cuda:
+            torch.cuda.synchronize()
+        t_merge0 = time.perf_counter()
+        t_grid_merge = num_tgrids if num_tgrids > 0 else 1
+        merged_vis_feats, anchor_weights, merged_dropped_tokens = merge_dropped_into_kept_intra_tgrid_torch(
+            inputs_embeds[0, vis_mask],
+            kept_rel,
+            t_grid_merge,
+            merge_threshold=float(merge_threshold),
+        )
+        comp_vis_positions = torch.nonzero(input_ids[0, keep_mask] == int(video_tid), as_tuple=True)[0]
+        comp_embeds = comp_embeds.clone()
+        comp_embeds[0, comp_vis_positions] = merged_vis_feats
+        mean_anchor_weight = float(anchor_weights.mean().item()) if anchor_weights.numel() > 0 else 1.0
+        max_anchor_weight = float(anchor_weights.max().item()) if anchor_weights.numel() > 0 else 1.0
+        if merge_mode == "merge_with_logw":
+            comp_attn = build_4d_causal_logw_attention_mask_torch(
+                int(comp_embeds.shape[1]),
+                comp_vis_positions,
+                anchor_weights,
+                comp_attn_2d=comp_attn,
+                device=comp_embeds.device,
+                dtype=comp_embeds.dtype,
+            )
+        if has_cuda:
+            torch.cuda.synchronize()
+        merge_ms = (time.perf_counter() - t_merge0) * 1000.0
+
     if has_cuda:
         torch.cuda.synchronize()
     t_prefill0 = time.perf_counter()
@@ -252,7 +484,11 @@ def _run_native_videos_forward(
                 "kept_per_tgrid": kept_per_tgrid,
                 "vit_ms": float(vit_ms),
                 "select_ms": float(select_ms),
+                "merge_ms": float(merge_ms),
                 "prefill_ms": float(prefill_ms),
+                "merged_dropped_tokens": int(merged_dropped_tokens),
+                "mean_anchor_weight": float(mean_anchor_weight),
+                "max_anchor_weight": float(max_anchor_weight),
             },
         },
     )()
@@ -267,6 +503,8 @@ def evaluate_native_videos_items(
     budget_ratio: float,
     token_cap: int | None = None,
     decay: float = 1.0,
+    merge_mode: str = "hard_drop",
+    merge_threshold: float = 0.5,
     use_submods: bool = True,
     load_pil_frames: bool = True,
     dtype: Any = None,
@@ -274,6 +512,9 @@ def evaluate_native_videos_items(
     """Scores Video-MME items on the shared native ``videos`` input pipeline."""
     if method not in VALID_METHODS:
         raise ValueError(f"Unsupported method {method!r}; expected one of {VALID_METHODS}")
+    if merge_mode not in VALID_MERGE_MODES:
+        raise ValueError(f"Unsupported merge_mode {merge_mode!r}; expected one of {VALID_MERGE_MODES}")
+    eff_method = effective_method_label(method, merge_mode)
 
     tokenizer = processor.tokenizer
     option_token_ids = {
@@ -349,6 +590,8 @@ def evaluate_native_videos_items(
                     budget_ratio=float(budget_ratio),
                     token_cap=token_cap,
                     decay=float(decay),
+                    merge_mode=str(merge_mode),
+                    merge_threshold=float(merge_threshold),
                     dtype=dtype,
                     tokenizer=tokenizer,
                 )
@@ -361,6 +604,8 @@ def evaluate_native_videos_items(
                     budget_ratio=float(budget_ratio),
                     token_cap=token_cap,
                     decay=float(decay),
+                    merge_mode=str(merge_mode),
+                    merge_threshold=float(merge_threshold),
                 )
 
             if has_cuda:
@@ -384,9 +629,13 @@ def evaluate_native_videos_items(
             n_stats = getattr(outputs, "native_stats", None) or {}
             vit_ms = float(n_stats.get("vit_ms", 0.0))
             select_ms = float(n_stats.get("select_ms", 0.0))
+            merge_ms = float(n_stats.get("merge_ms", 0.0))
             prefill_ms = float(n_stats.get("prefill_ms", 0.0))
             num_tgrids = int(n_stats.get("num_tgrids", 0))
             kept_per_tgrid = [int(x) for x in (n_stats.get("kept_per_tgrid") or [])]
+            merged_dropped_tokens = int(n_stats.get("merged_dropped_tokens", 0))
+            mean_anchor_weight = float(n_stats.get("mean_anchor_weight", 1.0))
+            max_anchor_weight = float(n_stats.get("max_anchor_weight", 1.0))
 
             last_logits = outputs.logits[0, -1, :]
             raw_option_logits = {
@@ -414,7 +663,10 @@ def evaluate_native_videos_items(
 
             records.append(
                 {
-                    "method": method,
+                    "method": eff_method,
+                    "base_method": method,
+                    "merge_mode": str(merge_mode),
+                    "merge_threshold": float(merge_threshold),
                     "budget_ratio": float(budget_ratio),
                     "video_id": vid,
                     "question_id": qid,
@@ -430,8 +682,12 @@ def evaluate_native_videos_items(
                     "actual_retention_ratio": float(retention_ratio),
                     "num_tgrids": int(num_tgrids),
                     "kept_per_tgrid": kept_per_tgrid,
+                    "merged_dropped_tokens": int(merged_dropped_tokens),
+                    "mean_anchor_weight": float(mean_anchor_weight),
+                    "max_anchor_weight": float(max_anchor_weight),
                     "vit_ms": float(vit_ms),
                     "select_ms": float(select_ms),
+                    "merge_ms": float(merge_ms),
                     "prefill_ms": float(prefill_ms),
                     "wall_ms": float(wall_ms),
                     "forward_ms": float(forward_ms),
@@ -447,7 +703,10 @@ def evaluate_native_videos_items(
     n = len(records)
     correct_count = sum(r["correct"] for r in records)
     summary = {
-        "method": method,
+        "method": eff_method,
+        "base_method": method,
+        "merge_mode": str(merge_mode),
+        "merge_threshold": float(merge_threshold),
         "budget_ratio": float(budget_ratio),
         "num_questions": n,
         "num_videos": len(seen_videos),
@@ -456,8 +715,12 @@ def evaluate_native_videos_items(
         "mean_total_vis_tokens": float(np.mean([r["total_vis_tokens"] for r in records])) if n else 0.0,
         "mean_kept_vis_tokens": float(np.mean([r["kept_vis_tokens"] for r in records])) if n else 0.0,
         "mean_actual_retention_ratio": float(np.mean([r["actual_retention_ratio"] for r in records])) if n else 0.0,
+        "mean_merged_dropped_tokens": float(np.mean([r["merged_dropped_tokens"] for r in records])) if n else 0.0,
+        "mean_anchor_weight": float(np.mean([r["mean_anchor_weight"] for r in records])) if n else 1.0,
+        "max_anchor_weight": float(max(r["max_anchor_weight"] for r in records)) if n else 1.0,
         "mean_vit_ms": float(np.mean([r["vit_ms"] for r in records])) if n else 0.0,
         "mean_select_ms": float(np.mean([r["select_ms"] for r in records])) if n else 0.0,
+        "mean_merge_ms": float(np.mean([r["merge_ms"] for r in records])) if n else 0.0,
         "mean_prefill_ms": float(np.mean([r["prefill_ms"] for r in records])) if n else 0.0,
         "mean_wall_ms": float(np.mean([r["wall_ms"] for r in records])) if n else 0.0,
         "mean_forward_ms": float(np.mean([r["forward_ms"] for r in records])) if n else 0.0,
@@ -529,15 +792,20 @@ def _build_dry_run_components(num_frames: int = 16) -> tuple[Any, Any, list[dict
             budget_ratio = float(kwargs.get("budget_ratio", 0.25))
             token_cap = kwargs.get("token_cap")
             decay = float(kwargs.get("decay", 1.0))
+            merge_mode = str(kwargs.get("merge_mode", "hard_drop"))
+            merge_threshold = float(kwargs.get("merge_threshold", 0.5))
 
             kept_idx_trace: np.ndarray | None = None
+            merged_dropped = 0
+            mean_w = 1.0
+            max_w = 1.0
             if method == "FullVideoNative":
                 kept_vis = n_vis
             else:
                 target = max(1, min(n_vis, int(token_cap))) if token_cap is not None else max(1, min(n_vis, int(round(n_vis * budget_ratio))))
+                rng = np.random.default_rng(7)
+                vis_feats = rng.normal(size=(n_vis, 16)).astype(np.float32)
                 if method == "StreamingZeroProbe":
-                    rng = np.random.default_rng(7)
-                    vis_feats = rng.normal(size=(n_vis, 16)).astype(np.float32)
                     ts = _build_timestamps_from_grid(n_vis, thw)
                     kept_idx = select_streaming_zero_probe(vis_feats, ts, budget=target, decay=decay)
                     kept_vis = int(kept_idx.size)
@@ -545,6 +813,17 @@ def _build_dry_run_components(num_frames: int = 16) -> tuple[Any, Any, list[dict
                     kept_idx = select_uniform_temporal_indices_np(n_vis, target)
                     kept_vis = int(kept_idx.size)
                 kept_idx_trace = kept_idx
+                if merge_mode != "hard_drop" and kept_vis < n_vis:
+                    n_tg, _ = _compute_kept_per_tgrid(n_vis, kept_idx_trace, thw)
+                    _, w_arr, merged_dropped = merge_dropped_into_kept_intra_tgrid_np(
+                        vis_feats, kept_idx, max(1, n_tg), merge_threshold=merge_threshold
+                    )
+                    mean_w = float(np.mean(w_arr)) if w_arr.size else 1.0
+                    max_w = float(np.max(w_arr)) if w_arr.size else 1.0
+                    if merge_mode == "merge_with_logw":
+                        _ = build_4d_causal_logw_attention_mask_np(
+                            kept_vis + n_txt, np.arange(kept_vis, dtype=np.int64), w_arr
+                        )
             num_tgrids, kept_per_tgrid = _compute_kept_per_tgrid(n_vis, kept_idx_trace, thw)
 
             out_seq = kept_vis + n_txt
@@ -569,7 +848,11 @@ def _build_dry_run_components(num_frames: int = 16) -> tuple[Any, Any, list[dict
                         "kept_per_tgrid": kept_per_tgrid,
                         "vit_ms": 1.0,
                         "select_ms": 0.3 if method != "FullVideoNative" else 0.0,
+                        "merge_ms": 0.1 if merge_mode != "hard_drop" else 0.0,
                         "prefill_ms": 2.0,
+                        "merged_dropped_tokens": merged_dropped,
+                        "mean_anchor_weight": mean_w,
+                        "max_anchor_weight": max_w,
                     },
                 },
             )()
@@ -645,6 +928,18 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Optional explicit visual token cap (overrides round(total_vis * budget_ratio))",
     )
     parser.add_argument("--decay", type=float, default=1.0, help="StreamingZeroProbe decay factor")
+    parser.add_argument(
+        "--merge-mode",
+        choices=list(VALID_MERGE_MODES),
+        default="hard_drop",
+        help="Post-selection intra-tgrid handling for dropped tokens (#81 ablation)",
+    )
+    parser.add_argument(
+        "--merge-threshold",
+        type=float,
+        default=0.5,
+        help="Minimum intra-tgrid cosine similarity to merge a dropped token into a kept anchor",
+    )
     parser.add_argument("--max-samples", type=int, default=None)
     parser.add_argument("--dtype", choices=["bfloat16", "float16", "float32"], default="bfloat16")
     parser.add_argument("--attn-impl", type=str, default=None, help="Optional attention backend (e.g. sdpa)")
@@ -666,6 +961,8 @@ def main(argv: list[str] | None = None) -> int:
             budget_ratio=float(args.budget_ratio),
             token_cap=args.token_cap,
             decay=float(args.decay),
+            merge_mode=str(args.merge_mode),
+            merge_threshold=float(args.merge_threshold),
             use_submods=False,
             load_pil_frames=False,
         )
@@ -721,12 +1018,16 @@ def main(argv: list[str] | None = None) -> int:
         budget_ratio=float(args.budget_ratio),
         token_cap=args.token_cap,
         decay=float(args.decay),
+        merge_mode=str(args.merge_mode),
+        merge_threshold=float(args.merge_threshold),
         use_submods=True,
         load_pil_frames=True,
         dtype=torch_dtype,
     )
     summary["mode"] = "cloud"
     summary["model_name"] = str(args.model_name)
+    summary["gpu_name"] = torch.cuda.get_device_name(0) if torch.cuda.is_available() else "cpu"
+    summary["attn_impl"] = args.attn_impl
     summary["manifest"] = str(args.manifest)
     summary["manifest_sha256"] = manifest_sha256
     summary["rely_commit"] = _git_head_short(REPO_ROOT)
