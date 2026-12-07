@@ -823,21 +823,22 @@ def _run_cloud(args: argparse.Namespace) -> dict[str, Any]:
                 "render_overlays_fn": _render_overlays_fn,
             }
 
-    return run_interventions_with_evaluator(
-        cases=cases,
-        method_specs=method_specs,
-        eval_case_fn=_eval_cloud_case,
-        out_dir=args.out_dir,
-        meta={
-            "mode": "cloud",
-            "git_head": _git_head_short(REPO_ROOT),
-            "model_name": str(args.model_name),
-            "dtype": str(args.dtype),
-            "attn_impl": args.attn_impl,
-            "qids": qids,
-            "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
-        },
-    )
+    with torch.inference_mode():
+        return run_interventions_with_evaluator(
+            cases=cases,
+            method_specs=method_specs,
+            eval_case_fn=_eval_cloud_case,
+            out_dir=args.out_dir,
+            meta={
+                "mode": "cloud",
+                "git_head": _git_head_short(REPO_ROOT),
+                "model_name": str(args.model_name),
+                "dtype": str(args.dtype),
+                "attn_impl": args.attn_impl,
+                "qids": qids,
+                "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
+            },
+        )
 
 
 def _build_arg_parser() -> argparse.ArgumentParser:
