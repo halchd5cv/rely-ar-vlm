@@ -894,8 +894,13 @@
    - `128f @ 0.25`：`80 / 96` 题存在非零 logits 差（最大绝对差 `0.375`、均值 `0.122`），引发 **`2 / 96`** 题预测变化（`815-1`, `831-2`）与 **`1 / 96`** 题正误变化（`815-1` `47 → 48`），4D 掩码使 `prefill_ms` 增加 `+5.9 ms`（`112.9 → 118.8 ms`）；
    - `512f cap1900`：`72 / 96` 题存在非零 logits 差（最大绝对差 `0.375`、均值 `0.113`），引发 **`2 / 96`** 题预测变化（`850-3`, `884-1`）、`0 / 96` 题正误变化（同为 `52 / 96`），4D 掩码使 `prefill_ms` 增加 **`+22.7 ms`**（`209.8 → 232.5 ms`）。
 2. **`spatial2x2 + merge_only` 的交互反转发现（`+log(w)` 在均匀锚点上反而冗余/有害）**：
-   - 在原非均匀选择器上，`merge_only` 因锚点扎堆导致跨空洞强行合并（`128f@0.50` 掉 3 题）；而在 `spatial2x2` 将锚点均匀铺开后，每个被删 token 均有空间邻近锚点（`128f` 合并率从 `63.3% → 80.1%`、`512f` 从 `39.4% → 47.9%`），**纯质心合并 `merge_only` 在两档均稳定优于 `hard_drop`**（[PAIRED_128F_025_MERGE_ONLY.md](../../research/results/baselines_2026/spatial2x2_merge_step4/PAIRED_128F_025_MERGE_ONLY.md) / [PAIRED_512F_CAP1900_MERGE_ONLY.md](../../research/results/baselines_2026/spatial2x2_merge_step4/PAIRED_512F_CAP1900_MERGE_ONLY.md)）：
+   - 原选择器的 `merge_only` 在 `128f@0.50` 掉3题；该配置不能与空间版 `128f@0.25` 直接作同条件交互归因。空间版合并率提高（`128f` 从 `63.3% → 80.1%`、`512f` 从 `39.4% → 47.9%`），但当前按特征相似度分配锚点，没有空间距离约束，邻近性与污染机制尚待检验。**纯质心合并在两档开发集的正确数点估计高于空间版硬丢弃，尚未证明稳定优势**（[PAIRED_128F_025_MERGE_ONLY.md](../../research/results/baselines_2026/spatial2x2_merge_step4/PAIRED_128F_025_MERGE_ONLY.md) / [PAIRED_512F_CAP1900_MERGE_ONLY.md](../../research/results/baselines_2026/spatial2x2_merge_step4/PAIRED_512F_CAP1900_MERGE_ONLY.md)）：
      - **`128f @ 0.25`**：`47/96`（`+1.0 pp` vs `spatial2x2`, `2/1`；`+3.1 pp` vs 原 `StreamingZeroProbe`, `4/1`, `p=0.3745`；**`+5.2 pp` vs `Uniform 42/96`, 95% CI `[+1.0, +9.4]`, `7/2`, `p=0.0627`**；与 `FullVideoNative 47/96` 持平，前向 `570.15 vs 834.55 ms`、KV `58.09 vs 213.95 MiB`）；
      - **`512f cap1900`**：**`52/96`**（`+3.1 pp` vs `spatial2x2 49/96`, `4/1`, `p=0.3886`；**`+4.2 pp` vs 原 `StreamingZeroProbe 48/96`, 95% CI `[+0.0, +9.4]`, `6/2`, `p=0.2259`**；**`+4.2 pp` vs `Uniform 48/96`, 95% CI `[+0.0, +9.4]`, `6/2`, `p=0.2111`**；**`+7.3 pp` vs `512f FullVideoNative 45/96`, `16/9`, `p=0.2385`**，Holm `p=0.8443`）。
    - 反观在 `spatial2x2` 上额外叠加 `+log(w)`（`merge_with_logw` vs `merge_zero_bias`）：在 `128f` 反而跌 2 题（`48 → 46`，`1→0: 4, 0→1: 2`），在 `512f` 未增总分（`52 vs 52`，`4/4` 置换）且导致 `621-2` 幻灯片文字题剧烈掉分（`-4.875`）、`603-2`（`-1.875`）、`730-1`（`-1.500`）大幅退化，同时牺牲 2D `FlashAttention-2` 兼容性并多出 4D 掩码 prefill 开销。
-3. **候选配置确定**：综合性能、FlashAttention-2 兼容性与零 4D 掩码开销，将 **`StreamingZeroProbe_spatial2x2_merge_only`**（`spatial_block_size=2` + `merge_mode=merge_only` + `merge_threshold=0.5`）定为当前主候选配置（`merge_with_logw` 从主线移除）；同时保留 **Step 2B**（修复 `tril` 光栅顺序行偏置或优化选择特征）与 **Step 5**（三大顶会同条件配平对照）供后续推进。
+3. **候选配置确定**：综合当前sdpa开发集结果与避免显式4D偏置掩码的实现成本，将 **`StreamingZeroProbe_spatial2x2_merge_only`**（`spatial_block_size=2` + `merge_mode=merge_only` + `merge_threshold=0.5`）定为当前主候选配置（`merge_with_logw` 从主线移除）；同时保留 **Step 2B**（修复 `tril` 光栅顺序行偏置或优化选择特征）与 **Step 5**（三大顶会同条件配平对照）供后续推进。
+
+
+### Run 24 后执行口径同步（2026-12-07）
+
+最新安排以[研究方向的Run24后当前执行顺序](../../研究方向.md)为准。Run23/23B/24已经完成，历史各Run的“下一步”仅保留当时决策，不作为当前待办。FlashAttention-2兼容性未在本轮GPU记录中实测。先分离空间选择与时间配额贡献，同时准备当前候选的计时和匹配基线；不重跑已完成步骤、不继续扩大logw阈值搜索。
