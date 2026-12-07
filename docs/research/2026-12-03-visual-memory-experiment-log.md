@@ -633,6 +633,47 @@
   2. **下一步先做证据恢复干预实验（`run_evidence_restoration.py`）**：选取 7 道视觉定位清晰的局部错题（`850-1`、`845-3`、`856-1`、`850-3`、`646-2`、`621-2`、`857-1`），先导出保留/丢弃的空间 `(t, y, x)` 索引并在原帧上叠加核对关键区域是否被删；随后恢复被删证据 token（对比增量恢复、等预算替换、随机恢复对照）并固定剪枝索引单独开关 `STC-Cacher`，观察答案与正确答案 logit margin 是否改善。
   3. **消融准入条件（#81）**：仅当证据恢复实验证实“补回被删空间证据能稳定改善答案/选项分数”时，再进入严格三组单变量消融：① 硬丢弃（基线）→ ② 仅质心合并（无 `log w`）→ ③ 质心合并 + `log w`（列为近似方法，固定选择索引与逐题预算并记录注入位置与成本）。
 
+---
+
+## Run 20 · 128f 空间证据可视化与证据恢复干预实验（2026-12-07）
+
+在提交 `1f0b6bb` 上运行 `scripts/run_evidence_restoration_autodl.sh`（7 道可明确视觉定位的 128f 局部错题：`850-1`、`845-3`、`856-1`、`850-3`、`646-2`、`621-2`、`857-1`；`FullVideoNative` 在 7 题全对），测试 4 个方法（`StreamingZeroProbe@0.25 / 0.50`、`STC@0.25`、`STC_PrunerOnly@0.25`），归档至 [evidence_restoration_128f](../../research/results/baselines_2026/evidence_restoration_128f/EVIDENCE_RESTORATION.md)：
+
+### 20A. 空间叠加图核对（`[64, 6, 10]` post-merge 网格，每网格 `60` token）
+- **`850-1`（`Streaming@0.25`，`f025 / f026`）**：红白 `GAYOSO` 门牌正文位于 `(y=1, x=2)` 与 `(y=1, x=5)`，两帧中该关键文字区域均被**标红丢弃**，绿框主要保留在周边绿色木门板与墙砖上。
+- **`856-1`（`Streaming@0.25`，`f034`）**：车座中婴儿哭闹面部区域（`y=2..3, x=2..3`）**几乎整块被删**，仅右下角边缘 `(4, 4)` 沾到面部侧缘，车窗与顶棚保留较多。
+- **`845-3`（`Streaming@0.25`，`f051`）**：颈部项链链身所在 `(y=3, x=3..5)` 有 3 个绿框保留，但下方吊坠与肩部交界被删。
+- **`621-2`（`STC@0.25`，`f056`）**：幻灯片标题行（`Insulin Resistance and Alzheimer's Disease...`，`y=0, x=0..8`）仅零散保留 3 格，其余主体文字被删。
+
+### 20B. 证据恢复与 `#79` 固定索引缓存开关汇总（相对各自 `baseline`）
+
+| Method Spec | Intervention | Correct / 7 | Flips (`+ / -`) | GT Margin 改善 / 恶化 | Mean Δ GT Margin |
+|---|---|---:|---:|---:|---:|
+| `StreamingZeroProbe@0.25` | `baseline` | 3 / 7 | 0 / 0 | — | 0.000 |
+| `StreamingZeroProbe@0.25` | `restore_additive` | 4 / 7 | **+1 / -0** | 5 / 2 | **+0.732** |
+| `StreamingZeroProbe@0.25` | `restore_equal_budget` | 3 / 7 | +0 / -0 | 4 / 1 | **+0.839** |
+| `StreamingZeroProbe@0.25` | `restore_random_control` | 3 / 7 | +0 / -0 | 3 / 3 | +0.036 |
+| `StreamingZeroProbe@0.50` | `baseline` | 5 / 7 | 0 / 0 | — | 0.000 |
+| `StreamingZeroProbe@0.50` | `restore_additive` | 5 / 7 | +1 / -1 | 5 / 1 | +0.321 |
+| `StreamingZeroProbe@0.50` | `restore_equal_budget` | 5 / 7 | +0 / -0 | 5 / 0 | **+0.339** |
+| `StreamingZeroProbe@0.50` | `restore_random_control` | 5 / 7 | +0 / -0 | 3 / 0 | +0.107 |
+| `STC@0.25` | `baseline` | 1 / 7 | 0 / 0 | — | 0.000 |
+| `STC@0.25` | `restore_additive` | 3 / 7 | **+2 / -0** | 7 / 0 | **+1.000** |
+| `STC@0.25` | `restore_equal_budget` | 3 / 7 | **+2 / -0** | 6 / 0 | **+0.982** |
+| `STC@0.25` | `restore_random_control` | 2 / 7 | +1 / -0 | 5 / 0 | +0.571 |
+| `STC@0.25` | `stc_cache_off_fixed_prune` | 1 / 7 | **+0 / -0** | 6 / 1 | +0.339 |
+| `STC_PrunerOnly@0.25` | `baseline` | 2 / 7 | 0 / 0 | — | 0.000 |
+| `STC_PrunerOnly@0.25` | `restore_additive` | 4 / 7 | **+2 / -0** | 7 / 0 | **+0.911** |
+| `STC_PrunerOnly@0.25` | `restore_equal_budget` | 3 / 7 | **+1 / -0** | 6 / 0 | **+1.036** |
+| `STC_PrunerOnly@0.25` | `restore_random_control` | 3 / 7 | +1 / -0 | 2 / 1 | +0.214 |
+
+### 20C. 实验结论与下一步决定
+1. **空间证据恢复稳定超越同长度随机对照**：在严格保持原预算不变（`restore_equal_budget`）下，`Streaming@0.25` 的平均 GT Margin 提升 **`+0.839`**（对照 `random_control` 仅 `+0.036`）、`STC@0.25` 提升 **`+0.982`** 并直接改对 `2` 题（`621-2`、 `857-1`）、`STC_PrunerOnly@0.25` 提升 **`+1.036`** 并改对 `1` 题（`621-2`；`additive` 另改对 `850-3`）。
+2. **`Streaming@0.25` 4 道错题的细化区分**：恢复证据后 `850-1`（`-0.62 → -0.25`）、`856-1`（`-0.75 → -0.25`）GT Margin 明显改善但未跨越翻转线；`850-3` 在 `additive` 下改对（`-0.38 → +0.00`）；`845-3`（`-0.62 → -0.62`）在恢复 `[49, 53]` 全部 `180` 个 token 后仍未改善，表明该题依赖更长的前后文时序上下文，而非仅当前片段局部 patch。
+3. **`#79` 缓存因果检验结果（`STC@0.25`）**：固定剪枝索引仅关闭 ViT 缓存（`stc_cache_off_fixed_prune`）带来 **`0` 题翻转**（`1/7 → 1/7`）与 `+0.339` 平均 margin 改善，明显小于恢复被剪空间证据的增益（`+0.982`, `+2` 题翻转），说明此前 Run 19 的 `STC` 错题主因仍是空间硬剪枝而非单独的 ViT 缓存复用。
+4. **下一步**：证据恢复干预已支持“网格内空间信息损失是主要可修复瓶颈”之一，下一步按 `#81` 在同 `videos` 入口落地三组严格单变量消融：① 硬丢弃（基线）→ ② 仅网格内合并（无 `log w`）→ ③ 网格内合并 + `log w`（明确作为近似方法记录合并位置、注入位置与成本）。
+
+
 
 
 
