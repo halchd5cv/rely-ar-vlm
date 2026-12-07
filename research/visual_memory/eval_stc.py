@@ -173,11 +173,56 @@ def _gaussian_similarity_np(
     return out
 
 
+def _compute_per_grid_budgets(
+    num_grids: int,
+    tokens_per_grid: int,
+    *,
+    token_cap: int | None = None,
+    tokens_per_frame: int | None = None,
+    budget_ratio: float = 0.25,
+) -> list[int]:
+    """Computes kept token budgets per temporal grid.
+
+    When ``token_cap`` is positive, distributes ``min(token_cap, num_grids * tokens_per_grid)``
+    evenly across all temporal grids via cumulative rounding so ``sum(budgets) == token_cap``
+    with zero front-loading bias. Otherwise uses uniform ``tokens_per_frame`` or
+    ``round(tokens_per_grid * budget_ratio)``.
+    """
+    if num_grids <= 0:
+        return []
+    if tokens_per_grid <= 0:
+        return [0] * num_grids
+
+    if token_cap is not None and int(token_cap) > 0:
+        cap = int(token_cap)
+        total = num_grids * tokens_per_grid
+        if cap >= total:
+            return [tokens_per_grid] * num_grids
+        budgets: list[int] = []
+        prev = 0
+        for t in range(num_grids):
+            cur = int(round((t + 1) * cap / float(num_grids)))
+            q = max(0, min(tokens_per_grid, cur - prev))
+            budgets.append(q)
+            prev = cur
+        return budgets
+
+    target_tpf = (
+        int(tokens_per_frame)
+        if tokens_per_frame is not None
+        else max(1, int(round(tokens_per_grid * float(budget_ratio))))
+    )
+    budget = max(1, min(target_tpf, tokens_per_grid))
+    return [budget] * num_grids
+
+
 def stc_prune_visual_tokens_np(
     vis_feats: np.ndarray,
     *,
     num_grids: int,
-    tokens_per_frame: int,
+    tokens_per_frame: int = 1,
+    token_cap: int | None = None,
+    budget_ratio: float = 0.25,
     prune_strategy: str = "gaussian",
     channel_keep_ratio: float = 0.5,
     spatial_temporal_alpha: float = 0.5,
@@ -188,7 +233,9 @@ def stc_prune_visual_tokens_np(
     Args:
         vis_feats: Visual embeddings of shape ``(num_grids * N_per_grid, D)``.
         num_grids: Number of temporal grids ``T_grid``.
-        tokens_per_frame: Kept token budget per temporal grid.
+        tokens_per_frame: Kept token budget per temporal grid (used when ``token_cap`` is None).
+        token_cap: Optional global kept visual token cap evenly distributed across grids.
+        budget_ratio: Fallback ratio when ``token_cap`` and ``tokens_per_frame`` are not set.
         prune_strategy: ``"gaussian"`` (multi-scale RBF, smallest-k) or
             ``"dual_anchor"`` (cosine distance blend, largest-k).
         channel_keep_ratio: Fraction of lowest-variance channels used for scoring.
@@ -213,8 +260,14 @@ def stc_prune_visual_tokens_np(
         return np.arange(total_tokens, dtype=np.int64)
 
     tokens_per_grid = total_tokens // num_grids
-    budget = max(1, min(int(tokens_per_frame), tokens_per_grid))
-    if budget >= tokens_per_grid:
+    budgets = _compute_per_grid_budgets(
+        num_grids,
+        tokens_per_grid,
+        token_cap=token_cap,
+        tokens_per_frame=tokens_per_frame if token_cap is None else None,
+        budget_ratio=budget_ratio,
+    )
+    if all(b >= tokens_per_grid for b in budgets):
         return np.arange(total_tokens, dtype=np.int64)
 
     reshaped = feats.reshape(num_grids, tokens_per_grid, dim)
@@ -256,10 +309,16 @@ def stc_prune_visual_tokens_np(
             largest = True
 
         for local_t in range(end - start):
-            row = scores[local_t]
-            order = np.argsort(-row if largest else row, kind="stable")[:budget]
-            local_kept = np.sort(order).astype(np.int64)
             global_t = start + local_t
+            b = budgets[global_t]
+            if b <= 0:
+                continue
+            if b >= tokens_per_grid:
+                kept_global.append(global_t * tokens_per_grid + np.arange(tokens_per_grid, dtype=np.int64))
+                continue
+            row = scores[local_t]
+            order = np.argsort(-row if largest else row, kind="stable")[:b]
+            local_kept = np.sort(order).astype(np.int64)
             kept_global.append(global_t * tokens_per_grid + local_kept)
 
     return np.concatenate(kept_global, axis=0) if kept_global else np.empty((0,), dtype=np.int64)
@@ -336,6 +395,7 @@ class STCEngine:
         spatial_temporal_alpha: float = 0.5,
         encode_chunk_size: int = 1,
         tokens_per_frame: int | None = None,
+        token_cap: int | None = None,
         budget_ratio: float = 0.25,
     ) -> None:
         if cacher_strategy not in VALID_CACHER_STRATEGIES:
@@ -353,6 +413,7 @@ class STCEngine:
         self.spatial_temporal_alpha = float(spatial_temporal_alpha)
         self.encode_chunk_size = int(encode_chunk_size)
         self.tokens_per_frame = int(tokens_per_frame) if tokens_per_frame is not None else None
+        self.token_cap = int(token_cap) if token_cap is not None else None
         self.budget_ratio = float(budget_ratio)
 
     def encode_video_with_cacher(
@@ -448,13 +509,14 @@ class STCEngine:
             return torch.arange(total_tokens, device=vis_feats.device, dtype=torch.long)
 
         tokens_per_grid = total_tokens // num_grids
-        target_tpf = (
-            self.tokens_per_frame
-            if self.tokens_per_frame is not None
-            else max(1, int(round(tokens_per_grid * self.budget_ratio)))
+        budgets = _compute_per_grid_budgets(
+            num_grids,
+            tokens_per_grid,
+            token_cap=self.token_cap,
+            tokens_per_frame=self.tokens_per_frame,
+            budget_ratio=self.budget_ratio,
         )
-        budget = max(1, min(int(target_tpf), tokens_per_grid))
-        if budget >= tokens_per_grid:
+        if all(b >= tokens_per_grid for b in budgets):
             return torch.arange(total_tokens, device=vis_feats.device, dtype=torch.long)
 
         reshaped = vis_feats.float().view(num_grids, tokens_per_grid, dim)
@@ -499,9 +561,18 @@ class STCEngine:
                 largest = True
 
             for local_t in range(end - start):
-                _, top_idx = torch.topk(scores[local_t], k=budget, largest=largest)
-                local_kept = torch.sort(top_idx).values
                 global_t = start + local_t
+                b = budgets[global_t]
+                if b <= 0:
+                    continue
+                if b >= tokens_per_grid:
+                    kept_global.append(
+                        global_t * tokens_per_grid
+                        + torch.arange(tokens_per_grid, device=vis_feats.device, dtype=torch.long)
+                    )
+                    continue
+                _, top_idx = torch.topk(scores[local_t], k=b, largest=largest)
+                local_kept = torch.sort(top_idx).values
                 kept_global.append(global_t * tokens_per_grid + local_kept)
 
         return torch.cat(kept_global, dim=0) if kept_global else torch.empty((0,), device=vis_feats.device, dtype=torch.long)
@@ -689,6 +760,7 @@ def evaluate_stc_items(
     channel_keep_ratio: float = 0.5,
     spatial_temporal_alpha: float = 0.5,
     encode_chunk_size: int = 1,
+    token_cap: int | None = None,
     engine: STCEngine | None = None,
     load_pil_frames: bool = True,
     dtype: Any = None,
@@ -718,8 +790,9 @@ def evaluate_stc_items(
         pil_image_cls = Image
 
     infer_ctx = torch.inference_mode() if torch is not None else nullcontext()
+    total_items = len(items)
     with infer_ctx:
-        for item in items:
+        for idx, item in enumerate(items, start=1):
             vid = str(item["video_id"])
             qid = str(item["question_id"])
             is_cold = vid not in seen_videos
@@ -784,6 +857,7 @@ def evaluate_stc_items(
                     use_stc=use_stc,
                     budget_ratio=float(budget_ratio),
                     tokens_per_frame=tokens_per_frame,
+                    token_cap=token_cap,
                     cacher_strategy=str(cacher_strategy),
                     cache_interval=int(cache_interval),
                     update_token_ratio=float(update_token_ratio),
@@ -894,8 +968,15 @@ def evaluate_stc_items(
                     "spatial_temporal_alpha": float(spatial_temporal_alpha),
                     "encode_chunk_size": int(encode_chunk_size),
                     "tokens_per_frame": tokens_per_frame,
+                    "token_cap": token_cap,
                 }
             )
+            if idx % 16 == 0 or idx == total_items:
+                print(
+                    f"[eval_stc] {method} [{idx}/{total_items}] kept={kept_vis_tokens}/{total_vis_tokens} "
+                    f"acc={sum(r['correct'] for r in records)}/{idx}",
+                    flush=True,
+                )
 
     n = len(records)
     correct_count = sum(r["correct"] for r in records)
@@ -932,6 +1013,7 @@ def evaluate_stc_items(
         "spatial_temporal_alpha": float(spatial_temporal_alpha),
         "encode_chunk_size": int(encode_chunk_size),
         "tokens_per_frame": tokens_per_frame,
+        "token_cap": token_cap,
     }
     return records, summary
 
@@ -998,15 +1080,18 @@ def _build_dry_run_components(num_frames: int = 16) -> tuple[Any, Any, list[dict
             update_ratio = float(kwargs.get("update_token_ratio", 0.25))
             budget_ratio = float(kwargs.get("budget_ratio", 0.25))
             tpf = kwargs.get("tokens_per_frame")
+            token_cap = kwargs.get("token_cap")
 
             if use_stc:
                 tok_per_grid = max(1, n_vis // max(1, t_grids))
-                kept_per_grid_n = min(
+                kept_per_tgrid = _compute_per_grid_budgets(
+                    t_grids,
                     tok_per_grid,
-                    int(tpf) if tpf is not None else max(1, int(round(tok_per_grid * budget_ratio))),
+                    token_cap=token_cap,
+                    tokens_per_frame=tpf,
+                    budget_ratio=budget_ratio,
                 )
-                kept_vis = min(n_vis, t_grids * kept_per_grid_n)
-                kept_per_tgrid = [kept_per_grid_n] * t_grids
+                kept_vis = min(n_vis, sum(kept_per_tgrid))
                 if cacher_strategy == "selective" and t_grids >= 2 and update_ratio < 1.0:
                     keyframes = [t for t in range(t_grids) if t % cache_interval == 0]
                     non_keys = [t for t in range(t_grids) if t % cache_interval != 0]
@@ -1134,6 +1219,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=None,
         help="Optional explicit kept visual tokens per temporal grid (overrides --budget-ratio sizing)",
     )
+    parser.add_argument(
+        "--token-cap",
+        type=int,
+        default=None,
+        help="Optional exact global visual token cap evenly distributed across temporal grids",
+    )
     parser.add_argument("--cacher-strategy", choices=list(VALID_CACHER_STRATEGIES), default="selective")
     parser.add_argument("--cache-interval", type=int, default=2)
     parser.add_argument("--update-token-ratio", type=float, default=0.25)
@@ -1171,6 +1262,7 @@ def main(argv: list[str] | None = None) -> int:
             channel_keep_ratio=float(args.channel_keep_ratio),
             spatial_temporal_alpha=float(args.spatial_temporal_alpha),
             encode_chunk_size=int(args.encode_chunk_size),
+            token_cap=args.token_cap,
             load_pil_frames=False,
         )
         summary["mode"] = "dry-run"
@@ -1227,6 +1319,7 @@ def main(argv: list[str] | None = None) -> int:
         spatial_temporal_alpha=float(args.spatial_temporal_alpha),
         encode_chunk_size=int(args.encode_chunk_size),
         tokens_per_frame=args.tokens_per_frame,
+        token_cap=args.token_cap,
         budget_ratio=float(args.budget_ratio),
     )
 
@@ -1245,17 +1338,29 @@ def main(argv: list[str] | None = None) -> int:
         channel_keep_ratio=float(args.channel_keep_ratio),
         spatial_temporal_alpha=float(args.spatial_temporal_alpha),
         encode_chunk_size=int(args.encode_chunk_size),
+        token_cap=args.token_cap,
         engine=engine,
         load_pil_frames=True,
         dtype=torch_dtype,
     )
     summary["mode"] = "cloud"
     summary["model_name"] = str(args.model_name)
+    summary["gpu_name"] = torch.cuda.get_device_name(0) if (torch is not None and torch.cuda.is_available()) else None
+    summary["attn_impl"] = args.attn_impl
     summary["manifest"] = str(args.manifest)
     summary["manifest_sha256"] = manifest_sha256
     summary["stc_repo"] = str(args.stc_repo)
     summary["stc_commit"] = _git_head_short(args.stc_repo)
     summary["rely_commit"] = _git_head_short(REPO_ROOT)
+    summary["adaptation_note"] = (
+        "Local Qwen2.5-VL temporal-grid adaptation of lern-to-write/STC@cf53f78 "
+        "(upstream hf_vit.py targets CLIP/SigLIP); "
+        + (
+            f"exact global token_cap={args.token_cap} distributed evenly across temporal grids"
+            if args.token_cap is not None
+            else "uniform per-grid retention quota"
+        )
+    )
 
     _write_outputs(out_dir=args.out_dir, records=records, summary=summary)
     print(json.dumps(summary, indent=2, ensure_ascii=False))

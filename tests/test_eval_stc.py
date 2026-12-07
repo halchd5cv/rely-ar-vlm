@@ -20,7 +20,9 @@ from research.visual_memory.compare_runs import (  # noqa: E402
     main as compare_runs_main,
 )
 from research.visual_memory.eval_stc import (  # noqa: E402
+    STCEngine,
     _build_dry_run_components,
+    _compute_per_grid_budgets,
     _infer_kept_visual_tokens,
     evaluate_stc_items,
     main as eval_stc_main,
@@ -314,3 +316,74 @@ def test_holm_bonferroni_adjust_monotonic_and_clamped() -> None:
     # Step-down monotonicity enforcement: 0.03 * 2 = 0.06 < 0.025 * 3 = 0.075 -> clamped to 0.075
     adj_mono = holm_bonferroni_adjust([0.025, 0.03, 0.9])
     assert adj_mono == pytest.approx([0.075, 0.075, 0.9])
+
+
+def test_stc_token_cap_exact_distribution_and_parity() -> None:
+    for tokens_per_grid in (60, 50):
+        budgets = _compute_per_grid_budgets(256, tokens_per_grid, token_cap=1900)
+        assert len(budgets) == 256
+        assert sum(budgets) == 1900
+        assert set(budgets) == {7, 8}
+
+    assert _compute_per_grid_budgets(8, 15, token_cap=None, tokens_per_frame=4) == [4] * 8
+
+    rng = np.random.default_rng(2026)
+    for tokens_per_grid in (60, 50):
+        feats = rng.normal(size=(256 * tokens_per_grid, 16)).astype(np.float32)
+        kept = stc_prune_visual_tokens_np(
+            feats,
+            num_grids=256,
+            token_cap=1900,
+            prune_strategy="gaussian",
+            channel_keep_ratio=0.5,
+        )
+        assert kept.shape == (1900,)
+        assert np.all(kept[:-1] < kept[1:])
+        grid_counts = np.bincount(kept // tokens_per_grid, minlength=256)
+        assert int(grid_counts.sum()) == 1900
+        assert set(grid_counts.tolist()) == {7, 8}
+
+    try:
+        import torch
+    except ImportError:
+        torch = None  # type: ignore[assignment]
+
+    if torch is not None:
+        small = rng.normal(size=(16 * 12, 16)).astype(np.float32)
+        for strat in ("gaussian", "dual_anchor"):
+            kept_np = stc_prune_visual_tokens_np(
+                small,
+                num_grids=16,
+                token_cap=53,
+                prune_strategy=strat,
+                channel_keep_ratio=0.5,
+            )
+            eng = STCEngine(prune_strategy=strat, token_cap=53, channel_keep_ratio=0.5)
+            kept_pt = eng.prune_visual_tokens_torch(torch.from_numpy(small), num_grids=16).cpu().numpy()
+            assert np.array_equal(kept_np, kept_pt)
+
+
+def test_stc_cli_dry_run_respects_token_cap(tmp_path: Path) -> None:
+    out_dir = tmp_path / "stc_cap10"
+    assert (
+        eval_stc_main(
+            [
+                "--mode",
+                "dry-run",
+                "--method",
+                "STC",
+                "--budget-ratio",
+                "0.125",
+                "--token-cap",
+                "10",
+                "--out-dir",
+                str(out_dir),
+            ]
+        )
+        == 0
+    )
+    summary = json.loads((out_dir / "summary.json").read_text(encoding="utf-8"))
+    assert summary["token_cap"] == 10
+    assert summary["mean_kept_vis_tokens"] == pytest.approx(10.0)
+    rows = [json.loads(line) for line in (out_dir / "predictions.jsonl").read_text(encoding="utf-8").splitlines() if line]
+    assert all(r["token_cap"] == 10 and r["kept_vis_tokens"] == 10 for r in rows)

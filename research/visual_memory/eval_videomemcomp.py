@@ -1003,8 +1003,9 @@ def evaluate_videomemcomp_items(
         pil_image_cls = Image
 
     infer_ctx = torch.inference_mode() if torch is not None else nullcontext()
+    total_items = len(items)
     with infer_ctx:
-        for item in items:
+        for idx, item in enumerate(items, start=1):
             vid = str(item["video_id"])
             qid = str(item["question_id"])
             is_cold = vid not in seen_videos
@@ -1166,6 +1167,12 @@ def evaluate_videomemcomp_items(
                     "use_logit_bias": bool(use_logit_bias),
                 }
             )
+            if idx % 16 == 0 or idx == total_items:
+                print(
+                    f"[eval_videomemcomp] {method} [{idx}/{total_items}] kept={kept_vis_tokens}/{total_vis_tokens} "
+                    f"acc={sum(r['correct'] for r in records)}/{idx}",
+                    flush=True,
+                )
 
     n = len(records)
     correct_count = sum(r["correct"] for r in records)
@@ -1499,11 +1506,18 @@ def main(argv: list[str] | None = None) -> int:
     )
     summary["mode"] = "cloud"
     summary["model_name"] = str(args.model_name)
+    summary["gpu_name"] = torch.cuda.get_device_name(0) if (torch is not None and torch.cuda.is_available()) else None
+    summary["attn_impl"] = args.attn_impl
     summary["manifest"] = str(args.manifest)
     summary["manifest_sha256"] = manifest_sha256
     summary["videomemcomp_repo"] = str(args.videomemcomp_repo)
     summary["videomemcomp_commit"] = _git_head_short(args.videomemcomp_repo)
     summary["rely_commit"] = _git_head_short(REPO_ROOT)
+    summary["adaptation_note"] = (
+        "Native Transformers 4/5 VideoMemCompEngine local adaptation of "
+        f"hhnk666/VideoMemComp@754fcc4 (kv_budget_per_layer={args.kv_budget_per_layer}, "
+        f"budget_strategy={args.budget_strategy}, use_logit_bias={use_logit_bias})"
+    )
 
     _write_outputs(out_dir=args.out_dir, records=records, summary=summary)
     print(json.dumps(summary, indent=2, ensure_ascii=False))
