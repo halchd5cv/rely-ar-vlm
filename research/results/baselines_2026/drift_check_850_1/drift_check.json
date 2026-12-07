@@ -1,0 +1,256 @@
+{
+  "meta": {
+    "mode": "cloud",
+    "git_head": "3f77a22",
+    "model_name": "/root/autodl-tmp/hf_cache/Qwen2.5-VL-7B-Instruct",
+    "torch_version": "2.12.1+cu130",
+    "transformers_version": "5.24.1",
+    "cuda_version": "13.0",
+    "gpu_name": "NVIDIA RTX 6000D",
+    "sdpa_backends": {
+      "flash": true,
+      "mem_efficient": true,
+      "math": true
+    },
+    "manifest_sha256": "7b32d713eeb20adb64efe17e9dd6838e26390e83251a815e0fc841d5cef98296",
+    "annotations_sha256": "88c66072dd50910c279a9b6f64a146e049c4995f94b04755cf14037bcf81e043",
+    "dtype": "bfloat16",
+    "attn_impl": "sdpa",
+    "qids": [
+      "850-1"
+    ],
+    "seeds": [
+      42,
+      101,
+      202,
+      303,
+      404
+    ],
+    "timestamp": "2026-12-07 16:42:19"
+  },
+  "repeats": 3,
+  "cases": [
+    {
+      "question_id": "850-1",
+      "input_hashes": {
+        "input_ids_sha256": "3b5c7159a1740c0c260c556fd90744fc90f00e47d6264a4b356c7abfd7a9da36",
+        "pixel_values_sha256": "e9fa25ed0b472afd50dcd4aaad1507c640742a9d6edc6f003c7628260c71776a"
+      },
+      "vit_feature_hashes_unique": 1,
+      "full_max_abs_logit_diff": 0.0,
+      "full_pred_set": [
+        "A"
+      ],
+      "methods": {
+        "StreamingZeroProbe@0.25": {
+          "kept_vis_tokens": 960,
+          "selector_deterministic": true,
+          "fixed_index_max_abs_logit_diff": 0.0,
+          "fixed_index_pred_set": [
+            "B"
+          ],
+          "repeats": [
+            {
+              "pred": "B",
+              "correct": 0,
+              "is_tie": false,
+              "kept_vis_tokens": 960,
+              "option_logits": {
+                "A": 25.375,
+                "B": 26.0,
+                "C": 23.5,
+                "D": 22.875
+              },
+              "option_entropy": 0.6601333005975847,
+              "gt_margin": -0.625
+            },
+            {
+              "pred": "B",
+              "correct": 0,
+              "is_tie": false,
+              "kept_vis_tokens": 960,
+              "option_logits": {
+                "A": 25.375,
+                "B": 26.0,
+                "C": 23.5,
+                "D": 22.875
+              },
+              "option_entropy": 0.6601333005975847,
+              "gt_margin": -0.625
+            },
+            {
+              "pred": "B",
+              "correct": 0,
+              "is_tie": false,
+              "kept_vis_tokens": 960,
+              "option_logits": {
+                "A": 25.375,
+                "B": 26.0,
+                "C": 23.5,
+                "D": 22.875
+              },
+              "option_entropy": 0.6601333005975847,
+              "gt_margin": -0.625
+            }
+          ]
+        },
+        "StreamingZeroProbe@0.50": {
+          "kept_vis_tokens": 1920,
+          "selector_deterministic": true,
+          "fixed_index_max_abs_logit_diff": 0.0,
+          "fixed_index_pred_set": [
+            "A"
+          ],
+          "repeats": [
+            {
+              "pred": "A",
+              "correct": 1,
+              "is_tie": true,
+              "kept_vis_tokens": 1920,
+              "option_logits": {
+                "A": 26.125,
+                "B": 26.125,
+                "C": 24.0,
+                "D": 23.0
+              },
+              "option_entropy": 0.6870467087459552,
+              "gt_margin": 0.0
+            },
+            {
+              "pred": "A",
+              "correct": 1,
+              "is_tie": true,
+              "kept_vis_tokens": 1920,
+              "option_logits": {
+                "A": 26.125,
+                "B": 26.125,
+                "C": 24.0,
+                "D": 23.0
+              },
+              "option_entropy": 0.6870467087459552,
+              "gt_margin": 0.0
+            },
+            {
+              "pred": "A",
+              "correct": 1,
+              "is_tie": true,
+              "kept_vis_tokens": 1920,
+              "option_logits": {
+                "A": 26.125,
+                "B": 26.125,
+                "C": 24.0,
+                "D": 23.0
+              },
+              "option_entropy": 0.6870467087459552,
+              "gt_margin": 0.0
+            }
+          ]
+        },
+        "STC@0.25": {
+          "kept_vis_tokens": 960,
+          "selector_deterministic": true,
+          "fixed_index_max_abs_logit_diff": 0.0,
+          "fixed_index_pred_set": [
+            "A"
+          ],
+          "repeats": [
+            {
+              "pred": "A",
+              "correct": 1,
+              "is_tie": true,
+              "kept_vis_tokens": 960,
+              "option_logits": {
+                "A": 26.0,
+                "B": 26.0,
+                "C": 24.125,
+                "D": 23.0
+              },
+              "option_entropy": 0.7128305906345169,
+              "gt_margin": 0.0
+            },
+            {
+              "pred": "A",
+              "correct": 1,
+              "is_tie": true,
+              "kept_vis_tokens": 960,
+              "option_logits": {
+                "A": 26.0,
+                "B": 26.0,
+                "C": 24.125,
+                "D": 23.0
+              },
+              "option_entropy": 0.7128305906345169,
+              "gt_margin": 0.0
+            },
+            {
+              "pred": "A",
+              "correct": 1,
+              "is_tie": true,
+              "kept_vis_tokens": 960,
+              "option_logits": {
+                "A": 26.0,
+                "B": 26.0,
+                "C": 24.125,
+                "D": 23.0
+              },
+              "option_entropy": 0.7128305906345169,
+              "gt_margin": 0.0
+            }
+          ]
+        },
+        "STC_PrunerOnly@0.25": {
+          "kept_vis_tokens": 960,
+          "selector_deterministic": true,
+          "fixed_index_max_abs_logit_diff": 0.0,
+          "fixed_index_pred_set": [
+            "A"
+          ],
+          "repeats": [
+            {
+              "pred": "A",
+              "correct": 1,
+              "is_tie": false,
+              "kept_vis_tokens": 960,
+              "option_logits": {
+                "A": 26.25,
+                "B": 25.875,
+                "C": 24.375,
+                "D": 23.25
+              },
+              "option_entropy": 0.724415435779539,
+              "gt_margin": 0.375
+            },
+            {
+              "pred": "A",
+              "correct": 1,
+              "is_tie": false,
+              "kept_vis_tokens": 960,
+              "option_logits": {
+                "A": 26.25,
+                "B": 25.875,
+                "C": 24.375,
+                "D": 23.25
+              },
+              "option_entropy": 0.724415435779539,
+              "gt_margin": 0.375
+            },
+            {
+              "pred": "A",
+              "correct": 1,
+              "is_tie": false,
+              "kept_vis_tokens": 960,
+              "option_logits": {
+                "A": 26.25,
+                "B": 25.875,
+                "C": 24.375,
+                "D": 23.25
+              },
+              "option_entropy": 0.724415435779539,
+              "gt_margin": 0.375
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

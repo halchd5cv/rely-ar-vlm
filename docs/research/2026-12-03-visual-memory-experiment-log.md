@@ -712,7 +712,7 @@
   - `vit_feature_hashes_unique = 1`、`full_max_abs_logit_diff = 0.0`（`A✓`, `+0.375`）。
   - 4 个方法（`StreamingZeroProbe@0.25 / 0.50`、`STC@0.25`、`STC_PrunerOnly@0.25`）`selector_deterministic = true` 且 `fixed_index_max_abs_logit_diff = 0.0`。
   - 且 `StreamingZeroProbe@0.50` 复测 logits（`A: 26.125, B: 26.125, C: 24.0, D: 23.0`）与 Run 20 原件**逐位完全一致**。
-- **结论**：850-1在本次环境的三次重复中未观察到漂移；Run 20与Run 21的历史差异原因尚未唯一定位，跨实例/环境差异仍为候选解释（`eval_native_videos.py` 与 `run_evidence_restoration.py` 后续均记录 `gpu_name` 以对齐环境）。第85项完成单题重复性检查，探针原件仍待归档，正式进入 `#81` 开发集 **“硬丢弃 → 仅合并 → 合并加偏置”** 三组单变量消融。
+- **结论**：850-1在本次环境的三次重复中未观察到漂移（探针原件已归档至 [drift_check_850_1](../../research/results/baselines_2026/drift_check_850_1/drift_check.json)）；Run 20与Run 21的历史差异原因尚未唯一定位，跨实例/环境差异仍为候选解释（`eval_native_videos.py` 与 `run_evidence_restoration.py` 后续均记录 `gpu_name` 以对齐环境）。第85项完成单题重复性检查并已归档原件，正式进入 `#81` 开发集 **“硬丢弃 → 仅合并 → 合并加偏置”** 三组单变量消融。
 
 ---
 
@@ -828,3 +828,24 @@
    - 在 `128f @ 0.25` 下，保留 token 中 **`26.9%–52.6%`（合计 `41.6%`、`255 / 613`）扎堆在同一 `2×2` 块内**，导致证据网格平均空出 **`30.0%–49.6%`** 的 `2×2` 空间块（如 `850-1` 空出 `30.0%`、`856-1` 空出 `46.7%`、`621-2` 空出 `41.7%`）。
 3. **源码级光栅顺序行偏置（记录但不混入 Step 2A）**：
    - `run_probes.py` 中 `use_intra_frame_dedup` 使用下三角因果掩码 `tril(..., diagonal=-1)` 按左上→右下行优先顺序去重，使顶部行系统性高分、底部行与最右列被系统性压低（7 题 39 个证据网格 `@0.25` 汇总留存：`y = 0..5` 为 `125, 127, 118, 104, 83, 56`，`x = 9` 仅 `24`）。为保证单变量归因，Step 2A 仅开启 `2×2` 网格内空间覆盖约束，暂不改动去重方向与其余评分项。
+
+---
+
+## Run 23 · Step 2A 网格内 `2×2` 空间覆盖选择器单变量消融（`128f @ 0.25`，2026-12-07）
+
+在提交 `70685ba`（`NVIDIA RTX 6000D`、`bfloat16`、`attn_impl=sdpa`、`merge_mode=hard_drop`）上运行 `scripts/run_spatial_selector_autodl.sh`（`RUN_128F=1`），在 32 个开发长视频 / 96 题（`videomme_unseen_long32_128f.jsonl`）同入口比较原 `StreamingZeroProbe`（`spatial_block_size=0`）、`StreamingZeroProbe_spatial2x2`（`spatial_block_size=2`）与 `UniformTemporalPruner`；产物归档于 [spatial_selector_128f_025](../../research/results/baselines_2026/spatial_selector_128f_025/PAIRED_SPATIAL_VS_ALL_025.md)。全部 3 组通过 96 题 / 32 视频清单核销、`non_finite_count = 0`、`summary.json` 零误差复算与逐题等预算对齐，且 `baseline_025` 与 Run 22 `hard_drop_025` 预测与 logits 最大绝对差为 **`0.000000`**：
+
+| Method (`128f @ 0.25`, 96 题) | Correct / 96 | Acc | Kept / Orig Vis. Tokens | `vit / sel / prefill` (ms) | Mean Forward (ms) | Mean Wall (ms) | KV (MiB) | Max Peak GPU (MiB) | `kept_per_tgrid` (`min / med / max`, `<=3`) |
+|---|---:|---:|---:|---|---:|---:|---:|---:|---|
+| `FullVideoNative` (Run 18 参考) | 47 / 96 | 0.490 | `3,800.0` / `3,800.0` | `404.3 / 0.0 / 428.7` | 834.55 | 999.75 | 213.95 | 21,422.0 | `50 / 60 / 60`, `0.0%` |
+| `UniformTemporalPruner` | 42 / 96 | 0.438 | `950.0` / `3,800.0` | `367.6 / 0.7 / 114.4` | **484.32** | **617.77** | **58.09** | 18,354.1 | `12 / 15.0 / 15`, `0.0%` |
+| `StreamingZeroProbe` (`block=0`) | 44 / 96 | 0.458 | `950.0` / `3,800.0` | `375.1 / 42.5 / 112.9` | 532.06 | 662.88 | **58.09** | **17,972.5** | `1 / 14.0 / 52`, `5.1%` |
+| **`StreamingZeroProbe_spatial2x2`** | **46 / 96** | **0.479** | `950.0` / `3,800.0` | `374.0 / 53.3 / 112.8` | 541.79 | 672.56 | **58.09** | 18,348.1 | `4 / 15.0 / 15`, `0.0%` |
+
+- **32 视频簇配对与逐题翻转（[PAIRED_SPATIAL_VS_ALL_025.md](../../research/results/baselines_2026/spatial_selector_128f_025/PAIRED_SPATIAL_VS_ALL_025.md)）**：
+  - `spatial2x2` vs `StreamingZeroProbe`：`46 vs 44`（**`+2.1 pp`**, 95% CI `[-3.1, +7.3]`, Perm `p=0.6934`, Holm `p=1.0000`, McNemar `4/2, p=0.6875`；`10` 题选项变化，均值 `Δ GT margin = +0.044`）：`0→1` 4 题（`603-2 +0.375`, `845-3 +0.625`, `850-3 +0.875`, `884-2 +0.125`），`1→0` 2 题（`788-1 -1.375`, `815-1 -0.500`）。
+  - `spatial2x2` vs `UniformTemporalPruner`：`46 vs 42`（**`+4.2 pp`**, 95% CI `[-1.0, +9.4]`, Perm `p=0.2236`, Holm `p=0.6707`, McNemar `7/3, p=0.3438`）；vs `FullVideoNative`：`46 vs 47`（`-1.0 pp`, `[-6.2, +4.2]`, `p=1.0000`）。
+  - **7 道诊断题表现**：`845-3`（`D→C✓, -0.625→+0.000`）与 `850-3`（`D→B✓, -0.375→+0.500`）直接翻对，且 `856-1`（`-0.750→-0.250`）、`646-2`（`+0.875→+1.750`）、`621-2`（`+0.750→+1.875`）GT margin 明显改善；仅 `850-1` 仍错（`-0.625→-0.875`）。
+- **关键结构观察与 Step 3 决策（`512f cap1900`）**：
+  - 本档（`128f @ 0.25`）`64` 网格 × `15` 个 `2×2` 块恰为 `960` 个代表点（约等于 `0.25` 预算），故 `spatial2x2` 实际在每网格保底了每块 1 个代表点（`med=max=15`）同时消除极少帧饥饿（`<=3` 从 `5.1%` 降至 `0.0%`），且未引入额外合并与 4D 掩码开销（纯前向仅增加 `+9.7 ms` 选择耗时、不增 KV）。
+  - 而在 **Step 3（`512f cap1900`）** 中，`256` 网格 × `15` 块 = `3,840` 个代表点 **大于** `1,900` 预算，此时既能测试长序列迁移性，又能把“仅限 `≤1` token/块”与“时序择帧（均留 `7.4/15` 块）”置于真实竞争预算下检验，按计划执行 `RUN_128F=0 RUN_512F=1 bash scripts/run_spatial_selector_autodl.sh`。
