@@ -236,3 +236,22 @@ def test_merge_ablation_dry_run_three_modes_compare_runs_compatible(tmp_path: Pa
     )
     assert "StreamingZeroProbe_merge_with_logw_vs_StreamingZeroProbe" in report["comparisons"]
     assert "StreamingZeroProbe_merge_with_logw_vs_StreamingZeroProbe_merge_only" in report["comparisons"]
+
+
+def test_zero_bias_control_preserves_merge_budget_and_causality(tmp_path: Path) -> None:
+    for mode in ("merge_only", "merge_zero_bias"):
+        assert eval_native_videos_main([
+            "--mode", "dry-run", "--method", "StreamingZeroProbe",
+            "--budget-ratio", "0.25", "--merge-mode", mode,
+            "--merge-threshold", "0.0", "--out-dir", str(tmp_path / mode),
+        ]) == 0
+    left = [json.loads(line) for line in (tmp_path / "merge_only" / "predictions.jsonl").read_text().splitlines()]
+    right = [json.loads(line) for line in (tmp_path / "merge_zero_bias" / "predictions.jsonl").read_text().splitlines()]
+    assert len(left) == len(right)
+    for a, b in zip(left, right):
+        for key in ("kept_vis_tokens", "kept_per_tgrid", "merged_dropped_tokens", "mean_anchor_weight"):
+            assert a[key] == b[key]
+        assert b["method"] == "StreamingZeroProbe_merge_zero_bias"
+    mask = build_4d_causal_logw_attention_mask_np(5, [0, 2], np.ones(2))
+    assert np.all(mask[0, 0][np.tril_indices(5)] == 0)
+    assert np.all(mask[0, 0][np.triu_indices(5, 1)] < -1e8)

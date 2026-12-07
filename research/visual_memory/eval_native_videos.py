@@ -47,7 +47,7 @@ from research.visual_memory.prepare_videomme import validate_manifest_items  # n
 from research.visual_memory.run_probes import select_streaming_zero_probe  # noqa: E402
 
 VALID_METHODS = ("StreamingZeroProbe", "UniformTemporalPruner", "FullVideoNative")
-VALID_MERGE_MODES = ("hard_drop", "merge_only", "merge_with_logw")
+VALID_MERGE_MODES = ("hard_drop", "merge_only", "merge_zero_bias", "merge_with_logw")
 
 
 def effective_method_label(method: str, merge_mode: str = "hard_drop") -> str:
@@ -443,11 +443,12 @@ def _run_native_videos_forward(
         comp_embeds[0, comp_vis_positions] = merged_vis_feats
         mean_anchor_weight = float(anchor_weights.mean().item()) if anchor_weights.numel() > 0 else 1.0
         max_anchor_weight = float(anchor_weights.max().item()) if anchor_weights.numel() > 0 else 1.0
-        if merge_mode == "merge_with_logw":
+        if merge_mode in ("merge_zero_bias", "merge_with_logw"):
+            mask_weights = torch.ones_like(anchor_weights) if merge_mode == "merge_zero_bias" else anchor_weights
             comp_attn = build_4d_causal_logw_attention_mask_torch(
                 int(comp_embeds.shape[1]),
                 comp_vis_positions,
-                anchor_weights,
+                mask_weights,
                 comp_attn_2d=comp_attn,
                 device=comp_embeds.device,
                 dtype=comp_embeds.dtype,
@@ -820,9 +821,10 @@ def _build_dry_run_components(num_frames: int = 16) -> tuple[Any, Any, list[dict
                     )
                     mean_w = float(np.mean(w_arr)) if w_arr.size else 1.0
                     max_w = float(np.max(w_arr)) if w_arr.size else 1.0
-                    if merge_mode == "merge_with_logw":
+                    if merge_mode in ("merge_zero_bias", "merge_with_logw"):
+                        mask_weights = np.ones_like(w_arr) if merge_mode == "merge_zero_bias" else w_arr
                         _ = build_4d_causal_logw_attention_mask_np(
-                            kept_vis + n_txt, np.arange(kept_vis, dtype=np.int64), w_arr
+                            kept_vis + n_txt, np.arange(kept_vis, dtype=np.int64), mask_weights
                         )
             num_tgrids, kept_per_tgrid = _compute_kept_per_tgrid(n_vis, kept_idx_trace, thw)
 
