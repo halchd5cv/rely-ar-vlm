@@ -1,0 +1,56 @@
+{
+  "primary_file": "/root/autodl-tmp/rely-ar-vlm/research/results/baselines_2026/spatial2x2_merge_step4/512f_cap1900_merge_only/predictions.jsonl",
+  "primary_method": "StreamingZeroProbe_spatial2x2_merge_only",
+  "budget_ratio": 0.125,
+  "primary_budget": 0.125,
+  "num_questions": 96,
+  "num_videos": 32,
+  "primary_correct": 52,
+  "comparisons": {
+    "StreamingZeroProbe_spatial2x2_merge_only_vs_STC": {
+      "baseline_file": "/root/autodl-tmp/outputs/stage2_baselines_512f_cap1900/stc_dual_anchor_512f_cap1900/predictions.jsonl",
+      "baseline_method": "STC",
+      "baseline_budget": 0.125,
+      "primary_correct": 52,
+      "baseline_correct": 42,
+      "bootstrap": {
+        "n_items": 96.0,
+        "n_groups": 32.0,
+        "mean_delta": 0.10416666666666667,
+        "ci_low": 0.020833333333333332,
+        "ci_high": 0.1875,
+        "p_value": 0.030496950304969503
+      },
+      "mcnemar": {
+        "n10_a_only": 14.0,
+        "n01_b_only": 4.0,
+        "discordant": 18.0,
+        "p_value": 0.0308837890625
+      },
+      "perm_p_holm": 0.060993900609939006
+    },
+    "StreamingZeroProbe_spatial2x2_merge_only_vs_FluxMem": {
+      "baseline_file": "/root/autodl-tmp/outputs/stage2_baselines_512f_cap1900/fluxmem_official_512f/predictions.jsonl",
+      "baseline_method": "FluxMem",
+      "baseline_budget": 0.125,
+      "primary_correct": 52,
+      "baseline_correct": 47,
+      "bootstrap": {
+        "n_items": 96.0,
+        "n_groups": 32.0,
+        "mean_delta": 0.052083333333333336,
+        "ci_low": -0.041666666666666664,
+        "ci_high": 0.14583333333333334,
+        "p_value": 0.4223577642235776
+      },
+      "mcnemar": {
+        "n10_a_only": 13.0,
+        "n01_b_only": 8.0,
+        "discordant": 21.0,
+        "p_value": 0.38331031799316406
+      },
+      "perm_p_holm": 0.4223577642235776
+    }
+  },
+  "markdown": "| Comparison (`StreamingZeroProbe_spatial2x2_merge_only` @ 0.125) | Mean ΔAcc | 95% Bootstrap CI | Perm. p | Holm p | McNemar (`n10/n01`, p) |\n|---|---:|---|---:|---:|---:|\n| vs `STC` | +0.104 | [+0.021, +0.188] | 0.0305 | 0.0610 | 14 / 4, p=0.0309 |\n| vs `FluxMem` | +0.052 | [-0.042, +0.146] | 0.4224 | 0.4224 | 13 / 8, p=0.3833 |"
+}

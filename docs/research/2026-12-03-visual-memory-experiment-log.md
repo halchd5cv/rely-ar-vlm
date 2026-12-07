@@ -952,3 +952,40 @@
   - `~950` token 档：`spatial2x2_merge_only @ 0.25`（`950.0` tok, `58.09 MiB` KV, `570.15 ms` fwd）**`47/96`**，高于 `STC @ 0.25`（`42/96`, `948.0` tok, `57.98 MiB` KV, `362.1 ms` fwd）与 `VideoMemComp kv=1000`（`46/96`, `1,130.3` tok, `67.95 MiB` KV, `996.6 ms` fwd）；
   - `~1,900` token 档：`spatial2x2_merge_only @ 0.50`（`1,900.0` tok, `110.04 MiB` KV, `690.09 ms` fwd, `19,782 MiB` peak）**`48/96`**，高于 `VideoMemComp kv=1950`（`46/96`, `1,948.2` tok, `112.67 MiB` KV, `887.7 ms` fwd）、持平 `STC dual_anchor @ 0.50`（`48/96`），距 `STC gaussian @ 0.50`（`49/96`, `1,900.0` tok, `455.2 ms` fwd, `21,968 MiB` peak）与 `FluxMem`（`49/96`, `3,259.5` tok, `184.38 MiB` KV, `765.7 ms` fwd）仍差 `1` 题。
 - **阶段 2 / 阶段 3 推进决策**：阶段 1 已确认两项关键可行动信号——① `512f` 三核心对手匹配配置尚未摸底（阶段 2）；② 单向 `tril` 扫描确有强烈光栅位置偏置（`Jaccard=0.4138`，阶段 3 具备充分诊断依据做**对称帧内去重**单变量实验）。建议先跑通阶段 2（三大基线 `512f cap1900` 单轮摸底）或与阶段 3（对称去重）紧邻验证，随后在阶段 4 冻结并独立盲测。
+
+---
+
+## Run 26 · 阶段 2：三大核心基线 `512f cap1900` 单轮摸底与 `128f` 补缺（2026-12-08）
+
+在提交 `65dcc2f`（`NVIDIA RTX 6000D`、`bfloat16`、`attn_impl=sdpa`）上运行 `scripts/run_stage2_baselines_512f_autodl.sh`，归档于 [stage2_baselines_512f_cap1900](../../research/results/baselines_2026/stage2_baselines_512f_cap1900/PAIRED_STAGE2_512F_CAP1900.md)。全部 6 组独立进程输出（`512f` 5 臂共享 `manifest_sha256=c2b2bedc...`、`128f` 1 臂共享 `manifest_sha256=7b32d713...`）均通过 96 题 / 32 视频清单核销、`non_finite_count = 0`、`summary.json` 零误差复算，且 3 份配对统计 JSON 经本地 `compare_prediction_files` 复算完全一致：
+
+### 26A. `512f`（32 长视频 / 96 题）三大核心基线同入口单轮摸底
+
+| Method (`512f`, 96 题) | 实现口径与配置差异 | Correct / 96 | Acc | Kept / Orig Vis. Tokens | Mean Forward / Wall (ms) | Mean KV (MiB) | Max Peak GPU (MiB) |
+|---|---|---:|---:|---|---:|---:|---:|
+| **`StreamingZeroProbe_spatial2x2_merge_only`** *(Run 24 归档)* | 我方候选（`block=2`, `merge_only`, `th=0.50`, `cap=1900`） | **52 / 96** | **0.542** | **`1,900.0`** / `15,200.0` | `2,275.8` / `3,014.0` | **110.04** | **19,409.5** |
+| `STC (gaussian)` | 本地 Qwen2.5-VL 网格 Cacher + 精确 `--token-cap 1900` | 48 / 96 | 0.500 | `1,900.0` / `15,200.0` | **`1,351.8`** / **`1,941.9`** | **110.04** | 19,415.0 |
+| `STC (dual_anchor)` | 同上（`prune_strategy=dual_anchor`, `--token-cap 1900`） | 42 / 96 | 0.438 | `1,900.0` / `15,200.0` | **`1,329.4`** / **`1,929.7`** | **110.04** | 19,415.0 |
+| `VideoMemComp` | 本地 Transformers 4/5 适配（`kv_budget_per_layer=1900`, `tri_hybrid`, `calls=3,003`） | 41 / 96 | 0.427 | `2,007.4` / `15,200.0` | `4,392.3` / `5,009.0` | 115.91 | 19,444.1 |
+| `FluxMem` *(compact)* | 官方算法直载（`short=4, medium=12, pair_sim=0.50`） | 47 / 96 | 0.490 | `4,855.3` / `15,200.0` | `2,437.4` / `3,104.8` | 271.66 | 20,231.8 |
+| `FluxMem` *(official)* | 官方默认参数（`short=8, medium=32, pair_sim=None`） | 47 / 96 | 0.490 | `7,496.7` / `15,200.0` | `2,777.1` / `3,456.3` | 416.11 | 20,768.0 |
+| `UniformTemporalPruner` *(Run 23B)* | 均匀时间抽留对照（`cap=1900`） | 48 / 96 | 0.500 | `1,900.0` / `15,200.0` | `1,884.9` / `2,451.3` | 110.04 | 19,407.2 |
+| `FullVideoNative` *(Run 18)* | 无压缩全视觉参考 | 45 / 96 | 0.469 | `15,200.0` / `15,200.0` | `3,490.0` / `4,232.0` | 837.38 | 22,350.4 |
+
+- **按视频簇配对检验（[PAIRED_STAGE2_512F_CAP1900.md](../../research/results/baselines_2026/stage2_baselines_512f_cap1900/PAIRED_STAGE2_512F_CAP1900.md) / [PAIRED_STAGE2_512F_VARIANTS.md](../../research/results/baselines_2026/stage2_baselines_512f_cap1900/PAIRED_STAGE2_512F_VARIANTS.md)）**：
+  - `StreamingZeroProbe_spatial2x2_merge_only` (`52/96`) vs `STC (gaussian)` (`48/96`)：**`+4.2 pp`** (`[-2.1, +10.4]`, Perm `p=0.3567`, Holm `p=0.8443`, McNemar `9/5, p=0.4240`)；vs `STC (dual_anchor)` (`42/96`)：**`+10.4 pp`** (`[+2.1, +18.8]`, Perm `p=0.0305`, Holm `p=0.0610`, McNemar `14/4, p=0.0309`)；
+  - vs `VideoMemComp (kv=1900)` (`41/96`)：**`+11.5 pp`** (`[+3.1, +20.8]`, Perm `p=0.0276`, Holm `p=0.1380`, McNemar `17/6, p=0.0347`)；
+  - vs `FluxMem (compact)` (`47/96`)：**`+5.2 pp`** (`[-2.1, +12.5]`, Perm `p=0.3045`, Holm `p=0.8443`, McNemar `10/5, p=0.3018`)；vs `FluxMem (official)` (`47/96`)：**`+5.2 pp`** (`[-4.2, +14.6]`, Perm `p=0.4224`, McNemar `13/8, p=0.3833`)。
+- **关键摸底发现（准确率、KV 与时延的真实定位）**：
+  1. 在 `512f` 上，我方候选 **`52/96` 高于全部 3 个核心基线的两类配置**（`STC gaussian 48`、`FluxMem 47`、`VideoMemComp 41`）且保持最小 KV（`110.04 MiB` vs `FluxMem 271.66/416.11 MiB`）与最低峰值显存（`19,409.5 MiB`）；同时 `VideoMemComp` 因 `kv=1900` 频繁触发 Stage-2 KV 压缩（`3,003` 次调用）前向达 `4,392.3 ms`、且准确率跌至 `41/96`。
+  2. **速度短板清晰可见**：`STC (gaussian)` 凭借 `STC-Cacher`（缓存复用 `96/256 = 37.5%` ViT 网格）将 ViT 耗时从 `~1,751 ms` 压至 `1,043.7 ms`，总前向仅 **`1,351.8 ms`**（快于我方候选 `2,275.8 ms`）；同时本次为单轮顺序摸底，未做阶段 4 统一预热与交错重复测时。
+  3. **开发集边界**：32 视频 / 96 题为开发集，`vs STC (gaussian)` 与 `vs FluxMem` 的 95% CI 仍跨零（Holm `p=0.8443`），不可据此宣称统计显著超越；最终结论须在独立盲测集上确立。
+
+### 26B. `128f @ 0.50` `FluxMem` 紧凑档补缺
+
+- `FluxMem (compact: short=4, medium=12, pair_sim=0.50)` 在 `128f` 保留 `2,509.1 / 3,800` 视觉 token（`143.35 MiB` KV, `705.6 ms` fwd, `20,779.0 MiB` peak），得 **`47 / 96`（`0.490`）**；同图 `StreamingZeroProbe_spatial2x2_merge_only @ 0.50` 以更少 token（`1,900.0`）和更低 KV（`110.04 MiB`）得 **`48 / 96`（`0.500`）**（[PAIRED_STAGE2_128F_050.md](../../research/results/baselines_2026/stage2_baselines_512f_cap1900/PAIRED_STAGE2_128F_050.md)：`+1.0 pp`, `5/4`, `p=1.0000`）。
+
+### 阶段 2 完成后的执行决策
+
+- 阶段 1（Run 25）与阶段 2（Run 26）均已完成并归档。阶段 1 已实证单向 `tril` 存在强光栅起始边偏置（`Jaccard=0.4138`），而阶段 2 表明在 `128f` 上我方仅与 `STC`/`FluxMem` 差 1 题、且在 `512f` 上端到端时延仍落后 `STC`（`2,275.8 vs 1,351.8 ms`）。按研究路线，下一步可先执行**阶段 3（Step 2B：对称帧内去重单变量验证）**检验能否消除位置偏置并补强 `128f`/`512f` 准确率，随后进入**阶段 4**（冻结唯一最终配置、向量化合并、统一预热 + 交错重复测时 + `FlashAttention-2` 实测、并在完全排除 32 开发视频的独立长视频集上执行一次性盲测）。
+
