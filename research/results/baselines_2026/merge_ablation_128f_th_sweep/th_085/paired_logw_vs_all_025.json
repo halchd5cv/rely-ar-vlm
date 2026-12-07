@@ -1,0 +1,78 @@
+{
+  "primary_file": "/root/autodl-tmp/outputs/merge_ablation_128f_th_sweep/th_085/merge_with_logw_025/predictions.jsonl",
+  "primary_method": "StreamingZeroProbe_merge_with_logw",
+  "budget_ratio": 0.25,
+  "primary_budget": 0.25,
+  "num_questions": 96,
+  "num_videos": 32,
+  "primary_correct": 44,
+  "comparisons": {
+    "StreamingZeroProbe_merge_with_logw_vs_StreamingZeroProbe": {
+      "baseline_file": "/root/autodl-tmp/outputs/merge_ablation_128f/hard_drop_025/predictions.jsonl",
+      "baseline_method": "StreamingZeroProbe",
+      "baseline_budget": 0.25,
+      "primary_correct": 44,
+      "baseline_correct": 44,
+      "bootstrap": {
+        "n_items": 96.0,
+        "n_groups": 32.0,
+        "mean_delta": 0.0,
+        "ci_low": 0.0,
+        "ci_high": 0.0,
+        "p_value": 1.0
+      },
+      "mcnemar": {
+        "n10_a_only": 0.0,
+        "n01_b_only": 0.0,
+        "discordant": 0.0,
+        "p_value": 1.0
+      },
+      "perm_p_holm": 1.0
+    },
+    "StreamingZeroProbe_merge_with_logw_vs_StreamingZeroProbe_merge_only": {
+      "baseline_file": "/root/autodl-tmp/outputs/merge_ablation_128f_th_sweep/th_085/merge_only_025/predictions.jsonl",
+      "baseline_method": "StreamingZeroProbe_merge_only",
+      "baseline_budget": 0.25,
+      "primary_correct": 44,
+      "baseline_correct": 44,
+      "bootstrap": {
+        "n_items": 96.0,
+        "n_groups": 32.0,
+        "mean_delta": 0.0,
+        "ci_low": 0.0,
+        "ci_high": 0.0,
+        "p_value": 1.0
+      },
+      "mcnemar": {
+        "n10_a_only": 0.0,
+        "n01_b_only": 0.0,
+        "discordant": 0.0,
+        "p_value": 1.0
+      },
+      "perm_p_holm": 1.0
+    },
+    "StreamingZeroProbe_merge_with_logw_vs_FullVideoNative": {
+      "baseline_file": "/root/autodl-tmp/rely-ar-vlm/research/results/baselines_2026/native_videos_long32_128f/full_video_native/predictions.jsonl",
+      "baseline_method": "FullVideoNative",
+      "baseline_budget": 0.25,
+      "primary_correct": 44,
+      "baseline_correct": 47,
+      "bootstrap": {
+        "n_items": 96.0,
+        "n_groups": 32.0,
+        "mean_delta": -0.03125,
+        "ci_low": -0.10416666666666667,
+        "ci_high": 0.03125,
+        "p_value": 0.575042495750425
+      },
+      "mcnemar": {
+        "n10_a_only": 3.0,
+        "n01_b_only": 6.0,
+        "discordant": 9.0,
+        "p_value": 0.5078125
+      },
+      "perm_p_holm": 1.0
+    }
+  },
+  "markdown": "| Comparison (`StreamingZeroProbe_merge_with_logw` @ 0.25) | Mean ΔAcc | 95% Bootstrap CI | Perm. p | Holm p | McNemar (`n10/n01`, p) |\n|---|---:|---|---:|---:|---:|\n| vs `StreamingZeroProbe` | +0.000 | [+0.000, +0.000] | 1.0000 | 1.0000 | 0 / 0, p=1.0000 |\n| vs `StreamingZeroProbe_merge_only` | +0.000 | [+0.000, +0.000] | 1.0000 | 1.0000 | 0 / 0, p=1.0000 |\n| vs `FullVideoNative` | -0.031 | [-0.104, +0.031] | 0.5750 | 1.0000 | 3 / 6, p=0.5078 |"
+}
