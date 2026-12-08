@@ -1,0 +1,38 @@
+=== boot pid=22220 ts=2026-12-08 22:00:51.180 cwd=D:\OneDrive\文档\ChatGPT\衣来rely\视觉记忆压缩Cycle1汇报 argv=C:\Users\Redmi\.workbuddy\binaries\node\versions\22.22.2-6\node_modules\@tencent\slidep\dist\index.js upsert-dsl 视觉记忆压缩Cycle1汇报.pptx --dsl-file slides/01.slide ===
+[2026-12-08 22:00:51.177] [INFO ] [pid=22220] [server-url] baseUrl=http://127.0.0.1:39099 source=env
+[2026-12-08 22:00:51.237] [INFO ] [pid=22220] [slide-version] fileId=sid_mxer version=0 filePath=D:\OneDrive\文档\ChatGPT\衣来rely\视觉记忆压缩Cycle1汇报\视觉记忆压缩Cycle1汇报.pptx
+=== boot pid=20724 ts=2026-12-08 22:01:54.113 cwd=D:\OneDrive\文档\ChatGPT\衣来rely\视觉记忆压缩Cycle1汇报 argv=C:\Users\Redmi\.workbuddy\binaries\node\versions\22.22.2-6\node_modules\@tencent\slidep\dist\index.js upsert-dsl 视觉记忆压缩Cycle1汇报.pptx --dsl-file slides/02.slide ===
+[2026-12-08 22:01:54.111] [INFO ] [pid=20724] [server-url] baseUrl=http://127.0.0.1:39099 source=env
+[2026-12-08 22:01:54.159] [INFO ] [pid=20724] [slide-version] fileId=sid_mxer version=1 filePath=D:\OneDrive\文档\ChatGPT\衣来rely\视觉记忆压缩Cycle1汇报\视觉记忆压缩Cycle1汇报.pptx
+=== boot pid=14564 ts=2026-12-08 22:03:09.226 cwd=D:\OneDrive\文档\ChatGPT\衣来rely\视觉记忆压缩Cycle1汇报 argv=C:\Users\Redmi\.workbuddy\binaries\node\versions\22.22.2-6\node_modules\@tencent\slidep\dist\index.js upsert-dsl 视觉记忆压缩Cycle1汇报.pptx --dsl-file slides/03.slide ===
+[2026-12-08 22:03:09.222] [INFO ] [pid=14564] [server-url] baseUrl=http://127.0.0.1:39099 source=env
+[2026-12-08 22:03:09.281] [INFO ] [pid=14564] [slide-version] fileId=sid_mxer version=2 filePath=D:\OneDrive\文档\ChatGPT\衣来rely\视觉记忆压缩Cycle1汇报\视觉记忆压缩Cycle1汇报.pptx
+=== boot pid=20892 ts=2026-12-08 22:04:48.994 cwd=D:\OneDrive\文档\ChatGPT\衣来rely\视觉记忆压缩Cycle1汇报 argv=C:\Users\Redmi\.workbuddy\binaries\node\versions\22.22.2-6\node_modules\@tencent\slidep\dist\index.js upsert-dsl 视觉记忆压缩Cycle1汇报.pptx --dsl-file slides/04.slide ===
+[2026-12-08 22:04:48.991] [INFO ] [pid=20892] [server-url] baseUrl=http://127.0.0.1:39099 source=env
+[2026-12-08 22:04:49.052] [INFO ] [pid=20892] [slide-version] fileId=sid_mxer version=3 filePath=D:\OneDrive\文档\ChatGPT\衣来rely\视觉记忆压缩Cycle1汇报\视觉记忆压缩Cycle1汇报.pptx
+=== boot pid=22648 ts=2026-12-08 22:05:04.380 cwd=D:\OneDrive\文档\ChatGPT\衣来rely\视觉记忆压缩Cycle1汇报 argv=C:\Users\Redmi\.workbuddy\binaries\node\versions\22.22.2-6\node_modules\@tencent\slidep\dist\index.js upsert-dsl 视觉记忆压缩Cycle1汇报.pptx --dsl-file slides/05.slide ===
+[2026-12-08 22:05:04.378] [INFO ] [pid=22648] [server-url] baseUrl=http://127.0.0.1:39099 source=env
+[2026-12-08 22:05:04.428] [INFO ] [pid=22648] [slide-version] fileId=sid_mxer version=4 filePath=D:\OneDrive\文档\ChatGPT\衣来rely\视觉记忆压缩Cycle1汇报\视觉记忆压缩Cycle1汇报.pptx
+=== boot pid=3752 ts=2026-12-08 22:07:02.127 cwd=D:\OneDrive\文档\ChatGPT\衣来rely\视觉记忆压缩Cycle1汇报 argv=C:\Users\Redmi\.workbuddy\binaries\node\versions\22.22.2-6\node_modules\@tencent\slidep\dist\index.js upsert-dsl 视觉记忆压缩Cycle1汇报.pptx --dsl-file slides/06.slide ===
+[2026-12-08 22:07:02.124] [INFO ] [pid=3752] [server-url] baseUrl=http://127.0.0.1:39099 source=env
+[2026-12-08 22:07:02.170] [ERROR] [pid=3752] [http] editorStatus http 404 url=http://127.0.0.1:39099/localapi/editor/status req={"file_path":"D:\\OneDrive\\文档\\ChatGPT\\衣来rely\\视觉记忆压缩Cycle1汇报\\视觉记忆压缩Cycle1汇报.pptx"} resp={"code":-1,"message":"no editor open for file_path=D:\\OneDrive\\文档\\ChatGPT\\衣来rely\\视觉记忆压缩Cycle1汇报\\视觉记忆压缩Cycle1汇报.pptx"} ms=31
+[2026-12-08 22:07:02.174] [WARN ] [pid=3752] [slide-version] no editor for filePath=D:\OneDrive\文档\ChatGPT\衣来rely\视觉记忆压缩Cycle1汇报\视觉记忆压缩Cycle1汇报.pptx, trigger reopen
+[2026-12-08 22:07:02.194] [ERROR] [pid=3752] [http] editorStatus http 404 url=http://127.0.0.1:39099/localapi/editor/status req={"file_path":"D:\\OneDrive\\文档\\ChatGPT\\衣来rely\\视觉记忆压缩Cycle1汇报\\视觉记忆压缩Cycle1汇报.pptx"} resp={"code":-1,"message":"no editor open for file_path=D:\\OneDrive\\文档\\ChatGPT\\衣来rely\\视觉记忆压缩Cycle1汇报\\视觉记忆压缩Cycle1汇报.pptx"} ms=10
+[2026-12-08 22:07:02.198] [INFO ] [pid=3752] [open-file] open send url=http://127.0.0.1:39099/localapi/open filePath=D:\OneDrive\文档\ChatGPT\衣来rely\视觉记忆压缩Cycle1汇报\视觉记忆压缩Cycle1汇报.pptx
+[2026-12-08 22:07:02.248] [INFO ] [pid=3752] [open-file] open ok fileId=B2245C7F fileType=slide filePath=D:\OneDrive\文档\ChatGPT\衣来rely\视觉记忆压缩Cycle1汇报\视觉记忆压缩Cycle1汇报.pptx ms=28
+[2026-12-08 22:07:02.269] [INFO ] [pid=3752] [slide-version] fileId=B2245C7F version=0 filePath=D:\OneDrive\文档\ChatGPT\衣来rely\视觉记忆压缩Cycle1汇报\视觉记忆压缩Cycle1汇报.pptx
+=== boot pid=22764 ts=2026-12-08 22:07:19.077 cwd=D:\OneDrive\文档\ChatGPT\衣来rely\视觉记忆压缩Cycle1汇报 argv=C:\Users\Redmi\.workbuddy\binaries\node\versions\22.22.2-6\node_modules\@tencent\slidep\dist\index.js upsert-dsl 视觉记忆压缩Cycle1汇报.pptx --dsl-file slides/06.slide ===
+[2026-12-08 22:07:19.073] [INFO ] [pid=22764] [server-url] baseUrl=http://127.0.0.1:39099 source=env
+[2026-12-08 22:07:19.140] [INFO ] [pid=22764] [slide-version] fileId=B2245C7F version=0 filePath=D:\OneDrive\文档\ChatGPT\衣来rely\视觉记忆压缩Cycle1汇报\视觉记忆压缩Cycle1汇报.pptx
+=== boot pid=24632 ts=2026-12-08 22:07:52.297 cwd=D:\OneDrive\文档\ChatGPT\衣来rely\视觉记忆压缩Cycle1汇报 argv=C:\Users\Redmi\.workbuddy\binaries\node\versions\22.22.2-6\node_modules\@tencent\slidep\dist\index.js upsert-dsl 视觉记忆压缩Cycle1汇报.pptx --dsl-file slides/07.slide ===
+[2026-12-08 22:07:52.295] [INFO ] [pid=24632] [server-url] baseUrl=http://127.0.0.1:39099 source=env
+[2026-12-08 22:07:52.349] [INFO ] [pid=24632] [slide-version] fileId=B2245C7F version=1 filePath=D:\OneDrive\文档\ChatGPT\衣来rely\视觉记忆压缩Cycle1汇报\视觉记忆压缩Cycle1汇报.pptx
+=== boot pid=3852 ts=2026-12-08 22:10:13.563 cwd=D:\OneDrive\文档\ChatGPT\衣来rely\视觉记忆压缩Cycle1汇报 argv=C:\Users\Redmi\.workbuddy\binaries\node\versions\22.22.2-6\node_modules\@tencent\slidep\dist\index.js upsert-dsl 视觉记忆压缩Cycle1汇报.pptx --dsl-file slides/08.slide ===
+[2026-12-08 22:10:13.560] [INFO ] [pid=3852] [server-url] baseUrl=http://127.0.0.1:39099 source=env
+[2026-12-08 22:10:13.613] [INFO ] [pid=3852] [slide-version] fileId=B2245C7F version=2 filePath=D:\OneDrive\文档\ChatGPT\衣来rely\视觉记忆压缩Cycle1汇报\视觉记忆压缩Cycle1汇报.pptx
+=== boot pid=22048 ts=2026-12-08 22:10:45.357 cwd=D:\OneDrive\文档\ChatGPT\衣来rely\视觉记忆压缩Cycle1汇报 argv=C:\Users\Redmi\.workbuddy\binaries\node\versions\22.22.2-6\node_modules\@tencent\slidep\dist\index.js upsert-dsl 视觉记忆压缩Cycle1汇报.pptx --dsl-file slides/09.slide ===
+[2026-12-08 22:10:45.355] [INFO ] [pid=22048] [server-url] baseUrl=http://127.0.0.1:39099 source=env
+[2026-12-08 22:10:45.401] [INFO ] [pid=22048] [slide-version] fileId=B2245C7F version=3 filePath=D:\OneDrive\文档\ChatGPT\衣来rely\视觉记忆压缩Cycle1汇报\视觉记忆压缩Cycle1汇报.pptx
+=== boot pid=25368 ts=2026-12-08 22:11:17.668 cwd=D:\OneDrive\文档\ChatGPT\衣来rely\视觉记忆压缩Cycle1汇报 argv=C:\Users\Redmi\.workbuddy\binaries\node\versions\22.22.2-6\node_modules\@tencent\slidep\dist\index.js upsert-dsl 视觉记忆压缩Cycle1汇报.pptx --dsl-file slides/10.slide ===
+[2026-12-08 22:11:17.665] [INFO ] [pid=25368] [server-url] baseUrl=http://127.0.0.1:39099 source=env
+[2026-12-08 22:11:17.710] [INFO ] [pid=25368] [slide-version] fileId=B2245C7F version=4 filePath=D:\OneDrive\文档\ChatGPT\衣来rely\视觉记忆压缩Cycle1汇报\视觉记忆压缩Cycle1汇报.pptx

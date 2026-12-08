@@ -1,0 +1,76 @@
+<Slide style={{ padding: '30px 40px', background: '#FFFFFF', flexDirection: 'column', gap: 14 }}>
+  <Box style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+    <Box style={{ width: 32, height: 32, background: '#1A1A1A', borderRadius: 7, alignItems: 'center', justifyContent: 'center' }}>
+      <Text style={{ color: '#FFFFFF', fontSize: 17, fontWeight: 'bold' }}>6</Text>
+    </Box>
+    <Text style={{ fontSize: 27, fontWeight: 'bold', color: '#1A1A1A' }}>关键结果 ②：准确率—延时—显存的真实取舍</Text>
+  </Box>
+  <Box style={{ height: 1, background: '#E3E7D8', width: '100%' }} />
+  <Box style={{ flexDirection: 'row', gap: 20 }}>
+    <Box style={{ width: 620, flexDirection: 'column', gap: 8 }}>
+      <Text style={{ fontSize: 16, fontWeight: 'bold', color: '#1A1A1A' }}>Run 39 盲测资源与耗时（512f，60 视频 / 180 题）</Text>
+      <Table
+        style={{ width: '100%', height: 220 }}
+        defaultTextStyle={{ fontSize: 14, textAlign: 'center', color: '#1A1A1A' }}
+        defaultCellStyle={{ border: { left: { width: 1, color: '#E3E7D8' }, right: { width: 1, color: '#E3E7D8' }, top: { width: 1, color: '#E3E7D8' }, bottom: { width: 1, color: '#E3E7D8' } } }}
+        cells={[
+          [
+            { text: '方法', textStyle: { bold: true, color: '#FFFFFF' }, cellStyle: { background: { color: '#7C8A3F' } } },
+            { text: 'Acc', textStyle: { bold: true, color: '#FFFFFF' }, cellStyle: { background: { color: '#7C8A3F' } } },
+            { text: 'KV (MiB)', textStyle: { bold: true, color: '#FFFFFF' }, cellStyle: { background: { color: '#7C8A3F' } } },
+            { text: '资源级', textStyle: { bold: true, color: '#FFFFFF' }, cellStyle: { background: { color: '#7C8A3F' } } },
+            { text: 'Fwd (ms)', textStyle: { bold: true, color: '#FFFFFF' }, cellStyle: { background: { color: '#7C8A3F' } } },
+            { text: 'Wall (ms)', textStyle: { bold: true, color: '#FFFFFF' }, cellStyle: { background: { color: '#7C8A3F' } } },
+          ],
+          ['Candidate', '53.3%', '110.43', 'reference', '2235.8', '2914.4'],
+          [{ text: 'STC', cellStyle: { background: { color: '#F7F8F2' } } }, { text: '54.4%', cellStyle: { background: { color: '#F7F8F2' } } }, { text: '110.43', cellStyle: { background: { color: '#F7F8F2' } } }, { text: 'strict', cellStyle: { background: { color: '#F7F8F2' } } }, { text: '1325.6', textStyle: { bold: true, color: '#4A86C8' }, cellStyle: { background: { color: '#F7F8F2' } } }, { text: '2009.4', cellStyle: { background: { color: '#F7F8F2' } } }],
+          ['Video-MemComp', { text: '56.7%', textStyle: { bold: true, color: '#7C8A3F' } }, '108.86', 'strict', { text: '5890.5', textStyle: { bold: true, color: '#C0504D' } }, '6575.7'],
+          [{ text: 'FluxMem', cellStyle: { background: { color: '#F7F8F2' } } }, { text: '53.9%', cellStyle: { background: { color: '#F7F8F2' } } }, { text: '128.10', cellStyle: { background: { color: '#F7F8F2' } } }, { text: 'unmatched', textStyle: { color: '#C0504D' }, cellStyle: { background: { color: '#F7F8F2' } } }, { text: '2851.6', cellStyle: { background: { color: '#F7F8F2' } } }, { text: '3540.0', cellStyle: { background: { color: '#F7F8F2' } } }],
+        ]}
+      />
+      <Text style={{ fontSize: 12, color: '#8A8D7A', lineHeight: 1.4 }}>峰值显存四方法约 19.4–19.9 GB；FluxMem KV +16.0% 超预算，其准确率不与候选直接等同比较。</Text>
+    </Box>
+    <Box style={{ flex: 1, background: '#FFFFFF', border: '1.5px solid #D8DCC8', borderRadius: 12, padding: 12 }}>
+      <Text style={{ fontSize: 16, fontWeight: 'bold', color: '#1A1A1A' }}>前向 / 端到端耗时（ms，越低越好）</Text>
+      <Chart
+        style={{ height: 250 }}
+        chartType='barChart'
+        barDirection='bar'
+        grouping='clustered'
+        showLegend={true}
+        showDataLabels={true}
+        legendColor='#55584A'
+        axisColor='#8A8D7A'
+        dataLabelColor='#1A1A1A'
+        colors={['#4A86C8', '#D9A03F']}
+        background='#FFFFFF'
+        data={[
+          ['方法', 'Forward', 'Wall'],
+          ['Candidate', 2235.8, 2914.4],
+          ['STC', 1325.6, 2009.4],
+          ['VMC', 5890.5, 6575.7],
+          ['FluxMem', 2851.6, 3540.0],
+        ]}
+      />
+    </Box>
+  </Box>
+  <Box style={{ flexDirection: 'row', gap: 20 }}>
+    <Box style={{ flex: 1, background: '#FBF7E9', border: '1.5px solid #7C8A3F', borderRadius: 12, padding: 14, gap: 6 }}>
+      <Text style={{ fontSize: 17, fontWeight: 'bold', color: '#1A1A1A' }}>候选瓶颈定位（Run 33，profile4）</Text>
+      <Text style={{ fontSize: 15, color: '#55584A', lineHeight: 1.5 }}>比 STC 前向慢 <span style={{ fontWeight: 'bold' }}>853.9 ms</span> = ViT <span style={{ fontWeight: 'bold', color: '#C0504D' }}>656.7</span> + 选择 112.3 + 合并 84.9；合并仅占候选前向 <span style={{ fontWeight: 'bold' }}>4.0%</span>。</Text>
+      <Text style={{ fontSize: 15, color: '#7C8A3F', fontWeight: 'bold' }}>全量 ViT 是主成本；合并向量化补不平差距，继续跳过</Text>
+    </Box>
+    <Box style={{ flex: 1, background: '#FDF3E3', border: '1.5px solid #D9A03F', borderRadius: 12, padding: 14, gap: 6 }}>
+      <Text style={{ fontSize: 17, fontWeight: 'bold', color: '#1A1A1A' }}>VMC 高分的代价（Run 34）</Text>
+      <Text style={{ fontSize: 15, color: '#55584A', lineHeight: 1.5 }}>过程 KV 驻留观测均值 <span style={{ fontWeight: 'bold' }}>~309.6 MiB</span>，约为最终主缓存 109.08 MiB 的 <span style={{ fontWeight: 'bold' }}>2.84×</span>；前向 5.89 s 约为 STC 的 4.4 倍。</Text>
+      <Text style={{ fontSize: 15, color: '#D9A03F', fontWeight: 'bold' }}>逐层代理 prefill 是开销来源 → Cycle 2 方向 B 的动机</Text>
+    </Box>
+  </Box>
+  <Box style={{ background: '#FBF7E9', border: '1.5px solid #7C8A3F', borderRadius: 12, padding: 12 }}>
+    <Text style={{ fontSize: 17, color: '#1A1A1A' }}><span style={{ fontWeight: 'bold', color: '#7C8A3F' }}>结论：</span>要超越基线，必须同时回答“准确率”与“全量 ViT 成本”两个问题，而非只优化选择器。</Text>
+  </Box>
+  <Box style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+    <Text style={{ fontSize: 12, color: '#8A8D7A' }}>过程 KV 为 4 视频观测口径，非盲测全量；测时为三轮交错、未完全位置平衡</Text>
+    <Text style={{ fontSize: 12, color: '#8A8D7A' }}>06 / 10</Text>
+  </Box>
+</Slide>
