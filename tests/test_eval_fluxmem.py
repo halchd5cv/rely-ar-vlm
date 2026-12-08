@@ -195,6 +195,7 @@ def test_fluxmem_seed_reset_fresh_algo_and_diag_hashes(tmp_path: Path) -> None:
         "42",
         "--reset-seed-per-item",
         "--record-diag-hashes",
+        "--deterministic",
     ]
     assert eval_fluxmem_main([*base_argv, "--out-dir", str(out1)]) == 0
     assert eval_fluxmem_main([*base_argv, "--out-dir", str(out2)]) == 0
@@ -202,6 +203,7 @@ def test_fluxmem_seed_reset_fresh_algo_and_diag_hashes(tmp_path: Path) -> None:
     assert s1["seed"] == 42
     assert s1["reset_seed_per_item"] is True
     assert s1["record_diag_hashes"] is True
+    assert s1["deterministic"] is True
     r1 = [json.loads(l) for l in (out1 / "predictions.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()]
     r2 = [json.loads(l) for l in (out2 / "predictions.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()]
     assert len(r1) == 3

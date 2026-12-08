@@ -369,6 +369,7 @@ def evaluate_fluxmem_items(
     record_diag_hashes: bool = False,
     warmup_items: int = 0,
     collect_profile: bool = False,
+    deterministic: bool = False,
     load_pil_frames: bool = True,
     dtype: Any = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
@@ -644,6 +645,7 @@ def evaluate_fluxmem_items(
         "reset_seed_per_item": bool(reset_seed_per_item),
         "fresh_algo_per_item": bool(fresh_algo_per_item),
         "record_diag_hashes": bool(record_diag_hashes),
+        "deterministic": bool(deterministic),
         "audit_timing_scope": "outside_wall_and_forward",
     }
     return records, summary
@@ -801,6 +803,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--reset-seed-per-item", action="store_true", help="Reset RNG to --seed before every measured item")
     parser.add_argument("--fresh-algo-per-item", action="store_true", help="Instantiate a fresh FluxMem object per item")
     parser.add_argument("--record-diag-hashes", action="store_true", help="Record outside-timing hashes of input/vision/compressed tensors")
+    parser.add_argument(
+        "--deterministic",
+        action="store_true",
+        help="Enable torch.use_deterministic_algorithms(True, warn_only=True)",
+    )
     parser.add_argument("--dtype", choices=["bfloat16", "float16", "float32"], default="bfloat16")
     parser.add_argument("--attn-impl", type=str, default=None, help="Optional attention implementation (e.g. sdpa, flash_attention_2)")
     return parser.parse_args(argv)
@@ -828,6 +835,7 @@ def main(argv: list[str] | None = None) -> int:
             reset_seed_per_item=bool(args.reset_seed_per_item),
             fresh_algo_per_item=bool(args.fresh_algo_per_item),
             record_diag_hashes=bool(args.record_diag_hashes),
+            deterministic=bool(args.deterministic),
             load_pil_frames=False,
         )
         summary["mode"] = "dry-run"
@@ -837,6 +845,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.manifest is None or not args.manifest.is_file():
         raise FileNotFoundError(f"Cloud mode requires an existing --manifest JSONL, got {args.manifest!r}")
+
+    if args.deterministic and torch is not None:
+        torch.use_deterministic_algorithms(True, warn_only=True)
 
     import transformers
     from transformers import AutoProcessor
@@ -912,6 +923,7 @@ def main(argv: list[str] | None = None) -> int:
         record_diag_hashes=bool(args.record_diag_hashes),
         warmup_items=int(args.warmup_items),
         collect_profile=bool(args.collect_profile),
+        deterministic=bool(args.deterministic),
         load_pil_frames=True,
         dtype=torch_dtype,
     )

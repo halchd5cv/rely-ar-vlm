@@ -244,6 +244,7 @@ def test_cli_dry_run_and_compare_runs_compatibility(tmp_path: Path) -> None:
             "--kv-budget-per-layer",
             "22",
             "--disable-logit-bias",
+            "--deterministic",
             "--out-dir",
             str(vmc_dir),
         ]
@@ -283,6 +284,9 @@ def test_cli_dry_run_and_compare_runs_compatibility(tmp_path: Path) -> None:
     summary_data = json.loads((vmc_dir / "summary.json").read_text(encoding="utf-8"))
     assert summary_data["method"] == "VideoMemComp"
     assert summary_data["use_logit_bias"] is False
+    assert summary_data["deterministic"] is True
+    full_summary_data = json.loads((full_dir / "summary.json").read_text(encoding="utf-8"))
+    assert full_summary_data["deterministic"] is False
 
 
 def test_vmc_probe_decouples_max_layer_len_from_total_bytes_and_captures_proxy_storage(monkeypatch) -> None:

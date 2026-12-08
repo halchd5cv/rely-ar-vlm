@@ -1256,3 +1256,19 @@
 ### Run34审计补充
 
 8项配对及KV事件汇总复算一致，46项相关测试通过。指定显式缓存的驻留采样缺口已主要补齐，但独立层长指标仍指主缓存。Run34诊断脚本未调用strict-gate，不是正式PASS证书。先补FluxMem完整压缩调用重复与VMC同条件重复/中间阶段摘要，再决定随机性协议与是否补跑受影响正式档；详见纠错记录104–107和研究方向文末。
+
+---
+
+## Run 35（2026-12-08，`77d1cdc`）：`FluxMem`（#104）与 `Video-MemComp`（#107）最小根因诊断
+
+- **环境与输入**：`NVIDIA GeForce RTX 5090`、`PyTorch 2.12.1+cu130`、`Transformers 5.24.1`、`Qwen2.5-VL-7B-Instruct`（`bfloat16`、`sdpa`）、`FluxMem@6fdbf65`。使用 `diagnose_root_cause.py` 对固定单题完整序列化输入包执行逐位克隆（`torch.equal` 断言）重复与逐阶段探针，产物归档于 [ROOT_CAUSE_REPORT.md](../../research/results/baselines_2026/root_cause_diag_run35/ROOT_CAUSE_REPORT.md) 与 [root_cause_summary.json](../../research/results/baselines_2026/root_cause_diag_run35/root_cause_summary.json)。
+
+### A. `FluxMem`（#104）根因定位（`2LDriAWltwM / 883-1`，`seed=42`）
+- **非确定性 GPU 重复**：在逐位一致输入与全新 `FluxMem` 对象下，`gpu_r1` vs `gpu_r2` 首个调用栈分歧点为 `step=3, method=_frame_grids`（`args_match=True`, `reason=same_args_different_output`），导致 `OutSeq = 1961 vs 1985`、`Pred = D vs B`（发生翻转）。
+- **静态源码扫描（5 处命中）**：上游 `fluxmem.py` / `utils.py` 中**无任何 Python / NumPy / PyTorch 显式随机数调用**，命中算子包括 `fluxmem.py` 第 164/557 行 `torch.unique` 与第 564/566 行 `index_add_`（以及 `utils.py` 第 24 行 `torch.empty`）。
+- **确定性模式与 CPU 对照**：开启 `torch.use_deterministic_algorithms(True, warn_only=True)` + `CUBLAS_WORKSPACE_CONFIG=:4096:8` 后，`gpu_det_r1`、`gpu_det_r2` 与 `cpu_r1`、`cpu_r2` **四次运行输出完全逐位一致**（`OutSeq = 1919`、`CompEmbeds Hash = fb6ff0f74e28eaf2`、`KeptIdx Hash = f5676f95928cfa4e`）。
+- **边界说明**：开启 `warn_only=True` 时，PyTorch 仍对 `_histc_cuda`（浮点输入）发出 1 条无确定性实现警告；当前仅在单题 `883-1` 上验证了确定性闭合，仍需在完整 `dev4_512f` 12 题上用 `--deterministic` 通过 `summarize_profile --require-refs --strict-gate` 实测验收，不能仅凭单题外推。
+
+### B. `Video-MemComp`（#107）根因定位（`2LDriAWltwM / 883-3` & `1wzgMHrkrys / 779-2`）
+- **非确定性交错重复**：在两题逐位一致输入上，纯同条件重复 `noprof_r1 vs noprof_r2` 即在 `stage1_chunks` 阶段产生分歧（`883-3` `max |ΔLogit| = 0.125`、`stage1_kept = 5893` 相同但特征哈希不同；`779-2` `max |ΔLogit| = 0.500`），证实数值差源自 `Stage 1` 内部 CUDA 非确定性原子累加（`_bipartite_merge_single` 中 `index_add_`），而非 `collect_profile` 开关。
+- **确定性模式闭环**：开启 `torch.use_deterministic_algorithms(True, warn_only=True)` + `CUBLAS_WORKSPACE_CONFIG=:4096:8` 后，**零确定性算子警告**，两题 `det_noprof_r1 vs det_noprof_r2` 从 `Stage 1` → `Stage 2` → `Final KV` → `Logits` 全部逐位一致（`first_divergence_stage = none`、`max |ΔLogit| = 0.000000`、`pred_flip = False`）。

@@ -1110,6 +1110,7 @@ def evaluate_videomemcomp_items(
     engine: VideoMemCompEngine | None = None,
     warmup_items: int = 0,
     collect_profile: bool = False,
+    deterministic: bool = False,
     load_pil_frames: bool = True,
     dtype: Any = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
@@ -1420,6 +1421,7 @@ def evaluate_videomemcomp_items(
         "use_logit_bias": bool(use_logit_bias),
         "warmup_items": int(n_warmup),
         "collect_profile": bool(collect_profile),
+        "deterministic": bool(deterministic),
     }
     return records, summary
 
@@ -1622,6 +1624,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--max-samples", type=int, default=None)
     parser.add_argument("--warmup-items", type=int, default=0, help="Unrecorded warmup items before measured loop")
     parser.add_argument("--collect-profile", action="store_true", help="Record profile and observed KV high-watermark fields")
+    parser.add_argument(
+        "--deterministic",
+        action="store_true",
+        help="Enable torch.use_deterministic_algorithms(True, warn_only=True)",
+    )
     parser.add_argument("--dtype", choices=["bfloat16", "float16", "float32"], default="bfloat16")
     parser.add_argument(
         "--attn-impl",
@@ -1653,6 +1660,7 @@ def main(argv: list[str] | None = None) -> int:
             use_logit_bias=use_logit_bias,
             warmup_items=int(args.warmup_items),
             collect_profile=bool(args.collect_profile),
+            deterministic=bool(args.deterministic),
             load_pil_frames=False,
         )
         summary["mode"] = "dry-run"
@@ -1662,6 +1670,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.manifest is None or not args.manifest.is_file():
         raise FileNotFoundError(f"Cloud mode requires an existing --manifest JSONL, got {args.manifest!r}")
+
+    if args.deterministic and torch is not None:
+        torch.use_deterministic_algorithms(True, warn_only=True)
 
     import transformers
     from transformers import AutoProcessor
@@ -1725,6 +1736,7 @@ def main(argv: list[str] | None = None) -> int:
         engine=engine,
         warmup_items=int(args.warmup_items),
         collect_profile=bool(args.collect_profile),
+        deterministic=bool(args.deterministic),
         load_pil_frames=True,
         dtype=torch_dtype,
     )
