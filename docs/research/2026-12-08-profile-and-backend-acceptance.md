@@ -21,6 +21,10 @@
    - **明确边界说明**：上述指标为“缓存更新/压缩边界观测高水位”，**不等价于**注意力核内部所有瞬时临时张量；`peak_gpu_mib` 另行作为 PyTorch allocator 显存峰值报告。
 3. **一致性验收门禁**：
    - Profile 输出必须通过 `summarize_profile.py` 核对覆盖全部 4 方法、`non_finite_count == 0`，且相对 Run 24/26/29/30 归档 96 题同题预测 **`parity_pred_flips == 0`**（SDPA 下同权重期望 `max |Δlogit| ≈ 0`），然后才决定是否进入第二步优化。
+4. **Run 33 实机 Profile 结论（`dev4_512f`, `c8c3ecf`）**：
+   - `Candidate`（`0.000000 / 0`）、`STC`（`0.000000 / 0`）与 `VMC`（`0.250000 / 0`）均通过一致性验收；`FluxMem` 出现 `1.875000 / 5` 翻转，已交叉核对 Run 29/30/33 证实来自上游 `FluxMem` 自身 `kept_vis_tokens` 跨题/跨轮非确定波动（非 profiler 误差）。
+   - 模块拆解显示候选较 `STC` 慢 `+853.9 ms` 主要来自全量 ViT（`+656.7 ms`, `76.9%`）与选择（`+112.3 ms`, `13.2%`），`merge_ms` 仅 `84.9 ms`（占前向 `4.0%`）；`VMC` 边界观测 KV 峰值 `109.10 / 112.38 MiB`（`after_chunk_append`）与最终 KV `109.08 / 112.38 MiB` 基本一致。
+
 
 ---
 

@@ -1,0 +1,221 @@
+{
+  "note": "Diagnostic profile & boundary-observed KV high-watermark summary on representative dev subset. Not a replacement for formal interleaved timing without profiler overhead; boundary KV measurements do not capture transient allocator temporaries inside attention kernels.",
+  "arms": [
+    {
+      "label": "candidate_512f_cap1900",
+      "predictions_path": "/root/autodl-tmp/outputs/profile_512f_dev4/candidate_512f_cap1900/predictions.jsonl",
+      "num_questions": 12,
+      "num_videos": 4,
+      "non_finite_count": 0,
+      "collect_profile": true,
+      "warmup_items": 1,
+      "attn_impl": "sdpa",
+      "audit_timing_scope": "outside_wall_and_forward",
+      "torch_version": "2.12.1+cu130",
+      "transformers_version": "5.24.1",
+      "prep_ms": {
+        "mean": 544.9132857223352,
+        "median": 550.181046128273
+      },
+      "vit_ms": {
+        "mean": 1641.2501468633611,
+        "median": 1623.0537490919232
+      },
+      "select_or_compress_ms": {
+        "mean": 206.56034303829074,
+        "median": 205.63496928662062
+      },
+      "merge_ms": {
+        "mean": 84.88976800193389,
+        "median": 84.60770361125469
+      },
+      "prefill_ms": {
+        "mean": 213.0216358539959,
+        "median": 210.26104129850864
+      },
+      "forward_ms": {
+        "mean": 2148.7954809951284,
+        "median": 2136.4791579544544
+      },
+      "wall_ms": {
+        "mean": 2693.709612979243,
+        "median": 2698.338850401342
+      },
+      "final_kv_mib_mean": 110.45963541666667,
+      "final_kv_mib_max": 115.9921875,
+      "observed_peak_kv_mib_mean": 110.45963541666667,
+      "observed_peak_kv_mib_max": 115.9921875,
+      "final_max_layer_kv_len_max": 2121,
+      "observed_peak_max_layer_kv_len_max": 2121,
+      "observed_peak_kv_stages": [
+        "single_pass_prefill"
+      ],
+      "max_peak_gpu_mib": 19409.79833984375,
+      "parity_checked_questions": 12,
+      "parity_max_logit_diff": 0.0,
+      "parity_pred_flips": 0
+    },
+    {
+      "label": "stc_512f_cap1900",
+      "predictions_path": "/root/autodl-tmp/outputs/profile_512f_dev4/stc_512f_cap1900/predictions.jsonl",
+      "num_questions": 12,
+      "num_videos": 4,
+      "non_finite_count": 0,
+      "collect_profile": true,
+      "warmup_items": 1,
+      "attn_impl": "sdpa",
+      "audit_timing_scope": null,
+      "torch_version": "2.12.1+cu130",
+      "transformers_version": "5.24.1",
+      "prep_ms": {
+        "mean": 548.8466288273534,
+        "median": 551.218880340457
+      },
+      "vit_ms": {
+        "mean": 984.5867583838602,
+        "median": 990.1834661141038
+      },
+      "select_or_compress_ms": {
+        "mean": 94.34459482630093,
+        "median": 94.17100343853235
+      },
+      "merge_ms": {
+        "mean": 0.0,
+        "median": 0.0
+      },
+      "prefill_ms": {
+        "mean": 213.12942014386257,
+        "median": 210.6783827766776
+      },
+      "forward_ms": {
+        "mean": 1294.9128835462034,
+        "median": 1300.0524742528796
+      },
+      "wall_ms": {
+        "mean": 1843.7601177332301,
+        "median": 1853.60455699265
+      },
+      "final_kv_mib_mean": 110.45963541666667,
+      "final_kv_mib_max": 115.9921875,
+      "observed_peak_kv_mib_mean": 110.45963541666667,
+      "observed_peak_kv_mib_max": 115.9921875,
+      "final_max_layer_kv_len_max": 2121,
+      "observed_peak_max_layer_kv_len_max": 2121,
+      "observed_peak_kv_stages": [
+        "single_pass_prefill"
+      ],
+      "max_peak_gpu_mib": 18858.33349609375,
+      "parity_checked_questions": 12,
+      "parity_max_logit_diff": 0.0,
+      "parity_pred_flips": 0
+    },
+    {
+      "label": "vmc_512f_kv1750",
+      "predictions_path": "/root/autodl-tmp/outputs/profile_512f_dev4/vmc_512f_kv1750/predictions.jsonl",
+      "num_questions": 12,
+      "num_videos": 4,
+      "non_finite_count": 0,
+      "collect_profile": true,
+      "warmup_items": 1,
+      "attn_impl": "sdpa",
+      "audit_timing_scope": null,
+      "torch_version": "2.12.1+cu130",
+      "transformers_version": "5.24.1",
+      "prep_ms": {
+        "mean": 560.95563294366,
+        "median": 556.0500929132104
+      },
+      "vit_ms": {
+        "mean": 1640.4631198383868,
+        "median": 1612.6396525651217
+      },
+      "select_or_compress_ms": {
+        "mean": 1316.162714579453,
+        "median": 1348.956354893744
+      },
+      "merge_ms": {
+        "mean": 0.0,
+        "median": 0.0
+      },
+      "prefill_ms": {
+        "mean": 1080.9350990069408,
+        "median": 1106.0069659724832
+      },
+      "forward_ms": {
+        "mean": 4045.1945366027453,
+        "median": 4076.8161099404097
+      },
+      "wall_ms": {
+        "mean": 4606.151188413302,
+        "median": 4629.414855502546
+      },
+      "final_kv_mib_mean": 109.07877604166667,
+      "final_kv_mib_max": 112.3828125,
+      "observed_peak_kv_mib_mean": 109.1015625,
+      "observed_peak_kv_mib_max": 112.3828125,
+      "final_max_layer_kv_len_max": 4194,
+      "observed_peak_max_layer_kv_len_max": 4194,
+      "observed_peak_kv_stages": [
+        "after_chunk_append"
+      ],
+      "max_peak_gpu_mib": 19406.10205078125,
+      "parity_checked_questions": 12,
+      "parity_max_logit_diff": 0.25,
+      "parity_pred_flips": 0
+    },
+    {
+      "label": "flux_512f_s2_m4_sim032",
+      "predictions_path": "/root/autodl-tmp/outputs/profile_512f_dev4/flux_512f_s2_m4_sim032/predictions.jsonl",
+      "num_questions": 12,
+      "num_videos": 4,
+      "non_finite_count": 0,
+      "collect_profile": true,
+      "warmup_items": 1,
+      "attn_impl": "sdpa",
+      "audit_timing_scope": null,
+      "torch_version": "2.12.1+cu130",
+      "transformers_version": "5.24.1",
+      "prep_ms": {
+        "mean": 549.9592791311443,
+        "median": 554.1756944730878
+      },
+      "vit_ms": {
+        "mean": 1631.8055068453152,
+        "median": 1613.5558569803834
+      },
+      "select_or_compress_ms": {
+        "mean": 89.61227039496104,
+        "median": 93.32012571394444
+      },
+      "merge_ms": {
+        "mean": 0.0,
+        "median": 0.0
+      },
+      "prefill_ms": {
+        "mean": 209.53629973034063,
+        "median": 221.71044815331697
+      },
+      "forward_ms": {
+        "mean": 1933.7791941749554,
+        "median": 1935.4270845651627
+      },
+      "wall_ms": {
+        "mean": 2483.739237766713,
+        "median": 2482.36480448395
+      },
+      "final_kv_mib_mean": 109.27473958333333,
+      "final_kv_mib_max": 139.3984375,
+      "observed_peak_kv_mib_mean": 109.27473958333333,
+      "observed_peak_kv_mib_max": 139.3984375,
+      "final_max_layer_kv_len_max": 2549,
+      "observed_peak_max_layer_kv_len_max": 2549,
+      "observed_peak_kv_stages": [
+        "single_pass_prefill"
+      ],
+      "max_peak_gpu_mib": 19465.951171875,
+      "parity_checked_questions": 12,
+      "parity_max_logit_diff": 1.875,
+      "parity_pred_flips": 5
+    }
+  ]
+}
