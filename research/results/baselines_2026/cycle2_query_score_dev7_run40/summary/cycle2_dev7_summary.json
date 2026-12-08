@@ -1,0 +1,28 @@
+{
+  "num_questions": 21,
+  "qw000_vs_archive_flips": 1,
+  "qw000_correct": 7,
+  "qw050_correct": 6,
+  "net_delta_correct": -1,
+  "selection_loss_recovered_count": 1,
+  "selection_loss_recovered_qids": [
+    "0iED5BojTMI/780-3"
+  ],
+  "all_gained_qids": [
+    "0iED5BojTMI/780-3"
+  ],
+  "all_lost_qids": [
+    "2LDriAWltwM/883-2",
+    "3HEYqZgC4ko/856-1"
+  ],
+  "select_ms_qw000": 278.1545886149009,
+  "select_ms_qw050": 280.04273488408046,
+  "delta_select_ms": 1.8881462691795718,
+  "select_overhead_gate_pass": true,
+  "forward_ms_qw000": 2259.225656056688,
+  "forward_ms_qw050": 2238.402519729875,
+  "kv_mib_qw000": 110.44791666666667,
+  "kv_mib_qw050": 110.44791666666667,
+  "peak_gpu_mib_qw000": 19405.80859375,
+  "peak_gpu_mib_qw050": 19415.0791015625
+}

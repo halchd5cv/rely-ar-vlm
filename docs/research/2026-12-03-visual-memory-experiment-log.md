@@ -1348,3 +1348,20 @@
 ### Run35–39审核口径补充（2026-12-08）
 
 独立确认未支持准确率超越，不能解释为已证明劣于或等效。Run38统计先逐题取三轮中位数再跨题汇总，IQR不是轮间测量噪声区间；速度比限定为冻结确定性配置与4开发视频。约310MiB VMC过程KV是开发子集诊断值，不是60视频盲测实测。Run39本地ID排除复核通过，原始manifest尚需从云端补档重算SHA。“未安装FA2”不是FA2性能验收。后续Cycle2以研究方向文末为准，问题108–110已记入纠错记录。
+
+---
+
+## Run 40（2026-12-08，`8e432c4`）：Cycle 2 小批预验（`dev7` 21 题，`--query-weight 0.5` vs `0.0`）—— 负结果止损
+
+- **实验范围与本地核验**：基于 `dev32` 失败分解（[FAILURE_DECOMPOSITION.md](../../research/results/baselines_2026/dev32_failure_decomposition/FAILURE_DECOMPOSITION.md)），选取覆盖全部 9 道 `selection_loss_full512_right` 错题的 7 个开发视频 / 21 题（`manifests/dev7_selection_loss_512f.jsonl`，`manifest_sha256=29170dd0931ac0b882ad71b398e831a062a89ddc65c90f8efed59632597a5aae`，**零使用 Run 39 盲测视频**）。单变量对比 `StreamingZeroProbe_spatial2x2_merge_only` 在 `--query-weight 0.0`（`qw000`）与 `--query-weight 0.5`（`qw050`，使用第 0 层 `embed_tokens` 问题嵌入与 post-ViT 视觉特征的最大 token 余弦相关性并做 `[0, 1]` min-max 归一化）的差异。本地已完成清单 SHA-256、21 题键完整性、4 选项有限 logits、正误标记与全部汇总均值复算校验（均通过）。归档见 [cycle2_dev7_summary.json](../../research/results/baselines_2026/cycle2_query_score_dev7_run40/summary/cycle2_dev7_summary.json) 与 [CYCLE2_DEV7_REPORT.md](../../research/results/baselines_2026/cycle2_query_score_dev7_run40/summary/CYCLE2_DEV7_REPORT.md)。
+
+| Arm | Correct / 21 | Acc | `selection_loss` 挽回 | Gained / Lost QIDs | Mean Merged Dropped | `select_ms` | `forward_ms` | `wall_ms` | `kv_mib` | Max Peak GPU (MiB) |
+|---|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|
+| `qw000` (`query_weight=0.0`) | `7 / 21` | `33.3%` | - | - | `6233.14` | `278.15` | `2259.2` | `2955.6` | `110.45` | `19405.8` |
+| `qw050` (`query_weight=0.5`) | `6 / 21` | `28.6%` | `1 / 9` (`0iED5BojTMI/780-3`) | Gain: `780-3` / Loss: `883-2`, `856-1` | `6621.24` | `280.04` | `2238.4` | `2940.2` | `110.45` | `19415.1` |
+
+- **回归对照核验（`qw000` vs 96q 归档）**：`qw000` 与历史 96 题归档在全部 21 题上保持完全一致的 `kept_per_tgrid` 与 `merged_dropped_tokens`，跨 21 题最大 logit 差仅 `0.250`；唯一的预测翻转 `0kRsiSdDFYg/884-1`（标答 `C`）为两个错误选项之间 `0.125`（1 ULP）的 `bfloat16` 边界平手切换（归档 `A=24.125, B=24.250 -> B`；`qw000` `A=24.125, B=24.125 -> A`）。
+- **机制诊断与止损结论（STOP）**：
+  1. `qw050` 仅增加 `+1.89 ms` 选择耗时（通过 `<=20 ms` 门禁），但导致全部 `21 / 21` 题的 `kept_indices_sha256_16` 发生扰动、平均被合并丢弃 token 数从 `6233.14` 升至 `6621.24`，最终仅挽回 `1 / 9` 道 `selection_loss` 题（`0iED5BojTMI/780-3`），同时引入 `2` 道原本做对题目的退化（`2LDriAWltwM/883-2`、`3HEYqZgC4ko/856-1`，净变 `-1` 题）；
+  2. 根因与 Run 1 的发现一致：第 0 层 `embed_tokens` 文本嵌入与 post-ViT 视觉隐状态尚未经历 LLM 跨模态对齐，且 `[0, 1]` min-max 拉伸在平坦余弦分布上放大噪声、扭曲原本时间覆盖；
+  3. **执行止损（STOP）**：立即停止第 0 层 `--query-weight` 方案，**不扩展至 `dev32` 96 题，也不对第 0 层嵌入做权重网格搜索**。
