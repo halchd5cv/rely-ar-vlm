@@ -1,0 +1,41 @@
+{
+  "protocol_note": "Accuracy/prediction fields excluded; selection uses resource alignment only.",
+  "ref_predictions_path": "/root/autodl-tmp/rely-ar-vlm/research/results/baselines_2026/stage1_diagnostics_128f/spatial2x2_merge_only_050/predictions.jsonl",
+  "kv_tol_mib": 2.0,
+  "band_pct": 0.05,
+  "recommended_by_resource": "vmc_128f050_kv1850",
+  "arms": [
+    {
+      "label": "vmc_128f050_kv1850",
+      "predictions_path": "/root/autodl-tmp/outputs/full96_matched/vmc_128f050_kv1850/predictions.jsonl",
+      "num_questions": 96,
+      "num_videos": 32,
+      "arm_total_vis_mean": 3800.0,
+      "ref_kept_vis_min": 1600.0,
+      "ref_kept_vis_mean": 1900.0,
+      "ref_kept_vis_max": 1920.0,
+      "arm_kept_vis_min": 1293.0,
+      "arm_kept_vis_mean": 1882.2291666666667,
+      "arm_kept_vis_max": 2027.0,
+      "delta_kept_vis_mean": -17.770833333333332,
+      "ref_kv_mib_min": 92.203125,
+      "ref_kv_mib_mean": 110.03922526041667,
+      "ref_kv_mib_max": 117.0859375,
+      "arm_kv_mib_min": 76.2890625,
+      "arm_kv_mib_mean": 109.06536865234375,
+      "arm_kv_mib_max": 119.681640625,
+      "delta_kv_mib_min": -34.2890625,
+      "delta_kv_mib_mean": -0.9738566080729166,
+      "delta_kv_mib_max": 19.279296875,
+      "num_questions_over_kv_tol": 57,
+      "num_videos_over_kv_tol": 19,
+      "rel_kv_diff": -0.008850086010404122,
+      "arm_max_layer_kv_len_mean": 2303.90625,
+      "arm_max_layer_kv_len_max": 2798,
+      "arm_max_peak_gpu_mib": 19296.5205078125,
+      "arm_mean_forward_ms": 875.8845094125718,
+      "arm_mean_wall_ms": 1004.7316383764459,
+      "match_status": "band_matched"
+    }
+  ]
+}

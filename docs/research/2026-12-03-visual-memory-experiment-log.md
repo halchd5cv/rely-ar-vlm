@@ -1083,3 +1083,23 @@
 ### Run28/29审核补充（2026-12-08）
 
 24组输出、5份资源报告和1份配对表复算一致，19项相关测试通过。strict_matched按预注册容差规则成立，不表示逐题精确等量；VMC1750有9/96题KV高于候选但都在+2MiB内。FluxMem(2,4,0.32)有9/12题超过+2MiB，当前仅均值band；固定参数补96题后再判级。max_layer_kv_len来自最终层长度，不是全过程峰值，现有数字不能支持过程KV峰值结论。下一步与完整边界见研究方向及纠错记录98–101、93/89进展。
+
+---
+
+## Run 30 · 优先级 2（`512f` 全量 96 题 `FluxMem (2,4,0.32)` 与 `128f` 两档 `Video-MemComp` 全量 96 题补齐，2026-12-08）
+
+提交 `2283655`，运行 `scripts/run_full96_matched_autodl.sh`（`bfloat16`、`attn_impl=sdpa`），归档于 [full96_matched](../../research/results/baselines_2026/full96_matched/PAIRED_512F_3CORE_BASELINES.md)。三组均通过 `96` 唯一 `(video_id, question_id)` 键、`32` 视频、`non_finite_count = 0`、摘要与资源审计（含超 `+2.0 MiB` 题数/视频数）本地零误差复算：
+
+| Arm (`96q / 32v`) | Correct / 96 | Kept Vis (min / mean / max) | Final KV MiB (min / mean / max) | ΔKV mean / max (MiB) | Over-tol Q / V | Rel KV | Peak GPU (MiB) | Fwd / Wall (ms) | 最终资源判级 |
+|---|---:|---|---|---|---|---:|---:|---:|---|
+| `flux_512f_s2_m4_sim032` | `45 / 96` | `965 / 2421.4 / 4303` | `58.73 / 138.55 / 241.77` | `+28.51 / +131.41` | `71 / 24` | `+25.91%` | `19700.2` | `2003.0 / 2543.4` | **`unmatched_over_budget`** |
+| `vmc_128f025_kv800` | `46 / 96` | `863 / 930.9 / 984` | `52.66 / 57.04 / 64.37` | `-1.05 / +7.27` | `6 / 2` | `-1.80%` | `18023.6` | `993.2 / 1118.6` | **`band_matched`** |
+| `vmc_128f050_kv1850` | `46 / 96` | `1293 / 1882.2 / 2027` | `76.29 / 109.07 / 119.68` | `-0.97 / +19.28` | `57 / 19` | `-0.89%` | `19296.5` | `875.9 / 1004.7` | **`band_matched`** |
+
+- **`512f` 主档统一三大核心基线配对检验（[PAIRED_512F_3CORE_BASELINES.md](../../research/results/baselines_2026/full96_matched/PAIRED_512F_3CORE_BASELINES.md)，仍为 32 视频开发集，非独立确认）**：
+  - vs **`STC`**（`gaussian, cap1900`，`strict_matched`：`110.04 MiB`）：`+0.042`（95% CI `[-0.021, +0.104]`，Perm `p=0.3567`，Holm `p=0.3567`，McNemar `9/5, p=0.4240`）。
+  - vs **`VideoMemComp`**（`kv1750`，`strict_matched`：`107.71 MiB`）：`+0.125`（95% CI `[+0.042, +0.219]`，Perm `p=0.0105`，Holm `p=0.0315`，McNemar `16/4, p=0.0118`）。
+  - vs **`FluxMem`**（`(2,4,0.32)`，**`unmatched_over_budget`**：`138.55 MiB`, `+25.91%`, `71/96` 题超 `+2 MiB`）：`+0.073`（95% CI `[+0.010, +0.135]`，Perm `p=0.0649`，Holm `p=0.1298`，McNemar `9/2, p=0.0654`）。
+- **`512f` `FluxMem` 结论与停调**：12 题校准时 `(2,4,0.32)` 为均值 `band_matched`，但扩至 96 题后均值升至 `138.55 MiB`（`+25.91%`），`71/96` 题（`24/32` 视频）超 `+2.0 MiB`，实测降级为 `unmatched_over_budget`（印证 #101 边界覆盖样本外推限制）。按预注册协议，**不再为 `512f FluxMem` 继续追参**，保留其完整原生资源曲线（`official 416.11 MiB -> 47/96`、`compact 271.66 MiB -> 47/96`、`tight (2,4,0.32) 138.55 MiB -> 45/96`）作为原生超预算对照。
+- **`128f` `Video-MemComp` 全量补齐**：`kv800`（`46/96` vs 候选 `47/96`，`+1.0 pp`, CI `[-5.2, +7.3]`, McNemar `5/4, p=1.0000`, `final max_layer_kv_len=2152`）与 `kv1850`（`46/96` vs 候选 `48/96`，`+2.1 pp`, CI `[-3.1, +8.3]`, McNemar `4/2, p=0.6875`, `final max_layer_kv_len=2798`）在 96 题上均保持 **`band_matched`**（非严格逐题上限）。
+

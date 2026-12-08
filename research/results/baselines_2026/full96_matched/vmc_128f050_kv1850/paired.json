@@ -1,0 +1,34 @@
+{
+  "primary_file": "/root/autodl-tmp/rely-ar-vlm/research/results/baselines_2026/stage1_diagnostics_128f/spatial2x2_merge_only_050/predictions.jsonl",
+  "primary_method": "StreamingZeroProbe_spatial2x2_merge_only",
+  "budget_ratio": 0.5,
+  "primary_budget": 0.5,
+  "num_questions": 96,
+  "num_videos": 32,
+  "primary_correct": 48,
+  "comparisons": {
+    "StreamingZeroProbe_spatial2x2_merge_only_vs_VideoMemComp": {
+      "baseline_file": "/root/autodl-tmp/outputs/full96_matched/vmc_128f050_kv1850/predictions.jsonl",
+      "baseline_method": "VideoMemComp",
+      "baseline_budget": 0.5,
+      "primary_correct": 48,
+      "baseline_correct": 46,
+      "bootstrap": {
+        "n_items": 96.0,
+        "n_groups": 32.0,
+        "mean_delta": 0.020833333333333332,
+        "ci_low": -0.03125,
+        "ci_high": 0.08333333333333333,
+        "p_value": 0.7577242275772422
+      },
+      "mcnemar": {
+        "n10_a_only": 4.0,
+        "n01_b_only": 2.0,
+        "discordant": 6.0,
+        "p_value": 0.6875
+      },
+      "perm_p_holm": 0.7577242275772422
+    }
+  },
+  "markdown": "| Comparison (`StreamingZeroProbe_spatial2x2_merge_only` @ 0.5) | Mean ΔAcc | 95% Bootstrap CI | Perm. p | Holm p | McNemar (`n10/n01`, p) |\n|---|---:|---|---:|---:|---:|\n| vs `VideoMemComp` | +0.021 | [-0.031, +0.083] | 0.7577 | 0.7577 | 4 / 2, p=0.6875 |"
+}
