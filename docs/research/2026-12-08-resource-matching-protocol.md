@@ -90,3 +90,14 @@
 2. 从 `CALIBRATION_REPORT.md` 中按以下纯资源优先级选出各基线的正式配置：
    `strict_matched`（均值最接近 `ref_mean_kv_mib`） > `band_matched`（`|Δkv_mib|` 最小） > `under_budget`（均值最接近 `ref_mean_kv_mib`） > 声明为 `unmatched_over_budget`（保留原生曲线）。
 3. 选定配置写回实验日志后，再按顺序补跑缺失的 96 题完整对照（先 `512f cap1900` 缺项，再 `128f @ 0.25 / 0.50` 缺项），随后进入模块级 Profile 与有条件合并向量化。
+
+---
+
+## 5. Run 28 实机校准进展（2026-12-08）
+
+在 4 视频 / 12 题开发子集 `dev4_512f.jsonl` 上完成首次无准确率盲校准（归档于 [CALIBRATION_REPORT.md](../../research/results/baselines_2026/resource_calibration_dev4/cal_512f/summary/CALIBRATION_REPORT.md)）：
+
+- **`STC`（`512f cap1900`）**：`stc_gaussian_cap1900` 保持 `1900.0` / `110.46 MiB`（`ΔKV=+0.00/+0.00`），确认 **`strict_matched`**。
+- **`Video-MemComp`（`512f cap1900`）**：已冻结 **`--kv-budget-per-layer 1750`**（`kept 1834/1874.8/1926`，`kv 105.98/109.08/112.38 MiB`，`ΔKV mean=-1.38 / max=+1.42 MiB`，`max_layer_kv_len=4194`，**`strict_matched`**），进入 96 题全量对照（`--kv-budget-per-layer 1800` 为 `band_matched`，`ΔKV max=+4.16 MiB`）。
+- **`FluxMem`（`512f` 夹逼细化中）**：`(2, 6, 0.35)` 为 `2322.8` / `133.58 MiB`（`+20.93%`，`unmatched_over_budget`），`(2, 4, 0.25)` 为 `1020.2` / `62.35 MiB`（`-43.56%`，`under_budget`），目标预算已被夹逼在 `pair_sim ∈ [0.25, 0.35]` 之间。下一轮通过 `scripts/run_matched_512f_and_flux_cal_autodl.sh` 补跑 `(2,4,0.30)`、`(2,4,0.32)`、`(2,6,0.30)`、`(2,6,0.32)` 与 `128f` 校准网格。
+
