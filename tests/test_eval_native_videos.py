@@ -29,6 +29,7 @@ from research.visual_memory.eval_native_videos import (  # noqa: E402
     select_uniform_temporal_indices_np,
 )
 from research.visual_memory.run_probes import (  # noqa: E402
+    StreamingVisualMemoryBuffer,
     select_streaming_zero_probe,
     select_streaming_zero_probe_with_scores,
 )
@@ -388,3 +389,176 @@ def test_run_stage1_diagnostics_dry_run_and_merge_geom(tmp_path: Path) -> None:
     for arm_key, _ in DIAG_ARMS:
         assert (diag_dir / arm_key / "predictions.jsonl").is_file()
         assert (diag_dir / arm_key / "summary.json").is_file()
+
+
+def test_symmetric_dedup_duplicate_clusters_no_collapse() -> None:
+    # Case 1: Single frame of 12 identical tokens (all cos=1.0).
+    # Representative at rank 0 must remain strictly higher-scoring than duplicates (no collapse).
+    feats = np.tile(np.array([1.0, 0.0, 0.0, 0.0], dtype=np.float32), (12, 1))
+    ts = np.zeros(12, dtype=np.float32)
+
+    kept_b0, scores_b0 = select_streaming_zero_probe_with_scores(
+        feats, ts, budget=3, spatial_block_size=0, intra_frame_dedup_order="symmetric"
+    )
+    assert kept_b0.size == 3
+    assert int(kept_b0[0]) == 0
+    assert float(scores_b0[0]) > float(np.max(scores_b0[1:]))
+
+    kept_b2, _ = select_streaming_zero_probe_with_scores(
+        feats, ts, budget=3, spatial_block_size=2, spatial_grid_hw=(3, 4), intra_frame_dedup_order="symmetric"
+    )
+    assert kept_b2.size == 3
+    assert int(kept_b2[0]) == 0
+
+    # Case 2: 2 orthogonal clusters of 6 identical tokens each (budget=2).
+    # Symmetric dedup must keep exactly 1 representative from EACH cluster, even when cluster A has higher distinctness.
+    c_a = np.array([1.0, 0.0, 0.0, 0.0], dtype=np.float32)
+    c_b = np.array([0.0, 1.0, 0.0, 0.0], dtype=np.float32)
+    # 7 of A and 5 of B -> distinctness differs, yet each cluster's top-ranked member has max_within_sim=0.0.
+    feats_2c = np.vstack([np.tile(c_a, (7, 1)), np.tile(c_b, (5, 1))])
+    kept_2c, scores_2c = select_streaming_zero_probe_with_scores(
+        feats_2c, ts, budget=2, spatial_block_size=0, intra_frame_dedup_order="symmetric"
+    )
+    assert kept_2c.tolist() == [0, 7]
+    assert float(scores_2c[0]) > float(scores_2c[1])
+    assert float(scores_2c[7]) > float(scores_2c[8])
+
+
+def test_symmetric_dedup_ties_and_numpy_torch_parity() -> None:
+    rng = np.random.default_rng(314)
+    # Mix distinct random vectors with exact duplicates to exercise both ties and priorities across 3 frames.
+    f0 = rng.normal(size=(12, 8)).astype(np.float32)
+    f0[3] = f0[0].copy()
+    f1 = rng.normal(size=(12, 8)).astype(np.float32)
+    f1[7] = f1[2].copy()
+    f2 = np.tile(np.array([0.5, -0.5, 0.5, -0.5, 0.0, 0.0, 0.0, 0.0], dtype=np.float32), (12, 1))
+    feats = np.concatenate([f0, f1, f2], axis=0)
+    ts = np.repeat(np.array([0.0, 1.0, 2.0], dtype=np.float32), 12)
+
+    kept_np_0 = select_streaming_zero_probe(
+        feats, ts, budget=9, spatial_block_size=0, intra_frame_dedup_order="symmetric"
+    )
+    kept_np_2 = select_streaming_zero_probe(
+        feats, ts, budget=9, spatial_block_size=2, spatial_grid_hw=(3, 4), intra_frame_dedup_order="symmetric"
+    )
+    assert kept_np_0.size == 9 and kept_np_2.size == 9
+
+    try:
+        import torch
+    except ImportError:
+        torch = None  # type: ignore[assignment]
+
+    if torch is not None:
+        for sb, hw, exp_np in ((0, None, kept_np_0), (2, (3, 4), kept_np_2)):
+            buf_t = StreamingVisualMemoryBuffer(
+                capacity=9,
+                spatial_block_size=sb,
+                spatial_grid_hw=hw,
+                intra_frame_dedup_order="symmetric",
+            )
+            feats_t = torch.from_numpy(feats)
+            for fid in range(3):
+                buf_t.ingest_frame(
+                    feats_t[fid * 12 : (fid + 1) * 12],
+                    frame_id=fid,
+                    token_indices=torch.arange(fid * 12, (fid + 1) * 12, dtype=torch.long),
+                )
+            assert np.array_equal(buf_t.get_indices(), exp_np)
+
+
+def test_symmetric_dedup_spatial_permutation_equivariance() -> None:
+    rng = np.random.default_rng(2027)
+    n_frames, m = 4, 12
+    # Construct structured frames with near-duplicates so raster scan order strongly affects forward tril.
+    base_frame = rng.normal(size=(m, 16)).astype(np.float32)
+    frames = []
+    for t in range(n_frames):
+        fr = base_frame + rng.normal(0.0, 0.05, size=(m, 16)).astype(np.float32)
+        # Copy token 0 into tokens 4 and 8 with tiny jitter so forward/reverse order matters.
+        fr[4] = fr[0] + rng.normal(0.0, 0.001, size=(16,)).astype(np.float32)
+        fr[8] = fr[0] + rng.normal(0.0, 0.001, size=(16,)).astype(np.float32)
+        frames.append(fr)
+    feats = np.concatenate(frames, axis=0)
+    ts = np.repeat(np.arange(n_frames, dtype=np.float32), m)
+
+    perm = np.arange(m - 1, -1, -1, dtype=np.int64)
+    feats_perm = np.concatenate([fr[perm] for fr in frames], axis=0)
+
+    def _unpermute(kept: np.ndarray) -> np.ndarray:
+        mapped = [(int(idx) // m) * m + int(perm[int(idx) % m]) for idx in kept]
+        return np.sort(np.asarray(mapped, dtype=np.int64))
+
+    kept_sym_orig = select_streaming_zero_probe(
+        feats, ts, budget=8, spatial_block_size=0, intra_frame_dedup_order="symmetric"
+    )
+    kept_sym_perm = select_streaming_zero_probe(
+        feats_perm, ts, budget=8, spatial_block_size=0, intra_frame_dedup_order="symmetric"
+    )
+    assert np.array_equal(_unpermute(kept_sym_perm), kept_sym_orig)
+
+    # Confirm forward (tril) is NOT permutation-equivariant on the same input.
+    kept_fwd_orig = select_streaming_zero_probe(
+        feats, ts, budget=8, spatial_block_size=0, intra_frame_dedup_order="forward"
+    )
+    kept_fwd_perm = select_streaming_zero_probe(
+        feats_perm, ts, budget=8, spatial_block_size=0, intra_frame_dedup_order="forward"
+    )
+    assert not np.array_equal(_unpermute(kept_fwd_perm), kept_fwd_orig)
+
+
+def test_symmetric_dedup_cli_dry_run_save_kept_indices_and_compare(tmp_path: Path) -> None:
+    assert effective_method_label("StreamingZeroProbe", "merge_only", 2, "symmetric") == (
+        "StreamingZeroProbe_spatial2x2_symdedup_merge_only"
+    )
+    fwd_dir = tmp_path / "fwd_025"
+    sym_dir = tmp_path / "sym_025"
+
+    assert eval_native_videos_main(
+        [
+            "--mode", "dry-run",
+            "--method", "StreamingZeroProbe",
+            "--budget-ratio", "0.25",
+            "--spatial-block-size", "2",
+            "--merge-mode", "merge_only",
+            "--merge-threshold", "0.5",
+            "--intra-frame-dedup-order", "forward",
+            "--save-kept-indices",
+            "--out-dir", str(fwd_dir),
+        ]
+    ) == 0
+    assert eval_native_videos_main(
+        [
+            "--mode", "dry-run",
+            "--method", "StreamingZeroProbe",
+            "--budget-ratio", "0.25",
+            "--spatial-block-size", "2",
+            "--merge-mode", "merge_only",
+            "--merge-threshold", "0.5",
+            "--intra-frame-dedup-order", "symmetric",
+            "--save-kept-indices",
+            "--out-dir", str(sym_dir),
+        ]
+    ) == 0
+
+    sym_summary = json.loads((sym_dir / "summary.json").read_text(encoding="utf-8"))
+    assert sym_summary["method"] == "StreamingZeroProbe_spatial2x2_symdedup_merge_only"
+    assert sym_summary["intra_frame_dedup_order"] == "symmetric"
+    assert sym_summary["mean_kept_vis_tokens"] == pytest.approx(16.0)
+
+    sym_rows = [json.loads(l) for l in (sym_dir / "predictions.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()]
+    for r in sym_rows:
+        assert len(r["input_sha256_16"]) == 16
+        assert len(r["kept_indices_sha256_16"]) == 16
+        assert isinstance(r["kept_indices"], list)
+        assert len(r["kept_indices"]) == r["kept_vis_tokens"]
+
+    report = compare_prediction_files(
+        primary_path=sym_dir / "predictions.jsonl",
+        primary_method="StreamingZeroProbe_spatial2x2_symdedup_merge_only",
+        baseline_specs=[(fwd_dir / "predictions.jsonl", "StreamingZeroProbe_spatial2x2_merge_only")],
+        budget_ratio=0.25,
+        n_boot=200,
+        seed=7,
+    )
+    assert report["num_questions"] == 6
+    assert "StreamingZeroProbe_spatial2x2_symdedup_merge_only_vs_StreamingZeroProbe_spatial2x2_merge_only" in report["comparisons"]

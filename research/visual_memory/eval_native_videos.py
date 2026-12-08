@@ -64,9 +64,36 @@ def effective_method_label(
         base = f"{base}_spatial{b}x{b}"
     if intra_frame_dedup_order == "reverse" and method == "StreamingZeroProbe":
         base = f"{base}_revdedup"
+    elif intra_frame_dedup_order == "symmetric" and method == "StreamingZeroProbe":
+        base = f"{base}_symdedup"
     if merge_mode == "hard_drop" or method == "FullVideoNative":
         return base
     return f"{base}_{merge_mode}"
+
+
+def _compute_input_sha256_16(inputs: dict[str, Any]) -> str:
+    """Computes a compact 16-hex SHA-256 digest over ``input_ids``, ``video_grid_thw``, and ``pixel_values_videos``."""
+    h = hashlib.sha256()
+    for key in ("input_ids", "video_grid_thw", "pixel_values_videos"):
+        val = inputs.get(key)
+        if val is None:
+            h.update(f"{key}:None;".encode("utf-8"))
+            continue
+        if hasattr(val, "detach"):
+            arr = np.ascontiguousarray(val.detach().cpu().numpy())
+        else:
+            arr = np.ascontiguousarray(np.asarray(val))
+        h.update(f"{key}:{arr.dtype}:{arr.shape}:".encode("utf-8"))
+        h.update(arr.tobytes())
+    return h.hexdigest()[:16]
+
+
+def _compute_kept_indices_sha256_16(kept_indices: Sequence[int] | np.ndarray | None) -> str | None:
+    """Computes a compact 16-hex SHA-256 digest of kept visual token indices."""
+    if kept_indices is None:
+        return None
+    arr = np.ascontiguousarray(np.asarray(kept_indices, dtype=np.int64))
+    return hashlib.sha256(arr.tobytes()).hexdigest()[:16]
 
 
 def _infer_post_merge_hw(total_vis: int, video_grid_thw: Any) -> tuple[int, int] | None:
@@ -534,6 +561,8 @@ def _run_native_videos_forward(
                 "kept_vis_tokens": kept_vis_count,
                 "num_tgrids": int(num_tgrids),
                 "kept_per_tgrid": kept_per_tgrid,
+                "kept_indices": [int(x) for x in kept_np_trace.tolist()] if kept_np_trace is not None else None,
+                "kept_indices_sha256_16": _compute_kept_indices_sha256_16(kept_np_trace),
                 "vit_ms": float(vit_ms),
                 "select_ms": float(select_ms),
                 "merge_ms": float(merge_ms),
@@ -559,6 +588,7 @@ def evaluate_native_videos_items(
     merge_threshold: float = 0.5,
     spatial_block_size: int = 0,
     intra_frame_dedup_order: str = "forward",
+    save_kept_indices: bool = False,
     use_submods: bool = True,
     load_pil_frames: bool = True,
     dtype: Any = None,
@@ -570,9 +600,9 @@ def evaluate_native_videos_items(
         raise ValueError(f"Unsupported merge_mode {merge_mode!r}; expected one of {VALID_MERGE_MODES}")
     if int(spatial_block_size) < 0:
         raise ValueError(f"spatial_block_size must be >= 0, got {spatial_block_size}")
-    if intra_frame_dedup_order not in ("forward", "reverse"):
+    if intra_frame_dedup_order not in ("forward", "reverse", "symmetric"):
         raise ValueError(
-            f"intra_frame_dedup_order must be 'forward' or 'reverse', got {intra_frame_dedup_order!r}"
+            f"intra_frame_dedup_order must be 'forward', 'reverse', or 'symmetric', got {intra_frame_dedup_order!r}"
         )
     eff_method = effective_method_label(
         method,
@@ -598,8 +628,9 @@ def evaluate_native_videos_items(
         pil_image_cls = Image
 
     infer_ctx = torch.inference_mode() if torch is not None else nullcontext()
+    total_items = len(items)
     with infer_ctx:
-        for item in items:
+        for idx, item in enumerate(items, start=1):
             vid = str(item["video_id"])
             qid = str(item["question_id"])
             is_cold = vid not in seen_videos
@@ -641,6 +672,7 @@ def evaluate_native_videos_items(
             input_ids = inputs["input_ids"]
             input_seq_len = int(input_ids.shape[1])
             total_vis_tokens = _count_visual_tokens(input_ids, getattr(model, "config", None), tokenizer)
+            input_sha256_16 = _compute_input_sha256_16(inputs)
 
             if has_cuda:
                 torch.cuda.synchronize()
@@ -702,6 +734,10 @@ def evaluate_native_videos_items(
             prefill_ms = float(n_stats.get("prefill_ms", 0.0))
             num_tgrids = int(n_stats.get("num_tgrids", 0))
             kept_per_tgrid = [int(x) for x in (n_stats.get("kept_per_tgrid") or [])]
+            kept_indices_trace = n_stats.get("kept_indices")
+            kept_indices_sha256_16 = n_stats.get("kept_indices_sha256_16")
+            if kept_indices_sha256_16 is None and kept_indices_trace is not None:
+                kept_indices_sha256_16 = _compute_kept_indices_sha256_16(kept_indices_trace)
             merged_dropped_tokens = int(n_stats.get("merged_dropped_tokens", 0))
             mean_anchor_weight = float(n_stats.get("mean_anchor_weight", 1.0))
             max_anchor_weight = float(n_stats.get("max_anchor_weight", 1.0))
@@ -768,8 +804,17 @@ def evaluate_native_videos_items(
                     "decay": float(decay),
                     "spatial_block_size": int(spatial_block_size),
                     "intra_frame_dedup_order": str(intra_frame_dedup_order),
+                    "input_sha256_16": input_sha256_16,
+                    "kept_indices_sha256_16": kept_indices_sha256_16,
+                    **({"kept_indices": [int(x) for x in kept_indices_trace]} if (save_kept_indices and kept_indices_trace is not None) else {}),
                 }
             )
+            if idx % 16 == 0 or idx == total_items:
+                print(
+                    f"[eval_native_videos] {eff_method} [{idx}/{total_items}] kept={kept_vis_tokens}/{total_vis_tokens} "
+                    f"acc={sum(r['correct'] for r in records)}/{idx}",
+                    flush=True,
+                )
 
     n = len(records)
     correct_count = sum(r["correct"] for r in records)
@@ -931,6 +976,8 @@ def _build_dry_run_components(num_frames: int = 16) -> tuple[Any, Any, list[dict
                         "kept_vis_tokens": kept_vis,
                         "num_tgrids": int(num_tgrids),
                         "kept_per_tgrid": kept_per_tgrid,
+                        "kept_indices": [int(x) for x in kept_idx_trace.tolist()] if kept_idx_trace is not None else None,
+                        "kept_indices_sha256_16": _compute_kept_indices_sha256_16(kept_idx_trace),
                         "vit_ms": 1.0,
                         "select_ms": 0.3 if method != "FullVideoNative" else 0.0,
                         "merge_ms": 0.1 if merge_mode != "hard_drop" else 0.0,
@@ -1021,9 +1068,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--intra-frame-dedup-order",
-        choices=["forward", "reverse"],
+        choices=["forward", "reverse", "symmetric"],
         default="forward",
-        help="Intra-frame dedup causal scan direction (forward=tril, reverse=triu diagnostic)",
+        help="Intra-frame dedup scan mode (forward=tril, reverse=triu diagnostic, symmetric=priority-ordered)",
+    )
+    parser.add_argument(
+        "--save-kept-indices",
+        action="store_true",
+        help="Persist full per-question kept_indices list in predictions.jsonl",
     )
     parser.add_argument(
         "--merge-mode",
@@ -1062,6 +1114,7 @@ def main(argv: list[str] | None = None) -> int:
             merge_threshold=float(args.merge_threshold),
             spatial_block_size=int(args.spatial_block_size),
             intra_frame_dedup_order=str(args.intra_frame_dedup_order),
+            save_kept_indices=bool(args.save_kept_indices),
             use_submods=False,
             load_pil_frames=False,
         )
@@ -1121,6 +1174,7 @@ def main(argv: list[str] | None = None) -> int:
         merge_threshold=float(args.merge_threshold),
         spatial_block_size=int(args.spatial_block_size),
         intra_frame_dedup_order=str(args.intra_frame_dedup_order),
+        save_kept_indices=bool(args.save_kept_indices),
         use_submods=True,
         load_pil_frames=True,
         dtype=torch_dtype,

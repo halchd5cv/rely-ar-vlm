@@ -160,9 +160,9 @@ class StreamingVisualMemoryBuffer:
     ) -> None:
         if int(spatial_block_size) < 0:
             raise ValueError(f"spatial_block_size must be >= 0, got {spatial_block_size}")
-        if intra_frame_dedup_order not in ("forward", "reverse"):
+        if intra_frame_dedup_order not in ("forward", "reverse", "symmetric"):
             raise ValueError(
-                f"intra_frame_dedup_order must be 'forward' or 'reverse', got {intra_frame_dedup_order!r}"
+                f"intra_frame_dedup_order must be 'forward', 'reverse', or 'symmetric', got {intra_frame_dedup_order!r}"
             )
         self.capacity = int(capacity)
         self.decay = float(decay)
@@ -293,20 +293,8 @@ class StreamingVisualMemoryBuffer:
                 cos_sim = torch.clamp(torch.matmul(cur_unit, prev_mean), -1.0, 1.0)
                 motion = torch.clamp(0.5 * (1.0 - cos_sim), 0.0, 1.0)
 
-            max_sim = torch.zeros(m, device=device, dtype=torch.float32)
-            if self.use_intra_frame_dedup:
-                within_sim = torch.matmul(cur_unit, cur_unit.transpose(0, 1))
-                if self.intra_frame_dedup_order == "reverse":
-                    causal_mask = torch.triu(torch.ones((m, m), device=device, dtype=torch.bool), diagonal=1)
-                else:
-                    causal_mask = torch.tril(torch.ones((m, m), device=device, dtype=torch.bool), diagonal=-1)
-                within_masked = torch.where(causal_mask, within_sim, torch.full_like(within_sim, -1.0))
-                has_within = torch.any(causal_mask, dim=1)
-                max_sim = torch.clamp(within_masked.amax(dim=1), min=0.0)
-            else:
-                has_within = torch.zeros(m, device=device, dtype=torch.bool)
-
-            if self.buf_units.shape[0] > 0:
+            has_buf = self.buf_units.shape[0] > 0
+            if has_buf:
                 buf_len = int(self.buf_units.shape[0])
                 if buf_len <= 2048:
                     buf_sim = torch.clamp(torch.max(torch.matmul(cur_unit, self.buf_units.transpose(0, 1)), dim=1).values, min=0.0)
@@ -315,6 +303,31 @@ class StreamingVisualMemoryBuffer:
                     for st in range(0, buf_len, 2048):
                         blk = torch.matmul(cur_unit, self.buf_units[st : st + 2048].transpose(0, 1))
                         buf_sim = torch.maximum(buf_sim, torch.clamp(torch.max(blk, dim=1).values, min=0.0))
+            else:
+                buf_sim = torch.zeros(m, device=device, dtype=torch.float32)
+
+            max_sim = torch.zeros(m, device=device, dtype=torch.float32)
+            if self.use_intra_frame_dedup:
+                within_sim = torch.matmul(cur_unit, cur_unit.transpose(0, 1))
+                if self.intra_frame_dedup_order == "reverse":
+                    causal_mask = torch.triu(torch.ones((m, m), device=device, dtype=torch.bool), diagonal=1)
+                elif self.intra_frame_dedup_order == "symmetric":
+                    base_nov = 1.0 - torch.clamp(buf_sim, 0.0, 1.0)
+                    base_prio = 0.45 * base_nov + 0.30 * motion + 0.25 * distinct
+                    prio_order = torch.argsort(cur_idx, stable=True)
+                    prio_order = prio_order[torch.argsort(-base_prio[prio_order], stable=True)]
+                    rank = torch.empty(m, device=device, dtype=torch.long)
+                    rank[prio_order] = torch.arange(m, device=device, dtype=torch.long)
+                    causal_mask = rank.unsqueeze(0) < rank.unsqueeze(1)
+                else:
+                    causal_mask = torch.tril(torch.ones((m, m), device=device, dtype=torch.bool), diagonal=-1)
+                within_masked = torch.where(causal_mask, within_sim, torch.full_like(within_sim, -1.0))
+                has_within = torch.any(causal_mask, dim=1)
+                max_sim = torch.clamp(within_masked.amax(dim=1), min=0.0)
+            else:
+                has_within = torch.zeros(m, device=device, dtype=torch.bool)
+
+            if has_buf:
                 max_sim = torch.maximum(max_sim, buf_sim)
                 novelty = 1.0 - torch.clamp(max_sim, 0.0, 1.0)
             else:
@@ -424,11 +437,24 @@ class StreamingVisualMemoryBuffer:
             cos_sim = cur_unit_np @ prev_mean
             motion_np = np.clip(0.5 * (1.0 - np.clip(cos_sim, -1.0, 1.0)), 0.0, 1.0).astype(np.float32)
 
+        has_buf_np = self.buf_units.shape[0] > 0
+        if has_buf_np:
+            buf_sim_np = np.clip(np.max(cur_unit_np @ self.buf_units.T, axis=1), 0.0, 1.0).astype(np.float32)
+        else:
+            buf_sim_np = np.zeros(m, dtype=np.float32)
+
         max_sim_np = np.zeros(m, dtype=np.float32)
         if self.use_intra_frame_dedup:
             within_sim = cur_unit_np @ cur_unit_np.T
             if self.intra_frame_dedup_order == "reverse":
                 causal_mask = np.triu(np.ones((m, m), dtype=bool), k=1)
+            elif self.intra_frame_dedup_order == "symmetric":
+                base_nov_np = (1.0 - np.clip(buf_sim_np, 0.0, 1.0)).astype(np.float32)
+                base_prio_np = (0.45 * base_nov_np + 0.30 * motion_np + 0.25 * distinct_np).astype(np.float32)
+                prio_order_np = np.lexsort((cur_idx_np, -base_prio_np))
+                rank_np = np.empty(m, dtype=np.int64)
+                rank_np[prio_order_np] = np.arange(m, dtype=np.int64)
+                causal_mask = rank_np[None, :] < rank_np[:, None]
             else:
                 causal_mask = np.tril(np.ones((m, m), dtype=bool), k=-1)
             within_masked = np.where(causal_mask, within_sim, -1.0)
@@ -438,9 +464,8 @@ class StreamingVisualMemoryBuffer:
         else:
             has_within = np.zeros(m, dtype=bool)
 
-        if self.buf_units.shape[0] > 0:
-            buf_sim = np.clip(np.max(cur_unit_np @ self.buf_units.T, axis=1), 0.0, 1.0)
-            max_sim_np = np.maximum(max_sim_np, buf_sim)
+        if has_buf_np:
+            max_sim_np = np.maximum(max_sim_np, buf_sim_np)
             novelty_np = (1.0 - np.clip(max_sim_np, 0.0, 1.0)).astype(np.float32)
         else:
             first_nov = 0.5 if self.use_neutral_frame0 else 1.0
