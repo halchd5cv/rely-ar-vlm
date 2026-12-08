@@ -30,8 +30,13 @@ if [ -f "$DEV_MANIFEST_512F" ]; then
   EXCLUDE_LIST="$HIST_EXCLUDE,$DEV_MANIFEST_512F"
 fi
 
-if [ ! -f "$BLIND_MANIFEST" ]; then
+if [ ! -s "$BLIND_MANIFEST" ]; then
   echo "=== [Run 39 Step 1] Building zero-leakage independent long-video manifest (512f, max_videos=$MAX_VIDEOS) ==="
+  if [ ! -d "$VIDEO_DIR" ] || ! find "$VIDEO_DIR" -type f \( -name "*.mp4" -o -name "*.mkv" -o -name "*.webm" -o -name "*.avi" -o -name "*.mov" \) -print -quit | grep -q .; then
+    echo "[Run 39][error] No video files found under VIDEO_DIR=$VIDEO_DIR."
+    echo "Hint: check where Video-MME videos/archives live (e.g. find /root/autodl-tmp -maxdepth 4 -name '*.mp4' -o -name 'videos_chunked*'), then rerun with VIDEO_DIR=/path/to/videos bash scripts/run_blind_long_512f_run39_autodl.sh"
+    exit 1
+  fi
   PREP_ARGS=(
     --video-dir "$VIDEO_DIR"
     --duration long
