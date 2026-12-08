@@ -1,0 +1,92 @@
+# 正式资源匹配协议与少量开发视频校准方案（2026-12-08）
+
+> **目的**：落实 [研究方向](../../研究方向.md) 与 [纠错记录](../../纠错记录.md)（第 89 进展、第 93、94 进展、第 95 项）对三大 CCF-A 基线（`STC`、`Video-MemComp`、`FluxMem`）的正式资源对齐要求：先在不看准确率的前提下，用预先固定的少量开发视频校准原生参数，再按预注册判据判定各基线是否进入同资源上限比较组。
+
+---
+
+## 1. 固定可比前提与计时边界
+
+1. **统一输入与推理环境**：
+   - 模型：`Qwen2.5-VL-7B-Instruct`（`bfloat16`），校准与资源匹配阶段统一使用 `attn_implementation=sdpa`（保证 `Video-MemComp` / `merge_with_logw` 等 4D 加性掩码路径可用；最终冻结前单独完成 `FlashAttention-2` 实测验收）。
+   - 输入入口：原生 `videos` 接口、相同有序抽帧清单、相同 ChatML 模板与 MCQA 选项 logits 评分（`extract_option_choice`），每组独立进程运行。
+2. **统一审计与计时边界（#89 进展）**：
+   - `eval_native_videos.py` 已将 `_compute_input_sha256_16`、`_compute_kept_indices_sha256_16` 与 `kept_indices` 序列化移至 `forward_ms` 与 `wall_ms` 计时区间之外，并在 `summary.json` 中显式记录 `audit_timing_scope="outside_wall_and_forward"`、`compute_audit_hashes`、`save_kept_indices`、`torch_version` 与 `transformers_version`。
+   - **禁止事后估算扣时**；带 profiler 的模块分解运行与无 profiler 的正式交错重复测时严格分置。
+
+---
+
+## 2. 资源计量口径（#93 & #95）
+
+1. **区分名义比例、逐题数量与跨题均值（#95）**：
+   - 必须同时报告名义参数（`budget_ratio` / `token_cap`）、逐题实际保留视觉 token 数 `kept_vis_tokens`（及 `total_vis_tokens`）与跨题均值 `mean_kept_vis_tokens`。
+   - 例：`128f @ 0.25` 下，`total_vis_tokens` 在 90 题为 `3840`（留 `960`）、在 6 题为 `3200`（留 `800`），跨题均值才是 `950.0`。
+2. **区分“最终 KV 上限”与“全过程瞬时峰值”（#93）**：
+   - **最终总 KV 占用（`final_kv_mib`）**：预填充结束后 `past_key_values` 全部 28 层的实际字节数。在 `Qwen2.5-VL-7B-Instruct`（`bfloat16`，28 层、4 KV heads、`head_dim=128`）上，单 token 全层 KV 固定占 `28 × 2 × 4 × 128 × 2 = 57,344 B = 56 KiB ≈ 0.0546875 MiB`。
+   - **过程瞬时/峰值资源（`max_layer_kv_len` & `peak_gpu_mib`）**：分块或层级压缩方法（如 `Video-MemComp`）在视频块末尾可能瞬时超过每层配额，`max_layer_kv_len` 与 `peak_gpu_mib` 单独记录并置为取舍约束，不与 `final_kv_mib` 混为一谈。
+3. **为何 `110.04 MiB` 不能直接当作逐题硬上限**：
+   - 候选 `StreamingZeroProbe_spatial2x2_merge_only` 在 `512f cap1900` 上每题严格保留 `1900` 视觉 token，但因各题文本提示长度不同，`final_kv_mib` 分布在 **`[108.06, 115.99] MiB`**，均值为 **`110.04 MiB`**。因此资源上限必须按**同题目逐题配对参照**（逐题 `Δkv_mib = arm_kv_mib - ref_kv_mib` 与跨题均值 `mean_kv_mib`）定义。
+
+---
+
+## 3. 候选参照档位与正式匹配判据
+
+### 3.1 候选参照档位（基于当前保留主候选 `StreamingZeroProbe_spatial2x2_merge_only`）
+
+| 档位 | 目标用途 | `total_vis_tokens` 分布 | 候选 `kept_vis_tokens` | 候选 `final_kv_mib`（min / mean / max） |
+|---|---|---|---|---|
+| **`512f cap1900`** | **主档位（优先完成）** | `12800`（6q）/ `15360`（90q） | `1900`（逐题固定） | `108.06 / 110.04 / 115.99 MiB` |
+| **`128f @ 0.25`** | 补充对照（低预算） | `3200`（6q）/ `3840`（90q） | `800` / `960`（均值 `950.0`） | `48.45 / 58.09 / 64.59 MiB` |
+| **`128f @ 0.50`** | 补充对照（中预算） | `3200`（6q）/ `3840`（90q） | `1600` / `1920`（均值 `1900.0`） | `92.20 / 110.04 / 117.09 MiB` |
+
+### 3.2 预注册匹配分级判据（与 `calibrate_resource_protocol.py` 完全一致）
+
+在相同 `(video_id, question_id)` 集合上，设容差参数为 `kv_tol_mib = 2.0 MiB`（约合 `36.6` 个全层 token 文本/余量缓冲）、相对带宽 `band_pct = 5%`（`0.05`）：
+
+- **`strict_matched`（严格匹配）**：
+  `arm_mean_kv_mib <= ref_mean_kv_mib` **且** `max_i (arm_kv_mib[i] - ref_kv_mib[i]) <= +2.0 MiB` **且** `arm_mean_kv_mib >= ref_mean_kv_mib × (1 - 0.05)`。
+- **`under_budget`（低于候选预算）**：
+  `arm_mean_kv_mib < ref_mean_kv_mib × (1 - 0.05)` **且** `max_i (arm_kv_mib[i] - ref_kv_mib[i]) <= +2.0 MiB`（若某基线实际更省资源，可保留为严格省预算对照，但汇报时注明实际更低资源占用）。
+- **`band_matched`（±5% 带宽近似匹配）**：
+  未满足前两项（例如局部单题超出 `+2.0 MiB` 或均值略高于参照 `<= 5%`），但 `|arm_mean_kv_mib - ref_mean_kv_mib| / ref_mean_kv_mib <= 0.05`。进入对比表时必须显式标注 `Δkv_mib` 与 `Δkept_vis`。
+- **`unmatched_over_budget`（未匹配 / 超预算对照）**：
+  `arm_mean_kv_mib > ref_mean_kv_mib × (1 + 0.05)`。**严禁通过未经说明的额外硬截断冒充原方法凑进上限**；应保留原算法机制，将其明确列为**资源不匹配原生对照（Unmatched Native Control）**，在三维 Pareto 曲线中如实汇报资源与准确率取舍，且不得宣称“已完成同上限超越”。
+
+> **现有 Stage 2 摸底归类预览（96 题，待校准网格补跑）**：
+> - `STC (gaussian, token_cap=1900, 512f)`：`kept=1900.0`，`kv=110.04 MiB` → 预计 `strict_matched`。
+> - `VideoMemComp (kv_budget_per_layer=1900, 512f)`：`kept=2007.4`，`kv=115.91 MiB`（相对 `110.04 MiB` 偏高 `+5.34%`）→ 属于 `unmatched_over_budget`，需下调 `kv_budget_per_layer` 校准。
+> - `FluxMem (compact 4/12/0.50, 512f)`：`kept=4855.3`，`kv=271.66 MiB`（`+146.87%`）→ `unmatched_over_budget`，需测试原生更紧凑参数组合是否能进入目标范围。
+
+---
+
+## 4. 预注册 4 视频开发校准子集与原生参数网格
+
+### 4.1 固定 4 视频校准集（共 12 题）
+
+从已有 32 个开发视频中，**仅依据视觉输入形状（`total_vis_tokens`）与提示文本长度（`txt_chars`）覆盖边界**，事先固定以下 4 个视频（**严禁按准确率挑选视频或参数**）：
+
+| `video_id` | 覆盖类型 | `512f total_vis`（`128f`） | 提示文本字符数范围 | 候选 `512f` 参考 `kv_mib` |
+|---|---|---:|---:|---:|
+| `7tLtu3QT2OI` | 较小视觉网格 + 中长文本 | `12800`（`3200`） | `84..402` | `108.66..112.16 MiB` |
+| `1wzgMHrkrys` | 标准视觉网格 + 最短文本（KV 下界） | `15360`（`3840`） | `118..139` | `108.77..109.05 MiB` |
+| `1O1TfTrEnss` | 标准视觉网格 + 中位文本 | `15360`（`3840`） | `159..335` | `109.48..111.02 MiB` |
+| `2LDriAWltwM` | 标准视觉网格 + 最长文本（KV 上界） | `15360`（`3840`） | `193..739` | `109.59..115.99 MiB` |
+
+### 4.2 各基线原生校准参数网格
+
+校准脚本 `research/visual_memory/calibrate_resource_protocol.py` **屏蔽全部准确率与预测字段**（`correct` / `acc` / `pred` 不进入输出与选型逻辑），仅输出资源指标与匹配分级：
+
+1. **`STC`**：保留已验证的 `--token-cap 1900`（`512f`）、`--budget-ratio 0.25`（`128f`）与 `--budget-ratio 0.50`（`128f`）；在 4 视频子集上仅做计时边界核对。
+2. **`Video-MemComp`**（固定原生 `drop_threshold=0.5, in_frame_threshold=0.75, budget_strategy=tri_hybrid`）：
+   - `512f cap1900` 校准：`--kv-budget-per-layer ∈ {1650, 1750, 1800, 1850}`（因尾部文本与块边界追加约 `~100` token，预计 `1750–1800` 附近可使最终 `kv_mib` 落入 `<= 110.04 MiB`）。
+   - `128f @ 0.25` 校准：`--kv-budget-per-layer ∈ {750, 800, 850, 900}`。
+   - `128f @ 0.50` 校准：`--kv-budget-per-layer ∈ {1700, 1750, 1800, 1850}`。
+3. **`FluxMem`**（仅使用官方 `FluxMem` 类的原生参数 `short_frames`、`medium_frames` 与 `pair_sim_threshold`，注：`eval_fluxmem.py` 中 `pair_distance_threshold = 1.0 - pair_sim_threshold`，因此**调低 `pair_sim_threshold` 会增大允许合并距离、增强压缩**）：
+   - 原生校准网格：`(short=2, medium=6, pair_sim=0.35)`、`(short=2, medium=4, pair_sim=0.25)`、`(short=1, medium=2, pair_sim=0.15)`。
+   - 同时保留官方默认 `(8, 32, Otsu)` 与已跑紧凑 `(4, 12, 0.50)` 作为原生曲线点。若上述最紧原生组合仍超过 `+5%`（`> 115.54 MiB`），则直接认定 `FluxMem` 在该预算下属 `unmatched_over_budget` 原生对照，不额外强行裁剪其源码。
+
+### 4.3 校准选型与后续执行顺序
+
+1. 优先在云端运行 `scripts/run_resource_calibration_autodl.sh`（默认先跑 `512f` 4 视频 12 题网格，耗时极短；如需同步校准 `128f`，可设 `RUN_128F_CAL=1`）。
+2. 从 `CALIBRATION_REPORT.md` 中按以下纯资源优先级选出各基线的正式配置：
+   `strict_matched`（均值最接近 `ref_mean_kv_mib`） > `band_matched`（`|Δkv_mib|` 最小） > `under_budget`（均值最接近 `ref_mean_kv_mib`） > 声明为 `unmatched_over_budget`（保留原生曲线）。
+3. 选定配置写回实验日志后，再按顺序补跑缺失的 96 题完整对照（先 `512f cap1900` 缺项，再 `128f @ 0.25 / 0.50` 缺项），随后进入模块级 Profile 与有条件合并向量化。

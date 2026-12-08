@@ -561,8 +561,7 @@ def _run_native_videos_forward(
                 "kept_vis_tokens": kept_vis_count,
                 "num_tgrids": int(num_tgrids),
                 "kept_per_tgrid": kept_per_tgrid,
-                "kept_indices": [int(x) for x in kept_np_trace.tolist()] if kept_np_trace is not None else None,
-                "kept_indices_sha256_16": _compute_kept_indices_sha256_16(kept_np_trace),
+                "kept_indices_np": kept_np_trace,
                 "vit_ms": float(vit_ms),
                 "select_ms": float(select_ms),
                 "merge_ms": float(merge_ms),
@@ -589,6 +588,7 @@ def evaluate_native_videos_items(
     spatial_block_size: int = 0,
     intra_frame_dedup_order: str = "forward",
     save_kept_indices: bool = False,
+    compute_audit_hashes: bool = True,
     use_submods: bool = True,
     load_pil_frames: bool = True,
     dtype: Any = None,
@@ -672,7 +672,6 @@ def evaluate_native_videos_items(
             input_ids = inputs["input_ids"]
             input_seq_len = int(input_ids.shape[1])
             total_vis_tokens = _count_visual_tokens(input_ids, getattr(model, "config", None), tokenizer)
-            input_sha256_16 = _compute_input_sha256_16(inputs)
 
             if has_cuda:
                 torch.cuda.synchronize()
@@ -719,6 +718,7 @@ def evaluate_native_videos_items(
                 if has_cuda
                 else 0.0
             )
+            input_sha256_16 = _compute_input_sha256_16(inputs) if compute_audit_hashes else None
             kv_bytes, kv_layers = _measure_kv_cache_bytes(getattr(outputs, "past_key_values", None))
             kv_mib = float(kv_bytes / (1024.0 * 1024.0))
 
@@ -734,10 +734,17 @@ def evaluate_native_videos_items(
             prefill_ms = float(n_stats.get("prefill_ms", 0.0))
             num_tgrids = int(n_stats.get("num_tgrids", 0))
             kept_per_tgrid = [int(x) for x in (n_stats.get("kept_per_tgrid") or [])]
-            kept_indices_trace = n_stats.get("kept_indices")
-            kept_indices_sha256_16 = n_stats.get("kept_indices_sha256_16")
-            if kept_indices_sha256_16 is None and kept_indices_trace is not None:
-                kept_indices_sha256_16 = _compute_kept_indices_sha256_16(kept_indices_trace)
+            kept_raw = n_stats.get("kept_indices_np")
+            if kept_raw is None:
+                kept_raw = n_stats.get("kept_indices")
+            kept_indices_sha256_16 = n_stats.get("kept_indices_sha256_16") if compute_audit_hashes else None
+            if kept_indices_sha256_16 is None and compute_audit_hashes and kept_raw is not None:
+                kept_indices_sha256_16 = _compute_kept_indices_sha256_16(kept_raw)
+            kept_indices_list = (
+                [int(x) for x in np.asarray(kept_raw, dtype=np.int64).tolist()]
+                if (save_kept_indices and kept_raw is not None)
+                else None
+            )
             merged_dropped_tokens = int(n_stats.get("merged_dropped_tokens", 0))
             mean_anchor_weight = float(n_stats.get("mean_anchor_weight", 1.0))
             max_anchor_weight = float(n_stats.get("max_anchor_weight", 1.0))
@@ -806,7 +813,7 @@ def evaluate_native_videos_items(
                     "intra_frame_dedup_order": str(intra_frame_dedup_order),
                     "input_sha256_16": input_sha256_16,
                     "kept_indices_sha256_16": kept_indices_sha256_16,
-                    **({"kept_indices": [int(x) for x in kept_indices_trace]} if (save_kept_indices and kept_indices_trace is not None) else {}),
+                    **({"kept_indices": kept_indices_list} if kept_indices_list is not None else {}),
                 }
             )
             if idx % 16 == 0 or idx == total_items:
@@ -847,6 +854,9 @@ def evaluate_native_videos_items(
         "decay": float(decay),
         "spatial_block_size": int(spatial_block_size),
         "intra_frame_dedup_order": str(intra_frame_dedup_order),
+        "audit_timing_scope": "outside_wall_and_forward",
+        "compute_audit_hashes": bool(compute_audit_hashes),
+        "save_kept_indices": bool(save_kept_indices),
     }
     return records, summary
 
@@ -1078,6 +1088,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Persist full per-question kept_indices list in predictions.jsonl",
     )
     parser.add_argument(
+        "--no-audit-hashes",
+        action="store_true",
+        help="Disable per-question input_sha256_16 and kept_indices_sha256_16 computation",
+    )
+    parser.add_argument(
         "--merge-mode",
         choices=list(VALID_MERGE_MODES),
         default="hard_drop",
@@ -1115,6 +1130,7 @@ def main(argv: list[str] | None = None) -> int:
             spatial_block_size=int(args.spatial_block_size),
             intra_frame_dedup_order=str(args.intra_frame_dedup_order),
             save_kept_indices=bool(args.save_kept_indices),
+            compute_audit_hashes=not bool(args.no_audit_hashes),
             use_submods=False,
             load_pil_frames=False,
         )
@@ -1126,6 +1142,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.manifest is None or not args.manifest.is_file():
         raise FileNotFoundError(f"Cloud mode requires an existing --manifest JSONL, got {args.manifest!r}")
 
+    import transformers
     from transformers import AutoProcessor
 
     try:
@@ -1175,6 +1192,7 @@ def main(argv: list[str] | None = None) -> int:
         spatial_block_size=int(args.spatial_block_size),
         intra_frame_dedup_order=str(args.intra_frame_dedup_order),
         save_kept_indices=bool(args.save_kept_indices),
+        compute_audit_hashes=not bool(args.no_audit_hashes),
         use_submods=True,
         load_pil_frames=True,
         dtype=torch_dtype,
@@ -1185,6 +1203,8 @@ def main(argv: list[str] | None = None) -> int:
     summary["attn_impl"] = args.attn_impl
     summary["manifest"] = str(args.manifest)
     summary["manifest_sha256"] = manifest_sha256
+    summary["torch_version"] = getattr(torch, "__version__", None)
+    summary["transformers_version"] = getattr(transformers, "__version__", None)
     summary["rely_commit"] = _git_head_short(REPO_ROOT)
 
     _write_outputs(out_dir=args.out_dir, records=records, summary=summary)

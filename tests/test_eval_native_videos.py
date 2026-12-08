@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -14,6 +15,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from research.visual_memory import eval_native_videos as eval_native_videos_mod  # noqa: E402
 from research.visual_memory.compare_runs import compare_prediction_files  # noqa: E402
 from research.visual_memory.eval_native_videos import (  # noqa: E402
     _build_dry_run_components,
@@ -562,3 +564,57 @@ def test_symmetric_dedup_cli_dry_run_save_kept_indices_and_compare(tmp_path: Pat
     )
     assert report["num_questions"] == 6
     assert "StreamingZeroProbe_spatial2x2_symdedup_merge_only_vs_StreamingZeroProbe_spatial2x2_merge_only" in report["comparisons"]
+
+
+def test_audit_hash_runs_outside_wall_and_forward_timing(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    model, processor, items = _build_dry_run_components(num_frames=16)
+    events: list[str] = []
+    orig_forward = model.forward
+    orig_hash = eval_native_videos_mod._compute_input_sha256_16
+
+    def timed_forward(**kwargs: Any) -> Any:
+        events.append("forward")
+        return orig_forward(**kwargs)
+
+    def slow_hash(inputs: dict[str, Any]) -> str:
+        events.append("audit_hash")
+        time.sleep(0.045)
+        return orig_hash(inputs)
+
+    model.forward = timed_forward  # type: ignore[method-assign]
+    monkeypatch.setattr(eval_native_videos_mod, "_compute_input_sha256_16", slow_hash)
+
+    records, summary = evaluate_native_videos_items(
+        items=items[:1],
+        model=model,
+        processor=processor,
+        method="StreamingZeroProbe",
+        budget_ratio=0.25,
+        use_submods=False,
+        load_pil_frames=False,
+    )
+    assert events == ["forward", "audit_hash"]
+    assert records[0]["wall_ms"] < 40.0
+    assert records[0]["forward_ms"] < 40.0
+    assert isinstance(records[0]["input_sha256_16"], str) and len(records[0]["input_sha256_16"]) == 16
+    assert summary["audit_timing_scope"] == "outside_wall_and_forward"
+    assert summary["compute_audit_hashes"] is True
+    assert summary["save_kept_indices"] is False
+
+    no_hash_dir = tmp_path / "no_hashes"
+    assert eval_native_videos_main(
+        [
+            "--mode", "dry-run",
+            "--method", "StreamingZeroProbe",
+            "--budget-ratio", "0.25",
+            "--max-samples", "1",
+            "--no-audit-hashes",
+            "--out-dir", str(no_hash_dir),
+        ]
+    ) == 0
+    no_hash_summary = json.loads((no_hash_dir / "summary.json").read_text(encoding="utf-8"))
+    no_hash_row = json.loads((no_hash_dir / "predictions.jsonl").read_text(encoding="utf-8").splitlines()[0])
+    assert no_hash_summary["compute_audit_hashes"] is False
+    assert no_hash_summary["audit_timing_scope"] == "outside_wall_and_forward"
+    assert no_hash_row["input_sha256_16"] is None
+    assert no_hash_row["kept_indices_sha256_16"] is None
