@@ -60,3 +60,10 @@
 - **主检验族（预登记）**：主档 **`512f`** 下唯一候选对三大基线（`STC`、`Video-MemComp`、`FluxMem`）的 **3 项**按视频簇配对检验：
   - 配对准确率差（Mean ΔAcc）、按视频整簇 Bootstrap 95% CI（`n_boot=2000`）、双向置换检验 `p` 值、Holm-Bonferroni 校正 `p` 值与 McNemar 检验。
 - **盲测纪律**：在独立集上按实测最终 KV 重新计算资源匹配等级（`strict` / `band` / `unmatched`）并报告准确率—延时—显存三维 Pareto 取舍；盲测结果一经产出即如实归档，**严禁根据盲测结果回调任何阈值、选择器或预算参数**。
+
+---
+
+## 7. 结项记录（Run 39 一次性盲测结果）
+
+- 本冻结协议已于 Run 39（提交 `c735419`）完成一次性独立长视频盲测（`60 videos / 180 questions`，零泄漏排除 116 个历史视频）。
+- 实测结果：`Candidate 53.3% (96/180)` vs `STC 54.4% (98/180, Holm p=1.0000)`、`VideoMemComp 56.7% (102/180, Holm p=1.0000)`、`FluxMem 53.9% (97/180, Holm p=1.0000)`；**未确认准确率超越，严格遵守纪律未回调任何参数，本冻结协议及 Cycle 1 正式归档封存**（详表见 [BLIND_SUMMARY.md](../../research/results/baselines_2026/blind_long_512f_run39/summary/BLIND_SUMMARY.md)）。

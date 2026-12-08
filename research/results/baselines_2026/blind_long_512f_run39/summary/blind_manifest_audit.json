@@ -1,0 +1,8 @@
+{
+  "blind_manifest": "/root/autodl-tmp/datasets/videomme_blind_long_512f_run39.jsonl",
+  "blind_manifest_sha256": "3524de4f52479c35d334b845e07a4c526120dd61a1721a10f4c693be06b22f43",
+  "num_excluded_history_videos": 116,
+  "num_blind_videos": 60,
+  "num_blind_questions": 180,
+  "overlap_count": 0
+}

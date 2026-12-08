@@ -1317,3 +1317,30 @@
 | `FluxMem` | `3` | `2767.5 (201.4) [2634.1–2978.1]` | `3454.7 (168.9) [3283.4–3665.1]` | `19436.9` | `100.12 / 123.59` | `0 / 0.000000` |
 
 - **延时对比结论**：在无诊断正式条件下，冻结候选（`2208.8 ms` 前向中位数）较 `FluxMem`（`2767.5 ms`）前向快 **`1.25×`**，较 `VideoMemComp`（`5822.8 ms`）前向快 **`2.64×`**，较开启 ViT 特征缓存复用的 `STC`（`1298.0 ms`）慢 `+910.8 ms`。
+
+---
+
+## Run 39（2026-12-08，`c735419`）：独立长视频一次性盲测确认（60 视频 / 180 题，Cycle 1 结项）
+
+- **零泄漏盲测集**：`60 videos / 180 questions`，严格排除全部 `116` 个历史试点、开发与诊断视频（`overlap_count = 0`），清单 SHA-256 `3524de4f52479c35d334b845e07a4c526120dd61a1721a10f4c693be06b22f43`。完整归档见 [BLIND_SUMMARY.md](../../research/results/baselines_2026/blind_long_512f_run39/summary/BLIND_SUMMARY.md)、[blind_manifest_audit.json](../../research/results/baselines_2026/blind_long_512f_run39/summary/blind_manifest_audit.json) 与 [compare_blind_512f.json](../../research/results/baselines_2026/blind_long_512f_run39/summary/compare_blind_512f.json)。
+
+### A. 四方法准确率、独立集资源重分级与实测耗时
+
+| 方法 | 正确数 / 总题数（Acc） | Mean Kept Vis | Mean KV (MiB) | ΔKV vs Cand | Resource Tier | Forward (ms) | Wall (ms) | Peak GPU (MiB) |
+|---|---:|---:|---:|---:|---|---:|---:|---:|
+| `Candidate` | `96 / 180 (53.3%)` | `1900.0` | `110.43` | `+0.00%` | `reference` | `2235.8` | `2914.4` | `19413.0` |
+| `STC` | `98 / 180 (54.4%)` | `1900.0` | `110.43` | `+0.00%` | `strict_matched` | `1325.6` | `2009.4` | `19415.1` |
+| `VideoMemComp` | `102 / 180 (56.7%)` | `1871.3` | `108.86` | `-1.42%` | `strict_matched` | `5890.5` | `6575.7` | `19423.8` |
+| `FluxMem` | `97 / 180 (53.9%)` | `2223.1` | `128.10` | `+16.00%` | `unmatched_over_budget` | `2851.6` | `3540.0` | `19875.4` |
+
+### B. 预登记主检验族配对检验（Holm-Bonferroni 校正）
+
+| 对比（`StreamingZeroProbe_spatial2x2_merge_only` @ 0.125） | Mean ΔAcc | 95% Bootstrap CI | Perm. p | Holm p | McNemar (`n10/n01`, p) |
+|---|---:|---|---:|---:|---:|
+| vs `STC` | `-0.011` | `[-0.072, +0.050]` | `0.8608` | `1.0000` | `16 / 18, p=0.8642` |
+| vs `VideoMemComp` | `-0.033` | `[-0.106, +0.033]` | `0.4453` | `1.0000` | `18 / 24, p=0.4408` |
+| vs `FluxMem` | `-0.006` | `[-0.067, +0.056]` | `1.0000` | `1.0000` | `14 / 15, p=1.0000` |
+
+### C. Cycle 1 结项结论
+- 在排除 116 个历史视频后的 60 个独立长视频（180 题）上，开发集（32 视频）中 `Candidate` 对三大基线的准确率优势**未能复现**（`VideoMemComp 56.7%` > `STC 54.4%` > `FluxMem 53.9%` > `Candidate 53.3%`，三组 Holm 校正后均 `p = 1.0000`）。
+- 严格遵守预注册盲测纪律，**不根据盲测结果回调任何参数**，Cycle 1（Blind Zero-Probe 空间选择线）正式结项并完整封存；后续所有新方法设计作为 Cycle 2（新开发周期）展开。
