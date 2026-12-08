@@ -197,6 +197,8 @@ def evaluate_resource_match(
         "delta_kv_mib_min": float(np.min(delta_kv)),
         "delta_kv_mib_mean": float(np.mean(delta_kv)),
         "delta_kv_mib_max": max_delta_kv,
+        "num_questions_over_kv_tol": int(np.sum(delta_kv > float(kv_tol_mib))),
+        "num_videos_over_kv_tol": len({k[0] for k, d in zip(keys, delta_kv) if d > float(kv_tol_mib)}),
         "rel_kv_diff": float(rel_kv_diff),
         "arm_max_layer_kv_len_mean": float(np.mean(max_layer_vals)) if max_layer_vals else None,
         "arm_max_layer_kv_len_max": int(max(max_layer_vals)) if max_layer_vals else None,
@@ -254,8 +256,8 @@ def render_calibration_markdown(report: dict[str, Any]) -> str:
         f"> Reference: `{report['ref_predictions_path']}` | "
         f"`kv_tol_mib={report['kv_tol_mib']:.2f}` | `band_pct={report['band_pct']:.1%}`",
         "",
-        "| Arm | Q / V | Kept Vis (min / mean / max) | Ref Vis Mean | Final KV MiB (min / mean / max) | ΔKV mean / max (MiB) | Rel KV | Max Layer KV | Peak GPU (MiB) | Fwd / Wall (ms) | Status |",
-        "|---|---:|---|---:|---|---|---:|---:|---:|---:|---|",
+        "| Arm | Q / V | Kept Vis (min / mean / max) | Ref Vis Mean | Final KV MiB (min / mean / max) | ΔKV mean / max (MiB) | Over-tol Q / V | Rel KV | Final Max-Layer KV | Peak GPU (MiB) | Fwd / Wall (ms) | Status |",
+        "|---|---:|---|---:|---|---|---:|---:|---:|---:|---:|---|",
     ]
     for arm in report["arms"]:
         max_layer_str = (
@@ -269,6 +271,7 @@ def render_calibration_markdown(report: dict[str, Any]) -> str:
             f"`{arm['ref_kept_vis_mean']:.1f}` | "
             f"`{arm['arm_kv_mib_min']:.2f} / {arm['arm_kv_mib_mean']:.2f} / {arm['arm_kv_mib_max']:.2f}` | "
             f"`{arm['delta_kv_mib_mean']:+.2f} / {arm['delta_kv_mib_max']:+.2f}` | "
+            f"`{arm['num_questions_over_kv_tol']} / {arm['num_videos_over_kv_tol']}` | "
             f"`{arm['rel_kv_diff']:+.2%}` | "
             f"`{max_layer_str}` | "
             f"`{arm['arm_max_peak_gpu_mib']:.1f}` | "
