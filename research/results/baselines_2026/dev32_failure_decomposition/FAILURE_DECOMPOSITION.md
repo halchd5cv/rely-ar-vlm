@@ -1,5 +1,7 @@
 # Dev32 (96q, 512f) Evidence-Bounded Failure Decomposition
 
+> 审计说明：以下分类键为预测差异代理，保留用于追溯。selection_loss不是已验证关键证据丢失；merge_pollution_verified仅表示合并相关预测退化，未证明语义污染。需帧/区域证据与控制实验才能作机制归因。
+
 - Scope: `32 dev videos / 96 questions` (zero Run 39 blind data used)
 
 ## 1. Method Correctness Overview (Same 96q Dev Set)
