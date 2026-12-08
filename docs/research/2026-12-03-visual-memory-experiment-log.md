@@ -1117,4 +1117,46 @@
   - 选定 **`flux_s4_m8_sim045`**：`kept 1257 / 1753.3 / 2062`，`kv 74.70 / 102.44 / 121.30 MiB`，`ΔKV mean/max = -4.74 / +16.41 MiB`（`-4.42%`，`4/12` 题 / `2/4` 视频超 `+2 MiB`），判级 **`band_matched`**（`17589.8 MiB`，`641.1 / 781.8 ms`）。
 - **冻结与单次全量约定**：以上两档均为 12 题均值 `band_matched`（非逐题硬上限）；下一步通过 `scripts/run_fluxmem_128f_full96_autodl.sh` 在全量 96 题上各跑一次并直接按实测重新判级，不再回调参数，随后转入优先级 3（模块级 Profile 与有条件合并向量化）。
 
+---
+
+## Run 32 · 优先级 2 收官（`FluxMem 128f` 两档单次全量 96 题与三档 × 三大基线开发集总表，2026-12-08）
+
+提交 `a05fb0a`，运行 `scripts/run_fluxmem_128f_full96_autodl.sh`（`bfloat16`、`attn_impl=sdpa`），归档于 [fluxmem_128f_full96](../../research/results/baselines_2026/fluxmem_128f_full96/flux_128f025_s2_m4_sim036/PAIRED_3CORE_BASELINES.md)。两组均通过 `96` 唯一 `(video_id, question_id)` 键、`32` 视频、`non_finite_count = 0`、全量资源审计与 `compare_runs` 零误差复算：
+
+### A. Run 32 新增两组全量 96 题结果与统一配对检验
+- **`flux_128f025_s2_m4_sim036`**（`128f @ 0.25`, `short=2, medium=4, pair_sim=0.36`）：
+  - **资源**：`kept 578 / 1066.5 / 1577`，`kv 37.24 / 64.46 / 92.75 MiB`，`ΔKV mean/max = +6.37 / +33.74 MiB`（`+10.97%`，`62/96` 题 / `22/32` 视频超 `+2 MiB`）→ 全量实测降级为 **`unmatched_over_budget`**（按协议不回调参数）。
+  - **准确率与耗时**：`39 / 96`（`18322.0 MiB`，`519.9 / 635.8 ms`）。
+  - **统一 `128f @ 0.25` 三基线 Holm 表（[PAIRED_3CORE_BASELINES.md](../../research/results/baselines_2026/fluxmem_128f_full96/flux_128f025_s2_m4_sim036/PAIRED_3CORE_BASELINES.md)）**：
+    - vs `STC`（`strict_matched`）：`+0.052`（95% CI `[-0.021, +0.135]`，Perm `p=0.3071`，Holm `p=0.6141`，McNemar `10/5, p=0.3018`）
+    - vs `VideoMemComp kv800`（`band_matched`）：`+0.010`（95% CI `[-0.052, +0.073]`，Perm `p=1.0000`，Holm `p=1.0000`，McNemar `5/4, p=1.0000`）
+    - vs `FluxMem`（`unmatched_over_budget`）：`+0.083`（95% CI `[+0.031, +0.135]`，Perm `p=0.0067`，Holm `p=0.0201`，McNemar `8/0, p=0.0078`）
+- **`flux_128f050_s4_m8_sim045`**（`128f @ 0.50`, `short=4, medium=8, pair_sim=0.45`）：
+  - **资源**：`kept 1238 / 1924.0 / 2423`，`kv 73.28 / 111.35 / 137.98 MiB`，`ΔKV mean/max = +1.31 / +27.51 MiB`（`+1.19%`，`52/96` 题 / `20/32` 视频超 `+2 MiB`）→ 保持 **`band_matched`**（均值带宽匹配，非逐题硬上限）。
+  - **准确率与耗时**：`45 / 96`（`19831.2 MiB`，`604.3 / 725.6 ms`）。
+  - **统一 `128f @ 0.50` 三基线 Holm 表（[PAIRED_3CORE_BASELINES.md](../../research/results/baselines_2026/fluxmem_128f_full96/flux_128f050_s4_m8_sim045/PAIRED_3CORE_BASELINES.md)）**：
+    - vs `STC`（`strict_matched`）：`-0.010`（95% CI `[-0.062, +0.042]`，Perm `p=1.0000`，Holm `p=1.0000`，McNemar `4/5, p=1.0000`）
+    - vs `VideoMemComp kv1850`（`band_matched`）：`+0.021`（95% CI `[-0.031, +0.083]`，Perm `p=0.7577`，Holm `p=1.0000`，McNemar `4/2, p=0.6875`）
+    - vs `FluxMem`（`band_matched`）：`+0.031`（95% CI `[-0.021, +0.083]`，Perm `p=0.4467`，Holm `p=1.0000`，McNemar `6/3, p=0.5078`）
+
+### B. 优先级 2 收官总表（32 开发视频 / 96 题，含资源判级，非独立盲测结论）
+
+| 档位 | 方法（配置） | Correct / 96 | Kept Vis 均值 | Final KV 均值 (MiB) | 资源判级（vs 同档候选） | Fwd / Wall (ms) |
+|---|---|---:|---:|---:|---|---:|
+| **`512f cap1900`** | **我方候选**（`spatial2x2_merge_only`） | **52 / 96** | `1900.0` | `110.04` | `reference` | `2275.8 / 3014.0` |
+| `512f cap1900` | `STC`（`gaussian, cap=1900`） | `48 / 96` | `1900.0` | `110.04` | `strict_matched`（`+0.00/+0.00`） | `1351.8 / 1941.9` |
+| `512f cap1900` | `VideoMemComp`（`kv=1750`） | `40 / 96` | `1857.4` | `107.71` | `strict_matched`（`-2.33/+1.75`） | `4160.2 / 4716.1` |
+| `512f cap1900` | `FluxMem`（`2,4,0.32`） | `45 / 96` | `2421.4` | `138.55` | `unmatched_over_budget`（`+25.91%`, `71/24`） | `2003.0 / 2543.4` |
+| **`128f @ 0.25`** | **我方候选**（`spatial2x2_merge_only`） | **47 / 96** | `950.0` | `58.09` | `reference` | `570.2 / 736.3` |
+| `128f @ 0.25` | `STC`（`gaussian, 0.25`） | `42 / 96` | `948.0` | `57.98` | `strict_matched`（`-0.11/+0.00`） | `362.1 / 514.8` |
+| `128f @ 0.25` | `VideoMemComp`（`kv=800`） | `46 / 96` | `930.9` | `57.04` | `band_matched`（`-1.80%`, `6/2`） | `993.2 / 1118.6` |
+| `128f @ 0.25` | `FluxMem`（`2,4,0.36`） | `39 / 96` | `1066.5` | `64.46` | `unmatched_over_budget`（`+10.97%`, `62/22`） | `519.9 / 635.8` |
+| **`128f @ 0.50`** | **我方候选**（`spatial2x2_merge_only`） | `48 / 96` | `1900.0` | `110.04` | `reference` | `690.1 / 843.0` |
+| `128f @ 0.50` | `STC`（`gaussian, 0.50`） | `49 / 96` | `1900.0` | `110.04` | `strict_matched`（`+0.00/+0.00`） | `455.2 / 614.9` |
+| `128f @ 0.50` | `VideoMemComp`（`kv=1850`） | `46 / 96` | `1882.2` | `109.07` | `band_matched`（`-0.89%`, `57/19`） | `875.9 / 1004.7` |
+| `128f @ 0.50` | `FluxMem`（`4,8,0.45`） | `45 / 96` | `1924.0` | `111.35` | `band_matched`（`+1.19%`, `52/20`） | `604.3 / 725.6` |
+
+- **收官结论与后续转向**：三档 × 三基线全量对照已收齐：在目标主档 **`512f cap1900`** 上，我方候选（`52/96`）在同资源或更严预算下高于全部三个核心基线（对 `strict_matched` 的 `VideoMemComp` Holm `p=0.0315`，对 `strict_matched` 的 `STC` `+4` 题、CI 跨零，对超预算 `25.91%` 的 `FluxMem` `+7` 题）；在 `128f` 两档上仍存在明显取舍（`0.25` 优于 `FluxMem` Holm `p=0.0201`、`0.50` 略低于 `STC` 1 题）。上述结果均基于 32 开发视频且仍待**过程 KV 高水位采集、模块 Profile 与有条件合并向量化、统一预热交错重复测时及 FlashAttention-2 验收**，完成后再上独立盲测集确认。
+
+
 
