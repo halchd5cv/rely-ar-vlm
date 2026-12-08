@@ -999,7 +999,7 @@
 
 ## Run 27 · 优先级 1（有限范围 Step 2B：`128f @ 0.25` 对称帧内去重单变量对照与止损决策，2026-12-08）
 
-在提交 `cb2e45a`（`NVIDIA RTX 6000D`、`bfloat16`、`attn_impl=sdpa`、`spatial_block_size=2`、`merge_mode=merge_only`、`merge_threshold=0.5`、`--save-kept-indices`）上运行 `scripts/run_step2b_symdedup_128f_autodl.sh`，归档于 [step2b_symdedup_128f_025](../../research/results/baselines_2026/step2b_symdedup_128f_025/STEP2B_128F_025_REPORT.md)。两组独立进程输出均通过 96 题 / 32 视频清单核销（`manifest_sha256=7b32d713...`）、`non_finite_count = 0`、`summary.json` 零误差复算，全量 `kept_indices`（每题 950 个）与 `input_sha256_16`（`96/96` 一致）均已落盘；同轮 `candidate_forward_025` 与 Run 24 归档 `128f_025_merge_only` 逐题 logits 最大绝对差为 **`0.000000`**（`0` 题翻转）：
+在提交 `cb2e45a`（`NVIDIA RTX 6000D`、`bfloat16`、`attn_impl=sdpa`、`spatial_block_size=2`、`merge_mode=merge_only`、`merge_threshold=0.5`、`--save-kept-indices`）上运行 `scripts/run_step2b_symdedup_128f_autodl.sh`，归档于 [step2b_symdedup_128f_025](../../research/results/baselines_2026/step2b_symdedup_128f_025/STEP2B_128F_025_REPORT.md)。两组独立进程输出均通过 96 题 / 32 视频清单核销（`manifest_sha256=7b32d713...`）、`non_finite_count = 0`、`summary.json` 零误差复算，全量 `kept_indices`（90题各960个、6题各800个，均值950个）与 `input_sha256_16`（`96/96` 一致）均已落盘；同轮 `candidate_forward_025` 与 Run 24 归档 `128f_025_merge_only` 逐题 logits 最大绝对差为 **`0.000000`**（`0` 题翻转）：
 
 | Arm (`128f @ 0.25`, `block=2, merge_only`) | 帧内去重模式 | Correct / 96 | Acc | Kept / Orig Vis. | Merged / Mean w | `vit / sel / merge / prefill` (ms) | Mean Forward / Wall (ms) | Mean KV (MiB) |
 |---|---|---:|---:|---|---:|---|---:|---:|
@@ -1011,5 +1011,10 @@
   - **逐题翻转**：`0→1` 仅 `1` 题（`815-1`: `A→B`, `-0.000→+0.125`）；`1→0` 达 `3` 题（`875-2`: `A→B, 0.000→-0.250`、`646-3`: `D→C, +0.500→-0.125`、`788-1`: `C→A, +0.125→-0.125`）。
   - **选择偏移与 #90 口径替换率**：两组 `kept_indices` 平均 Jaccard 为 **`0.5052`**，逐题单侧替换率 `(1−J)/(1+J)` 均值为 **`33.30%`**；在 90 道 `6×10` 网格题上，`y=0..5` 行留存由 `[14319, 14481, 14979, 13821, 18087, 10713]` 变为 `[12291, 16509, 14319, 14481, 16977, 11823]`（顶行 `y=0` 偏置下降、底行 `y=5` 回升）。
   - **耗时变化**：选择阶段由 `49.88 ms` 增至 `57.76 ms`（`+7.88 ms`），前向由 `553.32 ms` 增至 `563.85 ms`（`+10.53 ms`）。
-- **止损决策（按预先约定口径执行）**：优先级排序对称去重虽消除了光栅起边行分布偏置，但在 `block=2 + merge_only` 主候选上于 `128f @ 0.25` 未产生任何开发收益（净 `-2` 题、均值 `Δ GT margin = -0.0755`、选择耗时增加）。按 [研究方向](../../研究方向.md) 优先级 1 规定，**立即停止 Step 2B 对称去重，不扩跑 `128f@50%` 与 `512f`，继续保留当前主候选 `StreamingZeroProbe_spatial2x2_merge_only`（`forward`）**，推进优先级 2（三大基线正式资源匹配协议）与优先级 3（模块级 Profile 与合并向量化）。
+- **止损决策（按预先约定口径执行）**：优先级排序去重改变了行留存分布，但尚未证明消除位置偏置；该实现在 `block=2 + merge_only` 主候选上于 `128f @ 0.25` 未达到预先规定的净准确率收益门槛（净 `-2` 题、均值 `Δ GT margin = -0.0755`、选择耗时增加）。按 [研究方向](../../研究方向.md) 优先级 1 规定，**立即停止 Step 2B 对称去重，不扩跑 `128f@50%` 与 `512f`，继续保留当前主候选 `StreamingZeroProbe_spatial2x2_merge_only`（`forward`）**，推进优先级 2（三大基线正式资源匹配协议）与优先级 3（模块级 Profile 与合并向量化）。
 
+
+
+### Run27审查补充（2026-12-08）
+
+两组原始结果与配对检验复算一致，继续保留forward主候选，停止此次symmetric变体，不扩跑50%和512f。停止依据是开发筛选门槛，不是显著负效应或所有对称去重无效的证明。6题逐网格配额随算法改变；行计数不能单独证明偏置消除。新增输入哈希包含GPU回CPU复制并计入wall，跨版本/跨方法wall比较需统一埋点口径。详见[纠错记录95–97及89/94进展](../../纠错记录.md)。
