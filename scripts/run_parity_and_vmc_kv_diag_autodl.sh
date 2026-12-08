@@ -5,10 +5,10 @@ set -euo pipefail
 
 REPO_DIR="${REPO_DIR:-/root/autodl-tmp/rely-ar-vlm}"
 MODEL_PATH="${MODEL_PATH:-/root/autodl-tmp/hf_cache/Qwen2.5-VL-7B-Instruct}"
-MANIFEST_512="${MANIFEST_512:-/root/autodl-tmp/datasets/videomme_512f_manifest.jsonl}"
-VIDEOMEMCOMP_REPO="${VIDEOMEMCOMP_REPO:-/root/autodl-tmp/baselines_2026/Video-MemComp}"
+MANIFEST_512F="${MANIFEST_512F:-/root/autodl-tmp/datasets/videomme_unseen_long32_512f.jsonl}"
+VIDEOMEMCOMP_REPO="${VIDEOMEMCOMP_REPO:-/root/autodl-tmp/baselines_2026/VideoMemComp}"
 FLUXMEM_REPO="${FLUXMEM_REPO:-/root/autodl-tmp/baselines_2026/FluxMem}"
-OUT_DIR="${OUT_DIR:-$REPO_DIR/research/results/baselines_2026/parity_and_vmc_kv_diag_dev4}"
+OUT_DIR="${OUT_DIR:-/root/autodl-tmp/outputs/parity_and_vmc_kv_diag_dev4}"
 DTYPE="${DTYPE:-bfloat16}"
 ATTN_IMPL="${ATTN_IMPL:-sdpa}"
 
@@ -21,8 +21,9 @@ mkdir -p "$OUT_DIR/manifests" "$OUT_DIR/summary"
 echo "=== [Diag] Generating fixed 4-video dev manifest (512f) ==="
 DEV4_512F="$OUT_DIR/manifests/dev4_512f.jsonl"
 python -m research.visual_memory.calibrate_resource_protocol \
-  --write-dev-manifest "$DEV4_512F" \
-  --source-manifest "$MANIFEST_512"
+  --action prepare-manifest \
+  --manifest "$MANIFEST_512F" \
+  --out-manifest "$DEV4_512F"
 
 # --- Part A: FluxMem controlled isolation (#104) ---
 FLUX_COMMON=(
