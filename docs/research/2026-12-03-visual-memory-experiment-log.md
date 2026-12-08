@@ -1205,3 +1205,50 @@
 四组原始预测与profile_summary复算一致，41项相关测试通过。VMC观测值仅为主缓存边界统计，不包括_compress_kv_cache内显式深拷贝的代理缓存及重建时并存缓存；故全过程总驻留KV仍缺测量。observed_peak_max_layer_kv_len随字节峰值更新，不是独立的全边界层长最大值。原始记录保留不改，详见纠错记录104–106。
 
 下一步先补FluxMem/VMC一致性控制、KV采样范围和验收门禁；不直接宣布进入正式冻结。Profile定位结论可用于安排优先级，合并向量化为可选项，FA2与无诊断交错测时尚未完成。
+
+---
+
+## Run 34：`FluxMem` 受控一致性定位与 `Video-MemComp` 全过程去重 KV 存储采样（`dev4_512f`, `289fb73` / `f003d84`, 2026-12-08）
+
+- **实验目的**：落实 [纠错记录](../../纠错记录.md) 104–106 与 [研究方向](../../研究方向.md) 顺序 2，在固定 4 开发视频 / 12 题（`dev4_512f.jsonl`，`bfloat16`，`sdpa`，`torch 2.12.1+cu130`，`transformers 5.24.1`，`FluxMem@6fdbf65`）上：
+  1. 对 `FluxMem` 逐一控制输入/视觉特征哈希、逐题重置 Python/NumPy/Torch/CUDA 种子、逐题全新 `FluxMem` 对象、`warmup=0/1` 与 `collect_profile` 开关，定位 5/12 翻转根因；
+  2. 对 `Video-MemComp` 比较同输入同版本 `collect_profile=False` vs `True`，并补采 `_compress_kv_cache` 显式代理副本、代理 prefill 与缓存重建交接处的去重同时存活 KV 存储字节与独立最大层长峰值。
+- **归档路径**：[parity_and_vmc_kv_diag_dev4/summary/DIAG_REPORT.md](../../research/results/baselines_2026/parity_and_vmc_kv_diag_dev4/summary/DIAG_REPORT.md)（全部 8 组 12/12 完整、零非有限，本地复算与 `diag_summary.json` 逐字段零差）。
+
+### A. 受控两两对照结果
+
+| 对照 | Q | Pred Flips | Max `|ΔLogit|` | Max `|ΔKeptVis|` | Input Hash | VisFeats Hash | KeptIdx Hash | CompEmbeds Hash |
+|---|---:|---:|---:|---:|---|---|---|---|
+| `flux_repeat_r1_vs_r2`（同输入、seed=42、逐题新对象、w=0、no_prof） | `12` | `1` | `2.250000` | `248` | `12/12` | `12/12` | `0/12` | `0/12` |
+| `flux_fresh_vs_reuse`（新对象 vs 复用对象） | `12` | `2` | `1.375000` | `197` | `12/12` | `12/12` | `0/12` | `0/12` |
+| `flux_w0_vs_w1`（warmup=0 vs 1，预热后重置种子） | `12` | `3` | `2.000000` | `259` | `12/12` | `12/12` | `0/12` | `0/12` |
+| `flux_noprof_vs_prof`（no_prof vs collect_profile） | `12` | `4` | `1.500000` | `182` | `12/12` | `12/12` | `0/12` | `0/12` |
+| `flux_seed42_vs_seed43`（seed=42 vs 43） | `12` | `1` | `1.250000` | `183` | `12/12` | `12/12` | `0/12` | `0/12` |
+| `flux_ref30_vs_s42_r1`（相对 Run 30 归档） | `12` | `2` | `1.125000` | `316` | `-` | `-` | `-` | `-` |
+| `vmc_noprof_vs_prof`（同输入同版本 profile 开关） | `12` | `0` | `0.375000` | `0` | `-` | `-` | `-` | `-` |
+| `vmc_ref29_vs_noprof`（同为 no_prof 相对 Run 29 归档） | `12` | `0` | `0.250000` | `0` | `-` | `-` | `-` | `-` |
+
+- `FluxMem` 6 组在 12 题上正确数分布 `5/12–6/12`，均值最终 KV `108.03–111.91 MiB`（`kept_mean = 1855.6–1926.6`）；`VMC` 两组均为 `5/12`、`kept_mean = 1874.8`、`kv_mean = 109.08 MiB`（`max|Δstage1_kept| = 3`，`max|Δkv_compress_calls| = 0`，`max|Δkv_mib| = 0.000000`）。
+
+### B. `Video-MemComp` 全过程显式 KV 驻留明细（主缓存 vs 去重同时存活存储 vs Allocator 峰值）
+
+- **最终主缓存 KV**（mean / max）：`109.08 / 112.38 MiB`
+- **观测主缓存峰值 KV**（mean / max）：`109.10 / 112.38 MiB`（`after_chunk_append`）
+- **观测同时存活去重 KV 存储峰值**（mean / max）：**`309.61 / 316.42 MiB`**（`at_cache_rebuild_handoff`，达最终主缓存的 **`2.84×`**）
+- **独立单层最大长度峰值**：`4194`（`after_chunk_append`，与最终最大层长一致）
+- **PyTorch Allocator 显存峰值**（max）：`19409.3 MiB`
+
+| 采样阶段 | 事件数 | 最大主缓存 KV (MiB) | 最大同时存活去重 KV 存储 (MiB) | 最大单层长度 |
+|---|---:|---:|---:|---:|
+| `after_chunk_append` | `540` | `112.38` | `112.38` | `4194` |
+| `before_compress` | `516` | `110.25` | `110.25` | `4167` |
+| `after_proxy_clone` | `357` | `110.25` | `220.50` | `4167` |
+| `after_proxy_prefill` | `357` | `110.25` | `220.72` | `4167` |
+| `at_cache_rebuild_handoff` | `357` | `95.70` | `316.42` | `3902` |
+| `after_compress` | `357` | `95.70` | `95.70` | `3902` |
+| `final` | `12` | `112.38` | `112.38` | `4194` |
+
+### C. 实证结论
+1. **#104 定位闭环**：在 `input_ids`（`12/12`）与 `vis_feats`（`12/12`）逐位一致、逐题全新 `FluxMem` 对象、逐题重置 Python/NumPy/Torch/CUDA 种子、无 warmup、无 profile 的严格重复（`flux_repeat_r1_vs_r2`）下，`fluxmem_algo.process_memory_streaming`（`6fdbf65`）输出立刻产生 `0/12` 哈希一致、`max |ΔKeptVis| = 248`、`max |ΔLogit| = 2.25` 与 `1/12` 预测翻转。漂移明确发生在 `process_memory_streaming` 内部且无法通过常规 RNG 种子固定，与 `eval_fluxmem` 的对象复用、预热和 `collect_profile` 打点无关。后续正式/独立评测中应对 `FluxMem` 预登记固定重复次数并报告分布（不挑选最佳单轮）。
+2. **#105 测量闭环**：`Video-MemComp` 虽然最终主缓存逻辑 KV 为 `109.08 MiB`，但在 `_compress_kv_cache` 的深拷贝（`220.50 MiB`）与重建交接瞬间（`309.61 / 316.42 MiB`），显式存活的去重 KV 存储峰值接近最终主缓存的 `2.84×`。主缓存逻辑量、去重同时存活存储量与 allocator 峰值已完全分列并留存逐阶段事件证据。
+3. **#106 VMC 数值波动定位**：同输入同版本 `vmc_noprof_vs_prof`（`0.375 / 0 翻转`）与同为 `no_prof` 的 `vmc_ref29_vs_noprof`（`0.250 / 0 翻转`）量级一致，且伴随 `stage1_kept_vis_tokens` 最多 `3` token 的 BF16 边界抖动（最终 `kv_mib` 与 `kv_compress_calls` 零差），确认非 `collect_profile` 引入。

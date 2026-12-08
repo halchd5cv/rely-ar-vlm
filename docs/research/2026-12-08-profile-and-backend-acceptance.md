@@ -70,3 +70,8 @@
 先处理纠错记录104–106，再决定是否进入优化。现有summarize_profile是报告工具而非失败即阻断的验收器：需补四参照存在性、题键/完整有限logits、输入与配置一致性检查和明确PASS/FAIL，缺数据不得按零差通过。
 
 VMC当前观测只覆盖主pkv边界，不含代理缓存深拷贝/代理prefill及重建时并存KV。补这些显式阶段的去重存储字节统计和事件记录；主缓存逻辑字节、全驻留KV字节及allocator峰值分别命名，字节峰值与层长峰值独立更新。旧数据不可离线补齐，需小子集实测。FluxMem优先做同特征全新对象重复及受控profile/warmup开关；VMC补同输入profile开关的数值对照。所有诊断输出保留，不能挑选无翻转的一轮作为通过证据。
+
+- **Run 34 补验收实测结果（`dev4_512f`, `289fb73`/`f003d84`）**：
+  - **`FluxMem`（#104）**：在同输入（`Input Hash 12/12`）、同视觉特征（`VisFeats Hash 12/12`）、逐题全新对象、逐题重置 RNG 种子、无 warmup、无 profile 的两次严格重复（`r1` vs `r2`）中，`KeptIdx Hash` 与 `CompEmbeds Hash` 均为 `0/12`（`max |ΔKeptVis| = 248`，`max |ΔLogit| = 2.25`，`1/12` 翻转）；对象复用/预热/profile 开关对照呈同等量级波动，确认非确定性源自上游 `FluxMem.process_memory_streaming`（`6fdbf65`）内部且不受常规种子固定。后续正式/独立评测需按预登记重复次数报告分布，不挑选单次结果。
+  - **`Video-MemComp`（#105 & #106）**：补采显式阶段后，主缓存逻辑峰值 `109.10 / 112.38 MiB`（`after_chunk_append`），独立最大层长峰值 `4194`（`after_chunk_append`），而**去重同时存活 KV 存储峰值达 `309.61 / 316.42 MiB`**（`at_cache_rebuild_handoff`，`after_proxy_clone` 为 `220.50 MiB`、`after_proxy_prefill` 为 `220.72 MiB`），PyTorch allocator 峰值 `19409.3 MiB`。同输入 `noprof` vs `prof` 为 `0.375 / 0 翻转`（`max |Δstage1_kept| = 3`，最终 `kv_mib` 零差），与同为 `no_prof` 相对 Run 29 的 `0.250 / 0 翻转` 同属 BF16 边界抖动，非 profiler 误差。
+  - **验收门禁（#106）**：`summarize_profile.py` 已升级为显式 `PASS/FAIL` 硬门禁（直接校验四选项完整与数值有限、跨 arm 题键与配置一致、支持 `--require-refs --strict-gate` 失败非零退出），配套 49 项单测全部通过。
