@@ -174,7 +174,7 @@ for label, s, rows in arms:
     else:
         m = evaluate_resource_match(rows, cand_rows)
         tier = m["match_status"]
-        dkv = f"{(m['delta_kv_mib_mean'] / max(m['ref_mean_kv_mib'], 1e-9)) * 100.0:+.2f}%"
+        dkv = f"{m['rel_kv_diff'] * 100.0:+.2f}%"
     lines.append(
         f"| `{label}` | `{s['correct']} / {s['num_questions']} ({s['acc']:.1%})` | "
         f"`{s['mean_kept_vis_tokens']:.1f}` | `{s['mean_kv_mib']:.2f}` | `{dkv}` | `{tier}` | "
