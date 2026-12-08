@@ -1272,3 +1272,15 @@
 ### B. `Video-MemComp`（#107）根因定位（`2LDriAWltwM / 883-3` & `1wzgMHrkrys / 779-2`）
 - **非确定性交错重复**：在两题逐位一致输入上，纯同条件重复 `noprof_r1 vs noprof_r2` 即在 `stage1_chunks` 阶段产生分歧（`883-3` `max |ΔLogit| = 0.125`、`stage1_kept = 5893` 相同但特征哈希不同；`779-2` `max |ΔLogit| = 0.500`），证实数值差源自 `Stage 1` 内部 CUDA 非确定性原子累加（`_bipartite_merge_single` 中 `index_add_`），而非 `collect_profile` 开关。
 - **确定性模式闭环**：开启 `torch.use_deterministic_algorithms(True, warn_only=True)` + `CUBLAS_WORKSPACE_CONFIG=:4096:8` 后，**零确定性算子警告**，两题 `det_noprof_r1 vs det_noprof_r2` 从 `Stage 1` → `Stage 2` → `Final KV` → `Logits` 全部逐位一致（`first_divergence_stage = none`、`max |ΔLogit| = 0.000000`、`pred_flip = False`）。
+
+---
+
+## Run 36（2026-12-08，`1321a15`）：`dev4_512f` 12 题确定性严格门禁验收（`PASS`）
+
+- **门禁命令与退出码**：显式执行 `python -m research.visual_memory.summarize_profile --arm FluxMem=.../flux_det_r2_prof/predictions.jsonl --ref FluxMem=.../flux_det_r1_noprof/predictions.jsonl --arm VideoMemComp=.../vmc_det_prof/predictions.jsonl --ref VideoMemComp=.../vmc_det_noprof/predictions.jsonl --require-refs --strict-gate --max-pred-flips 0 --max-logit-diff 0.0`（`CUBLAS_WORKSPACE_CONFIG=:4096:8`），**`EXIT_CODE = 0`**，**`Overall Gate: PASS`**。完整产物归档于 [PROFILE_REPORT.md](../../research/results/baselines_2026/deterministic_gate_dev4_run36/gate_summary/PROFILE_REPORT.md)、[profile_summary.json](../../research/results/baselines_2026/deterministic_gate_dev4_run36/gate_summary/profile_summary.json) 与 [gate_invocation.txt](../../research/results/baselines_2026/deterministic_gate_dev4_run36/gate_summary/gate_invocation.txt)。
+- **`FluxMem`（`r1 no_prof` vs `r2 prof`，`--deterministic --seed 42 --reset-seed-per-item --fresh-algo-per-item --warmup-items 1`）**：
+  - 12/12 题：`Missing Logits = 0`、`Non-Finite = 0`、**`Max |ΔLogit| = 0.000000`**、**`Pred Flips = 0`**、`Gate = PASS`；
+  - `acc = 5 / 12`、`Final KV = 100.12 / 123.59 MiB`（较 Run 34 非确定性 `108–112 MiB` 明显下移）、`Forward = 2695.1 ms (no_prof) / 2818.3 ms (prof)`（`Wall = 3376.5 / 3520.3 ms`、`Peak GPU = 19894.0 MiB`）。
+- **`Video-MemComp`（`no_prof` vs `prof`，`--deterministic --warmup-items 1`）**：
+  - 12/12 题：`Missing Logits = 0`、`Non-Finite = 0`、**`Max |ΔLogit| = 0.000000`**、**`Pred Flips = 0`**、`Gate = PASS`；
+  - `acc = 5 / 12`、`Final KV = 109.08 / 112.38 MiB`、`Live Storage KV = 309.61 / 316.42 MiB`（`at_cache_rebuild_handoff`）、`Forward = 5831.5 ms (no_prof) / 5803.3 ms (prof)`（`Wall = 6533.5 / 6500.7 ms`、`Peak GPU = 19409.2 MiB`）。

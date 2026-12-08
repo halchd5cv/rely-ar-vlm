@@ -1,0 +1,138 @@
+{
+  "note": "Diagnostic profile & boundary-observed KV high-watermark summary on representative dev subset. Not a replacement for formal interleaved timing without profiler overhead; primary KV bytes, deduplicated live KV storage bytes (explicit proxy/rebuild buffers), and PyTorch allocator peak GPU memory are reported separately.",
+  "gate_status": "PASS",
+  "gate_failures": [],
+  "require_refs": true,
+  "max_pred_flips": 0,
+  "max_logit_diff": 0.0,
+  "arms": [
+    {
+      "label": "FluxMem",
+      "predictions_path": "/root/autodl-tmp/outputs/deterministic_gate_dev4_run36/flux_det_r2_prof/predictions.jsonl",
+      "num_questions": 12,
+      "num_videos": 4,
+      "non_finite_count": 0,
+      "missing_option_logits_count": 0,
+      "collect_profile": true,
+      "warmup_items": 1,
+      "attn_impl": "sdpa",
+      "dtype": "bfloat16",
+      "audit_timing_scope": "outside_wall_and_forward",
+      "torch_version": "2.12.1+cu130",
+      "transformers_version": "5.24.1",
+      "prep_ms": {
+        "mean": 702.0024138813218,
+        "median": 717.3013798892498
+      },
+      "vit_ms": {
+        "mean": 2530.5493543855846,
+        "median": 2512.2413029894233
+      },
+      "select_or_compress_ms": {
+        "mean": 156.98550579448542,
+        "median": 155.28011415153742
+      },
+      "merge_ms": {
+        "mean": 0.0,
+        "median": 0.0
+      },
+      "prefill_ms": {
+        "mean": 126.9762182297806,
+        "median": 131.0357553884387
+      },
+      "forward_ms": {
+        "mean": 2818.315806953857,
+        "median": 2832.735737785697
+      },
+      "wall_ms": {
+        "mean": 3520.3190646134317,
+        "median": 3556.8726966157556
+      },
+      "final_kv_mib_mean": 100.12369791666667,
+      "final_kv_mib_max": 123.59375,
+      "observed_peak_kv_mib_mean": 100.12369791666667,
+      "observed_peak_kv_mib_max": 123.59375,
+      "observed_peak_live_kv_storage_mib_mean": null,
+      "observed_peak_live_kv_storage_mib_max": null,
+      "final_max_layer_kv_len_max": 2260,
+      "observed_peak_max_layer_kv_len_max": 2260,
+      "observed_peak_kv_stages": [
+        "single_pass_prefill"
+      ],
+      "observed_peak_live_kv_storage_stages": [],
+      "observed_peak_max_layer_kv_stages": [],
+      "max_peak_gpu_mib": 19893.96533203125,
+      "parity_checked_questions": 12,
+      "parity_max_logit_diff": 0.0,
+      "parity_pred_flips": 0,
+      "gate_status": "PASS",
+      "gate_failures": []
+    },
+    {
+      "label": "VideoMemComp",
+      "predictions_path": "/root/autodl-tmp/outputs/deterministic_gate_dev4_run36/vmc_det_prof/predictions.jsonl",
+      "num_questions": 12,
+      "num_videos": 4,
+      "non_finite_count": 0,
+      "missing_option_logits_count": 0,
+      "collect_profile": true,
+      "warmup_items": 1,
+      "attn_impl": "sdpa",
+      "dtype": null,
+      "audit_timing_scope": null,
+      "torch_version": "2.12.1+cu130",
+      "transformers_version": "5.24.1",
+      "prep_ms": {
+        "mean": 697.3620241818329,
+        "median": 696.9976089894772
+      },
+      "vit_ms": {
+        "mean": 2507.069427675257,
+        "median": 2485.8222864568233
+      },
+      "select_or_compress_ms": {
+        "mean": 2027.4079823866487,
+        "median": 2121.4086515828967
+      },
+      "merge_ms": {
+        "mean": 0.0,
+        "median": 0.0
+      },
+      "prefill_ms": {
+        "mean": 1252.386619957785,
+        "median": 1248.4850380569696
+      },
+      "forward_ms": {
+        "mean": 5803.340236656368,
+        "median": 5923.647513613105
+      },
+      "wall_ms": {
+        "mean": 6500.703492201865,
+        "median": 6613.882215693593
+      },
+      "final_kv_mib_mean": 109.07877604166667,
+      "final_kv_mib_max": 112.3828125,
+      "observed_peak_kv_mib_mean": 109.1015625,
+      "observed_peak_kv_mib_max": 112.3828125,
+      "observed_peak_live_kv_storage_mib_mean": 309.61328125,
+      "observed_peak_live_kv_storage_mib_max": 316.421875,
+      "final_max_layer_kv_len_max": 4194,
+      "observed_peak_max_layer_kv_len_max": 4194,
+      "observed_peak_kv_stages": [
+        "after_chunk_append"
+      ],
+      "observed_peak_live_kv_storage_stages": [
+        "at_cache_rebuild_handoff"
+      ],
+      "observed_peak_max_layer_kv_stages": [
+        "after_chunk_append"
+      ],
+      "max_peak_gpu_mib": 19409.15478515625,
+      "parity_checked_questions": 12,
+      "parity_max_logit_diff": 0.0,
+      "parity_pred_flips": 0,
+      "gate_status": "PASS",
+      "gate_failures": []
+    }
+  ]
+}
