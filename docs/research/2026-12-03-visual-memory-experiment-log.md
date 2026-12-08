@@ -1302,3 +1302,18 @@
 ### B. `FlashAttention-2` 实机验收结果
 - 环境探测（[env_probe.txt](../../research/results/baselines_2026/det_96q_and_fa2_run37/fa2_acceptance/env_probe.txt) / [STATUS.txt](../../research/results/baselines_2026/det_96q_and_fa2_run37/fa2_acceptance/STATUS.txt)）：`NVIDIA GeForce RTX 5090`（`capability (12, 0)`）、`torch 2.12.1+cu130`、`cuda 13.0` 环境下 `flash_attn: NOT_INSTALLED`（`FA2_STATUS=UNAVAILABLE`, exit code 2）。
 - 按既定验收口径，**正式锁定 `sdpa` 为全部四方法共同可用且语义一致的唯一冻结后端**。
+
+---
+
+## Run 38（2026-12-08，`e18f6b2`）：冻结配置无诊断 3 轮拉丁方交错重复测时（`dev4_512f`）
+
+- **测时条件**：基于 [2026-12-08-frozen-protocol.md](2026-12-08-frozen-protocol.md) 冻结配置，`collect_profile=False`、`warmup_items=1`、`sdpa`、`CUBLAS_WORKSPACE_CONFIG=:4096:8`（`VideoMemComp` 与 `FluxMem` 启用 `--deterministic`），按 3 轮拉丁方交错顺序测量 4 视频 / 12 题。全部 4 臂均通过 `Clean=YES` 检查，且 3 轮间均实现 **`Round Flips = 0`、`Max |ΔLogit| = 0.000000`**。归档见 [TIMING_REPORT.md](../../research/results/baselines_2026/interleaved_timing_dev4_run38/summary/TIMING_REPORT.md) 与 [timing_summary.json](../../research/results/baselines_2026/interleaved_timing_dev4_run38/summary/timing_summary.json)。
+
+| 方法 | 轮次 | Forward med (IQR) [min–max] ms | Wall med (IQR) [min–max] ms | Peak GPU (MiB) | KV mean/max (MiB) | 轮间翻转 / Max `|ΔLogit|` |
+|---|---:|---|---|---:|---|---:|
+| `Candidate` | `3` | `2208.8 (179.5) [2075.1–2402.2]` | `2923.3 (207.0) [2754.0–3127.2]` | `19409.8` | `110.46 / 115.99` | `0 / 0.000000` |
+| `STC` | `3` | `1298.0 (34.3) [1215.4–1510.9]` | `2001.6 (87.6) [1840.7–2204.6]` | `19193.4` | `110.46 / 115.99` | `0 / 0.000000` |
+| `VideoMemComp` | `3` | `5822.8 (388.8) [5281.9–6141.5]` | `6505.9 (424.4) [6004.6–6844.3]` | `19409.3` | `109.08 / 112.38` | `0 / 0.000000` |
+| `FluxMem` | `3` | `2767.5 (201.4) [2634.1–2978.1]` | `3454.7 (168.9) [3283.4–3665.1]` | `19436.9` | `100.12 / 123.59` | `0 / 0.000000` |
+
+- **延时对比结论**：在无诊断正式条件下，冻结候选（`2208.8 ms` 前向中位数）较 `FluxMem`（`2767.5 ms`）前向快 **`1.25×`**，较 `VideoMemComp`（`5822.8 ms`）前向快 **`2.64×`**，较开启 ViT 特征缓存复用的 `STC`（`1298.0 ms`）慢 `+910.8 ms`。

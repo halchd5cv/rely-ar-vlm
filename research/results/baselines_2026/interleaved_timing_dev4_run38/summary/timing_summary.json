@@ -1,0 +1,164 @@
+{
+  "arms": [
+    {
+      "label": "Candidate",
+      "num_rounds": 3,
+      "num_questions": 12,
+      "num_videos": 4,
+      "correct_r1": 6,
+      "clean_timing": true,
+      "profile_warnings": [],
+      "forward_ms": {
+        "mean": 2252.8719583836696,
+        "median": 2208.7589045986533,
+        "iqr": 179.50042942538857,
+        "min": 2075.112484395504,
+        "max": 2402.2170938551426
+      },
+      "wall_ms": {
+        "mean": 2955.961011350155,
+        "median": 2923.2616713270545,
+        "iqr": 206.99034677818418,
+        "min": 2754.0470138192177,
+        "max": 3127.198139205575
+      },
+      "prep_ms": {
+        "mean": 700.4717454935113,
+        "median": 702.1154901012778,
+        "iqr": 23.027360904961824,
+        "min": 654.171034693718,
+        "max": 742.063608020544
+      },
+      "round_forward_medians_ms": [
+        2235.0241178646684,
+        2205.31296916306,
+        2207.7766358852386
+      ],
+      "peak_gpu_mib_max": 19409.79833984375,
+      "kv_mib_mean": 110.45963541666667,
+      "kv_mib_max": 115.9921875,
+      "inter_round_pred_flips": 0,
+      "inter_round_max_logit_diff": 0.0
+    },
+    {
+      "label": "STC",
+      "num_rounds": 3,
+      "num_questions": 12,
+      "num_videos": 4,
+      "correct_r1": 5,
+      "clean_timing": true,
+      "profile_warnings": [],
+      "forward_ms": {
+        "mean": 1302.4558587931097,
+        "median": 1297.9526752606034,
+        "iqr": 34.27476016804576,
+        "min": 1215.4248282313347,
+        "max": 1510.916581377387
+      },
+      "wall_ms": {
+        "mean": 2001.0466074260573,
+        "median": 2001.6436707228422,
+        "iqr": 87.57320651784539,
+        "min": 1840.7108001410961,
+        "max": 2204.640757292509
+      },
+      "prep_ms": {
+        "mean": 696.1795769942304,
+        "median": 702.0627744495869,
+        "iqr": 37.26804908365011,
+        "min": 610.6116771697998,
+        "max": 749.6302276849747
+      },
+      "round_forward_medians_ms": [
+        1318.0110128596425,
+        1275.7555339485407,
+        1297.9526752606034
+      ],
+      "peak_gpu_mib_max": 19193.365234375,
+      "kv_mib_mean": 110.45963541666667,
+      "kv_mib_max": 115.9921875,
+      "inter_round_pred_flips": 0,
+      "inter_round_max_logit_diff": 0.0
+    },
+    {
+      "label": "VideoMemComp",
+      "num_rounds": 3,
+      "num_questions": 12,
+      "num_videos": 4,
+      "correct_r1": 5,
+      "clean_timing": true,
+      "profile_warnings": [],
+      "forward_ms": {
+        "mean": 5805.567194862912,
+        "median": 5822.797590866685,
+        "iqr": 388.8447480276227,
+        "min": 5281.855553388596,
+        "max": 6141.457734629512
+      },
+      "wall_ms": {
+        "mean": 6493.792907490085,
+        "median": 6505.939832888544,
+        "iqr": 424.4106477126479,
+        "min": 6004.572249948978,
+        "max": 6844.284040853381
+      },
+      "prep_ms": {
+        "mean": 682.9427493115267,
+        "median": 697.1793407574296,
+        "iqr": 35.53180815652013,
+        "min": 605.1036026328802,
+        "max": 713.4949285537004
+      },
+      "round_forward_medians_ms": [
+        5893.196287564933,
+        5822.797590866685,
+        5673.280937597156
+      ],
+      "peak_gpu_mib_max": 19409.28173828125,
+      "kv_mib_mean": 109.07877604166667,
+      "kv_mib_max": 112.3828125,
+      "inter_round_pred_flips": 0,
+      "inter_round_max_logit_diff": 0.0
+    },
+    {
+      "label": "FluxMem",
+      "num_rounds": 3,
+      "num_questions": 12,
+      "num_videos": 4,
+      "correct_r1": 5,
+      "clean_timing": true,
+      "profile_warnings": [],
+      "forward_ms": {
+        "mean": 2795.7152519375086,
+        "median": 2767.501122318208,
+        "iqr": 201.3736655935645,
+        "min": 2634.12076421082,
+        "max": 2978.0944362282753
+      },
+      "wall_ms": {
+        "mean": 3475.258644670248,
+        "median": 3454.731955192983,
+        "iqr": 168.925438541919,
+        "min": 3283.420152962208,
+        "max": 3665.1002932339907
+      },
+      "prep_ms": {
+        "mean": 682.7483956391612,
+        "median": 678.7155047059059,
+        "iqr": 45.365112368017435,
+        "min": 632.4349269270897,
+        "max": 734.8358873277903
+      },
+      "round_forward_medians_ms": [
+        2763.1838927045465,
+        2797.7646393701434,
+        2775.9264232590795
+      ],
+      "peak_gpu_mib_max": 19436.947265625,
+      "kv_mib_mean": 100.12369791666667,
+      "kv_mib_max": 123.59375,
+      "inter_round_pred_flips": 0,
+      "inter_round_max_logit_diff": 0.0
+    }
+  ]
+}

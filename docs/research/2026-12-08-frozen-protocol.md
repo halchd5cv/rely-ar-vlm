@@ -56,7 +56,7 @@
 
 ## 6. 独立长视频一次性盲测协议（Run 39）
 
-- **严格防泄漏排除集**：从全量 `Video-MME` 长视频集中排除 `videomme_unseen_long32_512f.jsonl` 已使用的全部 **32 个历史开发/诊断视频 ID**（以及任何曾用于探针或调参的视频）。
+- **严格防泄漏排除集**：从全量 `Video-MME` 长视频集中排除 [excluded_history_videos.jsonl](../../research/data/manifests/excluded_history_videos.jsonl) 记录的全部 **116 个历史试点、开发与诊断视频 ID**（涵盖 `visual_memory_pilot_archive` 与 `baselines_2026` 全部 32 个开发视频），并在运行时叠加排除云端 `videomme_unseen_long32_512f.jsonl` 中的全部视频 ID 后执行交集为空的硬断言。
 - **主检验族（预登记）**：主档 **`512f`** 下唯一候选对三大基线（`STC`、`Video-MemComp`、`FluxMem`）的 **3 项**按视频簇配对检验：
   - 配对准确率差（Mean ΔAcc）、按视频整簇 Bootstrap 95% CI（`n_boot=2000`）、双向置换检验 `p` 值、Holm-Bonferroni 校正 `p` 值与 McNemar 检验。
 - **盲测纪律**：在独立集上按实测最终 KV 重新计算资源匹配等级（`strict` / `band` / `unmatched`）并报告准确率—延时—显存三维 Pareto 取舍；盲测结果一经产出即如实归档，**严禁根据盲测结果回调任何阈值、选择器或预算参数**。
