@@ -54,7 +54,7 @@ if str(REPO_ROOT) not in sys.path:
 
 from research.visual_memory.cloud_vlm import (  # noqa: E402
     OPTION_LETTERS,
-    _measure_kv_cache_bytes,
+    _measure_kv_cache_stats,
     _resolve_qwen_vl_submodules,
     _sanitize_json_value,
     _unwrap_visual_features,
@@ -742,8 +742,10 @@ class VideoMemCompEngine:
         input_ids: Any,
         config: Any,
         tokenizer: Any,
+        collect_profile: bool = False,
     ) -> dict[str, Any]:
         """Runs Stage 1 Pre-RoPE merge + Stage 2 Taylor O(1) streaming KV prefill."""
+        has_cuda = bool(collect_profile and torch is not None and torch.cuda.is_available())
         language_model = submods["language_model"]
         embed_tokens = submods["embed_tokens"]
         lm_head = submods["lm_head"]
@@ -764,6 +766,10 @@ class VideoMemCompEngine:
             tid = tokenizer.convert_tokens_to_ids("<|video_pad|>")
             v_pad = tid if isinstance(tid, int) and tid >= 0 else None
 
+        if collect_profile:
+            if has_cuda:
+                torch.cuda.synchronize()
+            t_s1_0 = time.perf_counter()
         chunks, stage1_stats = self._build_stage1_chunks(
             inputs_embeds=inputs_embeds,
             position_ids=position_ids,
@@ -772,6 +778,12 @@ class VideoMemCompEngine:
             vision_end_id=v_end,
             video_token_id=v_pad,
         )
+        if collect_profile:
+            if has_cuda:
+                torch.cuda.synchronize()
+            stage1_ms = (time.perf_counter() - t_s1_0) * 1000.0
+        else:
+            stage1_ms = 0.0
 
         lm_cfg = getattr(language_model, "config", config)
         pkv = _cache_create(config=lm_cfg)
@@ -779,12 +791,31 @@ class VideoMemCompEngine:
         logic_pos = 0
         kv_compress_calls = 0
         kv_evicted_total = 0.0
+        kv_compress_ms = 0.0
+        prefill_ms = 0.0
+        obs_peak_bytes = 0
+        obs_peak_max_len = 0
+        obs_peak_stage = "final"
         last_hidden = None
+
+        def _probe_kv(stage_name: str) -> None:
+            nonlocal obs_peak_bytes, obs_peak_max_len, obs_peak_stage
+            b, _, ml = _measure_kv_cache_stats(pkv)
+            if (b > obs_peak_bytes) or (b == obs_peak_bytes and ml > obs_peak_max_len):
+                obs_peak_bytes = b
+                obs_peak_max_len = ml
+                obs_peak_stage = stage_name
 
         for chunk in chunks:
             if chunk["is_video"] and int(chunk["embeds"].shape[1]) > 1:
+                if collect_profile:
+                    _probe_kv("before_compress")
                 total_kv = sum(_cache_get_seq_len(pkv, i) for i in range(num_layers))
                 if total_kv > int(self.kv_budget_per_layer) * num_layers:
+                    if collect_profile:
+                        if has_cuda:
+                            torch.cuda.synchronize()
+                        t_kvc0 = time.perf_counter()
                     pkv, fusion_counts, mean_evicted = self._compress_kv_cache(
                         language_model=language_model,
                         embed_tokens=embed_tokens,
@@ -792,9 +823,18 @@ class VideoMemCompEngine:
                         fusion_counts=fusion_counts,
                         logic_pos=logic_pos,
                     )
+                    if collect_profile:
+                        if has_cuda:
+                            torch.cuda.synchronize()
+                        kv_compress_ms += (time.perf_counter() - t_kvc0) * 1000.0
+                        _probe_kv("after_compress")
                     kv_compress_calls += 1
                     kv_evicted_total += mean_evicted
 
+            if collect_profile:
+                if has_cuda:
+                    torch.cuda.synchronize()
+                t_pre0 = time.perf_counter()
             hidden_chunk = chunk["embeds"]
             pos_ids_chunk = chunk["pos_ids"]
             fc_chunk = chunk["fusion_counts"]
@@ -826,13 +866,27 @@ class VideoMemCompEngine:
 
             fusion_counts = [torch.cat([fc, fc_chunk]) for fc in fusion_counts]
             last_hidden = hidden_chunk
+            if collect_profile:
+                if has_cuda:
+                    torch.cuda.synchronize()
+                prefill_ms += (time.perf_counter() - t_pre0) * 1000.0
+                _probe_kv("after_chunk_append")
 
+        if collect_profile:
+            if has_cuda:
+                torch.cuda.synchronize()
+            t_tail0 = time.perf_counter()
         if last_hidden is None:
             last_hidden = torch.zeros_like(inputs_embeds[:, :1, :])
         norm_fn = getattr(language_model, "norm", None)
         if norm_fn is not None:
             last_hidden = norm_fn(last_hidden)
         logits = lm_head(last_hidden[:, -1:, :])
+        if collect_profile:
+            if has_cuda:
+                torch.cuda.synchronize()
+            prefill_ms += (time.perf_counter() - t_tail0) * 1000.0
+            _probe_kv("final")
 
         layer_lens_final = [_cache_get_seq_len(pkv, i) for i in range(num_layers)]
         final_kv_mean = float(sum(layer_lens_final)) / float(max(1, num_layers))
@@ -843,6 +897,12 @@ class VideoMemCompEngine:
             "kv_evicted_tokens": float(kv_evicted_total),
             "final_kv_tokens_mean": float(final_kv_mean),
             "max_layer_kv_len": int(final_kv_max),
+            "stage1_ms": float(stage1_ms),
+            "kv_compress_ms": float(kv_compress_ms),
+            "prefill_ms": float(prefill_ms),
+            "observed_peak_kv_mib": float(obs_peak_bytes / (1024.0 * 1024.0)) if collect_profile else None,
+            "observed_peak_max_layer_kv_len": int(obs_peak_max_len) if collect_profile else None,
+            "observed_peak_kv_stage": obs_peak_stage if collect_profile else None,
         }
         return {
             "logits": logits,
@@ -894,8 +954,10 @@ def _run_native_videomemcomp_forward(
     use_videomemcomp: bool,
     dtype: Any,
     tokenizer: Any,
+    collect_profile: bool = False,
 ) -> Any:
     """Runs native Qwen2.5-VL vision encode -> Video-MemComp or FullVideoNative LM prefill."""
+    has_cuda = bool(collect_profile and torch is not None and torch.cuda.is_available())
     input_ids = inputs["input_ids"]
     attention_mask = inputs["attention_mask"]
     video_grid_thw = inputs.get("video_grid_thw")
@@ -909,6 +971,10 @@ def _run_native_videomemcomp_forward(
         if isinstance(tid, int) and tid >= 0:
             video_tid = tid
 
+    if collect_profile:
+        if has_cuda:
+            torch.cuda.synchronize()
+        t_vit0 = time.perf_counter()
     if pixel_values_videos is not None and video_tid is not None:
         if dtype is not None:
             pixel_values_videos = pixel_values_videos.to(dtype=dtype)
@@ -921,6 +987,12 @@ def _run_native_videomemcomp_forward(
         )
         vis_mask = input_ids[0] == int(video_tid)
         inputs_embeds[0, vis_mask] = vis_feats
+    if collect_profile:
+        if has_cuda:
+            torch.cuda.synchronize()
+        vit_ms = (time.perf_counter() - t_vit0) * 1000.0
+    else:
+        vit_ms = 0.0
 
     position_ids = _compute_video_rope_position_ids(
         submods["get_rope_index"],
@@ -939,9 +1011,16 @@ def _run_native_videomemcomp_forward(
             input_ids=input_ids,
             config=cfg,
             tokenizer=tokenizer,
+            collect_profile=collect_profile,
         )
+        if isinstance(res.get("videomemcomp_stats"), dict):
+            res["videomemcomp_stats"]["vit_ms"] = float(vit_ms)
         return type("VideoMemCompEvalOut", (), res)()
 
+    if collect_profile:
+        if has_cuda:
+            torch.cuda.synchronize()
+        t_pre0 = time.perf_counter()
     lm_out = submods["language_model"](
         inputs_embeds=inputs_embeds,
         attention_mask=attention_mask,
@@ -950,6 +1029,12 @@ def _run_native_videomemcomp_forward(
     )
     last_hidden = lm_out.last_hidden_state[:, -1:, :]
     logits = submods["lm_head"](last_hidden)
+    if collect_profile:
+        if has_cuda:
+            torch.cuda.synchronize()
+        prefill_ms = (time.perf_counter() - t_pre0) * 1000.0
+    else:
+        prefill_ms = 0.0
     return type(
         "VideoMemCompEvalOut",
         (),
@@ -957,7 +1042,11 @@ def _run_native_videomemcomp_forward(
             "logits": logits,
             "past_key_values": getattr(lm_out, "past_key_values", None),
             "out_seq_len": int(inputs_embeds.shape[1]),
-            "videomemcomp_stats": None,
+            "videomemcomp_stats": (
+                {"vit_ms": float(vit_ms), "stage1_ms": 0.0, "kv_compress_ms": 0.0, "prefill_ms": float(prefill_ms)}
+                if collect_profile
+                else None
+            ),
         },
     )()
 
@@ -975,6 +1064,8 @@ def evaluate_videomemcomp_items(
     budget_strategy: str = "tri_hybrid",
     use_logit_bias: bool = True,
     engine: VideoMemCompEngine | None = None,
+    warmup_items: int = 0,
+    collect_profile: bool = False,
     load_pil_frames: bool = True,
     dtype: Any = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
@@ -1004,12 +1095,19 @@ def evaluate_videomemcomp_items(
 
     infer_ctx = torch.inference_mode() if torch is not None else nullcontext()
     total_items = len(items)
+    n_warmup = max(0, min(total_items, int(warmup_items)))
+    schedule: list[tuple[bool, int, dict[str, Any]]] = [
+        (True, 0, item) for item in items[:n_warmup]
+    ] + [
+        (False, idx, item) for idx, item in enumerate(items, start=1)
+    ]
     with infer_ctx:
-        for idx, item in enumerate(items, start=1):
+        for is_warmup, idx, item in schedule:
             vid = str(item["video_id"])
             qid = str(item["question_id"])
-            is_cold = vid not in seen_videos
-            seen_videos.add(vid)
+            is_cold = False if is_warmup else (vid not in seen_videos)
+            if not is_warmup:
+                seen_videos.add(vid)
 
             if has_cuda:
                 torch.cuda.reset_peak_memory_stats()
@@ -1061,6 +1159,7 @@ def evaluate_videomemcomp_items(
                     use_videomemcomp=use_vmc,
                     dtype=dtype,
                     tokenizer=tokenizer,
+                    collect_profile=bool(collect_profile),
                 )
             else:
                 outputs = model(
@@ -1079,13 +1178,18 @@ def evaluate_videomemcomp_items(
                 torch.cuda.synchronize()
             forward_ms = (time.perf_counter() - t_fwd0) * 1000.0
             wall_ms = (time.perf_counter() - t_wall0) * 1000.0
+            prep_ms = (t_fwd0 - t_wall0) * 1000.0
+            if is_warmup:
+                continue
 
             peak_gpu_mib = (
                 float(torch.cuda.max_memory_allocated() / (1024.0 * 1024.0))
                 if has_cuda
                 else 0.0
             )
-            kv_bytes, kv_layers = _measure_kv_cache_bytes(getattr(outputs, "past_key_values", None))
+            kv_bytes, kv_layers, final_max_layer_kv_len = _measure_kv_cache_stats(
+                getattr(outputs, "past_key_values", None)
+            )
             kv_mib = float(kv_bytes / (1024.0 * 1024.0))
 
             kept_vis_tokens = _infer_kept_visual_tokens(
@@ -1099,7 +1203,26 @@ def evaluate_videomemcomp_items(
             intra_dropped = int(vmc_stats.get("intra_dropped_tokens", 0))
             kv_compress_calls = int(vmc_stats.get("kv_compress_calls", 0))
             kv_evicted_tokens = float(vmc_stats.get("kv_evicted_tokens", 0.0))
-            max_layer_kv_len = int(vmc_stats.get("max_layer_kv_len", round(float(vmc_stats.get("final_kv_tokens_mean", 0.0)))))
+            max_layer_kv_len = int(vmc_stats.get("max_layer_kv_len", final_max_layer_kv_len or round(float(vmc_stats.get("final_kv_tokens_mean", 0.0)))))
+            vit_ms = float(vmc_stats.get("vit_ms", 0.0))
+            stage1_ms = float(vmc_stats.get("stage1_ms", 0.0))
+            kv_compress_ms = float(vmc_stats.get("kv_compress_ms", 0.0))
+            prefill_ms = float(vmc_stats.get("prefill_ms", 0.0))
+            obs_peak_kv_mib = (
+                float(vmc_stats["observed_peak_kv_mib"])
+                if (collect_profile and vmc_stats.get("observed_peak_kv_mib") is not None)
+                else (float(kv_mib) if collect_profile else None)
+            )
+            obs_peak_max_len = (
+                int(vmc_stats["observed_peak_max_layer_kv_len"])
+                if (collect_profile and vmc_stats.get("observed_peak_max_layer_kv_len") is not None)
+                else (int(final_max_layer_kv_len or max_layer_kv_len) if collect_profile else None)
+            )
+            obs_peak_stage = (
+                str(vmc_stats["observed_peak_kv_stage"])
+                if (collect_profile and vmc_stats.get("observed_peak_kv_stage") is not None)
+                else ("final" if collect_profile else None)
+            )
 
             if use_vmc and total_vis_tokens > 0 and kept_vis_tokens >= total_vis_tokens and not warned_no_compression:
                 print(
@@ -1154,6 +1277,15 @@ def evaluate_videomemcomp_items(
                     "kv_compress_calls": int(kv_compress_calls),
                     "kv_evicted_tokens": float(kv_evicted_tokens),
                     "max_layer_kv_len": int(max_layer_kv_len),
+                    "final_max_layer_kv_len": int(final_max_layer_kv_len or max_layer_kv_len),
+                    "observed_peak_kv_mib": obs_peak_kv_mib,
+                    "observed_peak_max_layer_kv_len": obs_peak_max_len,
+                    "observed_peak_kv_stage": obs_peak_stage,
+                    "vit_ms": float(vit_ms),
+                    "stage1_ms": float(stage1_ms),
+                    "kv_compress_ms": float(kv_compress_ms),
+                    "prefill_ms": float(prefill_ms),
+                    "prep_ms": float(prep_ms),
                     "wall_ms": float(wall_ms),
                     "forward_ms": float(forward_ms),
                     "peak_gpu_mib": float(peak_gpu_mib),
@@ -1193,16 +1325,33 @@ def evaluate_videomemcomp_items(
         "mean_kv_evicted_tokens": float(np.mean([r["kv_evicted_tokens"] for r in records])) if n else 0.0,
         "mean_max_layer_kv_len": float(np.mean([r["max_layer_kv_len"] for r in records])) if n else 0.0,
         "max_layer_kv_len": int(max(r["max_layer_kv_len"] for r in records)) if n else 0,
+        "mean_vit_ms": float(np.mean([r["vit_ms"] for r in records])) if n else 0.0,
+        "mean_stage1_ms": float(np.mean([r["stage1_ms"] for r in records])) if n else 0.0,
+        "mean_kv_compress_ms": float(np.mean([r["kv_compress_ms"] for r in records])) if n else 0.0,
+        "mean_prefill_ms": float(np.mean([r["prefill_ms"] for r in records])) if n else 0.0,
+        "mean_prep_ms": float(np.mean([r["prep_ms"] for r in records])) if n else 0.0,
         "mean_wall_ms": float(np.mean([r["wall_ms"] for r in records])) if n else 0.0,
         "mean_forward_ms": float(np.mean([r["forward_ms"] for r in records])) if n else 0.0,
         "max_peak_gpu_mib": float(max(r["peak_gpu_mib"] for r in records)) if n else 0.0,
         "mean_kv_mib": float(np.mean([r["kv_mib"] for r in records])) if n else 0.0,
+        "max_observed_peak_kv_mib": (
+            float(max(r["observed_peak_kv_mib"] for r in records if r["observed_peak_kv_mib"] is not None))
+            if (n and collect_profile)
+            else None
+        ),
+        "max_observed_peak_layer_kv_len": (
+            int(max(r["observed_peak_max_layer_kv_len"] for r in records if r["observed_peak_max_layer_kv_len"] is not None))
+            if (n and collect_profile)
+            else None
+        ),
         "non_finite_count": int(sum(1 for r in records if r["non_finite_logits"])),
         "drop_threshold": float(drop_threshold),
         "in_frame_threshold": float(in_frame_threshold),
         "kv_budget_per_layer": int(kv_budget_per_layer),
         "budget_strategy": str(budget_strategy),
         "use_logit_bias": bool(use_logit_bias),
+        "warmup_items": int(n_warmup),
+        "collect_profile": bool(collect_profile),
     }
     return records, summary
 
@@ -1403,6 +1552,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Ablate Pre-RoPE fusion-count logit bias log(w_k) in SDPA masks and Stage-2 scoring",
     )
     parser.add_argument("--max-samples", type=int, default=None)
+    parser.add_argument("--warmup-items", type=int, default=0, help="Unrecorded warmup items before measured loop")
+    parser.add_argument("--collect-profile", action="store_true", help="Record profile and observed KV high-watermark fields")
     parser.add_argument("--dtype", choices=["bfloat16", "float16", "float32"], default="bfloat16")
     parser.add_argument(
         "--attn-impl",
@@ -1432,6 +1583,8 @@ def main(argv: list[str] | None = None) -> int:
             kv_budget_per_layer=int(args.kv_budget_per_layer),
             budget_strategy=str(args.budget_strategy),
             use_logit_bias=use_logit_bias,
+            warmup_items=int(args.warmup_items),
+            collect_profile=bool(args.collect_profile),
             load_pil_frames=False,
         )
         summary["mode"] = "dry-run"
@@ -1442,6 +1595,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.manifest is None or not args.manifest.is_file():
         raise FileNotFoundError(f"Cloud mode requires an existing --manifest JSONL, got {args.manifest!r}")
 
+    import transformers
     from transformers import AutoProcessor
 
     try:
@@ -1501,6 +1655,8 @@ def main(argv: list[str] | None = None) -> int:
         budget_strategy=str(args.budget_strategy),
         use_logit_bias=use_logit_bias,
         engine=engine,
+        warmup_items=int(args.warmup_items),
+        collect_profile=bool(args.collect_profile),
         load_pil_frames=True,
         dtype=torch_dtype,
     )
@@ -1510,6 +1666,8 @@ def main(argv: list[str] | None = None) -> int:
     summary["attn_impl"] = args.attn_impl
     summary["manifest"] = str(args.manifest)
     summary["manifest_sha256"] = manifest_sha256
+    summary["torch_version"] = getattr(torch, "__version__", None)
+    summary["transformers_version"] = getattr(transformers, "__version__", None)
     summary["videomemcomp_repo"] = str(args.videomemcomp_repo)
     summary["videomemcomp_commit"] = _git_head_short(args.videomemcomp_repo)
     summary["rely_commit"] = _git_head_short(REPO_ROOT)

@@ -32,7 +32,7 @@ if str(REPO_ROOT) not in sys.path:
 
 from research.visual_memory.cloud_vlm import (  # noqa: E402
     OPTION_LETTERS,
-    _measure_kv_cache_bytes,
+    _measure_kv_cache_stats,
     _resolve_qwen_vl_submodules,
     _sanitize_json_value,
     _unwrap_visual_features,
@@ -589,6 +589,8 @@ def evaluate_native_videos_items(
     intra_frame_dedup_order: str = "forward",
     save_kept_indices: bool = False,
     compute_audit_hashes: bool = True,
+    warmup_items: int = 0,
+    collect_profile: bool = False,
     use_submods: bool = True,
     load_pil_frames: bool = True,
     dtype: Any = None,
@@ -629,12 +631,19 @@ def evaluate_native_videos_items(
 
     infer_ctx = torch.inference_mode() if torch is not None else nullcontext()
     total_items = len(items)
+    n_warmup = max(0, min(total_items, int(warmup_items)))
+    schedule: list[tuple[bool, int, dict[str, Any]]] = [
+        (True, 0, item) for item in items[:n_warmup]
+    ] + [
+        (False, idx, item) for idx, item in enumerate(items, start=1)
+    ]
     with infer_ctx:
-        for idx, item in enumerate(items, start=1):
+        for is_warmup, idx, item in schedule:
             vid = str(item["video_id"])
             qid = str(item["question_id"])
-            is_cold = vid not in seen_videos
-            seen_videos.add(vid)
+            is_cold = False if is_warmup else (vid not in seen_videos)
+            if not is_warmup:
+                seen_videos.add(vid)
 
             if has_cuda:
                 torch.cuda.reset_peak_memory_stats()
@@ -712,6 +721,9 @@ def evaluate_native_videos_items(
                 torch.cuda.synchronize()
             forward_ms = (time.perf_counter() - t_fwd0) * 1000.0
             wall_ms = (time.perf_counter() - t_wall0) * 1000.0
+            prep_ms = (t_fwd0 - t_wall0) * 1000.0
+            if is_warmup:
+                continue
 
             peak_gpu_mib = (
                 float(torch.cuda.max_memory_allocated() / (1024.0 * 1024.0))
@@ -719,7 +731,9 @@ def evaluate_native_videos_items(
                 else 0.0
             )
             input_sha256_16 = _compute_input_sha256_16(inputs) if compute_audit_hashes else None
-            kv_bytes, kv_layers = _measure_kv_cache_bytes(getattr(outputs, "past_key_values", None))
+            kv_bytes, kv_layers, final_max_layer_kv_len = _measure_kv_cache_stats(
+                getattr(outputs, "past_key_values", None)
+            )
             kv_mib = float(kv_bytes / (1024.0 * 1024.0))
 
             kept_vis_tokens = _infer_kept_visual_tokens(
@@ -801,11 +815,16 @@ def evaluate_native_videos_items(
                     "select_ms": float(select_ms),
                     "merge_ms": float(merge_ms),
                     "prefill_ms": float(prefill_ms),
+                    "prep_ms": float(prep_ms),
                     "wall_ms": float(wall_ms),
                     "forward_ms": float(forward_ms),
                     "peak_gpu_mib": float(peak_gpu_mib),
                     "kv_mib": float(kv_mib),
                     "kv_layers": int(kv_layers),
+                    "final_max_layer_kv_len": int(final_max_layer_kv_len),
+                    "observed_peak_kv_mib": float(kv_mib) if collect_profile else None,
+                    "observed_peak_max_layer_kv_len": int(final_max_layer_kv_len) if collect_profile else None,
+                    "observed_peak_kv_stage": "single_pass_prefill" if collect_profile else None,
                     "is_cold": bool(is_cold),
                     "token_cap": token_cap,
                     "decay": float(decay),
@@ -845,10 +864,21 @@ def evaluate_native_videos_items(
         "mean_select_ms": float(np.mean([r["select_ms"] for r in records])) if n else 0.0,
         "mean_merge_ms": float(np.mean([r["merge_ms"] for r in records])) if n else 0.0,
         "mean_prefill_ms": float(np.mean([r["prefill_ms"] for r in records])) if n else 0.0,
+        "mean_prep_ms": float(np.mean([r["prep_ms"] for r in records])) if n else 0.0,
         "mean_wall_ms": float(np.mean([r["wall_ms"] for r in records])) if n else 0.0,
         "mean_forward_ms": float(np.mean([r["forward_ms"] for r in records])) if n else 0.0,
         "max_peak_gpu_mib": float(max(r["peak_gpu_mib"] for r in records)) if n else 0.0,
         "mean_kv_mib": float(np.mean([r["kv_mib"] for r in records])) if n else 0.0,
+        "max_observed_peak_kv_mib": (
+            float(max(r["observed_peak_kv_mib"] for r in records if r["observed_peak_kv_mib"] is not None))
+            if (n and collect_profile)
+            else None
+        ),
+        "max_observed_peak_layer_kv_len": (
+            int(max(r["observed_peak_max_layer_kv_len"] for r in records if r["observed_peak_max_layer_kv_len"] is not None))
+            if (n and collect_profile)
+            else None
+        ),
         "non_finite_count": int(sum(1 for r in records if r["non_finite_logits"])),
         "token_cap": token_cap,
         "decay": float(decay),
@@ -857,6 +887,8 @@ def evaluate_native_videos_items(
         "audit_timing_scope": "outside_wall_and_forward",
         "compute_audit_hashes": bool(compute_audit_hashes),
         "save_kept_indices": bool(save_kept_indices),
+        "warmup_items": int(n_warmup),
+        "collect_profile": bool(collect_profile),
     }
     return records, summary
 
@@ -1105,6 +1137,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Minimum intra-tgrid cosine similarity to merge a dropped token into a kept anchor",
     )
     parser.add_argument("--max-samples", type=int, default=None)
+    parser.add_argument("--warmup-items", type=int, default=0, help="Unrecorded warmup items before measured loop")
+    parser.add_argument("--collect-profile", action="store_true", help="Record profile and observed KV high-watermark fields")
     parser.add_argument("--dtype", choices=["bfloat16", "float16", "float32"], default="bfloat16")
     parser.add_argument("--attn-impl", type=str, default=None, help="Optional attention backend (e.g. sdpa)")
     return parser.parse_args(argv)
@@ -1131,6 +1165,8 @@ def main(argv: list[str] | None = None) -> int:
             intra_frame_dedup_order=str(args.intra_frame_dedup_order),
             save_kept_indices=bool(args.save_kept_indices),
             compute_audit_hashes=not bool(args.no_audit_hashes),
+            warmup_items=int(args.warmup_items),
+            collect_profile=bool(args.collect_profile),
             use_submods=False,
             load_pil_frames=False,
         )
@@ -1193,6 +1229,8 @@ def main(argv: list[str] | None = None) -> int:
         intra_frame_dedup_order=str(args.intra_frame_dedup_order),
         save_kept_indices=bool(args.save_kept_indices),
         compute_audit_hashes=not bool(args.no_audit_hashes),
+        warmup_items=int(args.warmup_items),
+        collect_profile=bool(args.collect_profile),
         use_submods=True,
         load_pil_frames=True,
         dtype=torch_dtype,

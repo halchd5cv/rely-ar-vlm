@@ -71,13 +71,23 @@ def _tensor_nbytes(t: Any) -> int:
     return 0
 
 
-def _measure_kv_cache_bytes(past_kv: Any) -> tuple[int, int]:
-    """Measures real allocated bytes and populated layer count of a KV cache."""
+def _kv_seq_len(t: Any) -> int:
+    if t is None:
+        return 0
+    shape = getattr(t, "shape", None)
+    if shape is not None and len(shape) >= 3:
+        return int(shape[2])
+    return 0
+
+
+def _measure_kv_cache_stats(past_kv: Any) -> tuple[int, int, int]:
+    """Measures ``(total_bytes, populated_layers, max_layer_seq_len)`` of a KV cache."""
     if past_kv is None:
-        return 0, 0
+        return 0, 0, 0
 
     total_bytes = 0
     populated_layers = 0
+    max_layer_len = 0
 
     layers = getattr(past_kv, "layers", None)
     if isinstance(layers, (list, tuple)):
@@ -90,7 +100,8 @@ def _measure_kv_cache_bytes(past_kv: Any) -> tuple[int, int]:
             if lb > 0:
                 total_bytes += lb
                 populated_layers += 1
-        return total_bytes, populated_layers
+                max_layer_len = max(max_layer_len, _kv_seq_len(k))
+        return total_bytes, populated_layers, max_layer_len
 
     key_cache = getattr(past_kv, "key_cache", None)
     val_cache = getattr(past_kv, "value_cache", None)
@@ -100,7 +111,8 @@ def _measure_kv_cache_bytes(past_kv: Any) -> tuple[int, int]:
             if lb > 0:
                 total_bytes += lb
                 populated_layers += 1
-        return total_bytes, populated_layers
+                max_layer_len = max(max_layer_len, _kv_seq_len(k))
+        return total_bytes, populated_layers, max_layer_len
 
     if isinstance(past_kv, (list, tuple)):
         for entry in past_kv:
@@ -109,6 +121,13 @@ def _measure_kv_cache_bytes(past_kv: Any) -> tuple[int, int]:
                 if lb > 0:
                     total_bytes += lb
                     populated_layers += 1
+                    max_layer_len = max(max_layer_len, _kv_seq_len(entry[0]))
+    return total_bytes, populated_layers, max_layer_len
+
+
+def _measure_kv_cache_bytes(past_kv: Any) -> tuple[int, int]:
+    """Measures real allocated bytes and populated layer count of a KV cache."""
+    total_bytes, populated_layers, _ = _measure_kv_cache_stats(past_kv)
     return total_bytes, populated_layers
 
 

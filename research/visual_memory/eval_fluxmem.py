@@ -36,7 +36,7 @@ if str(REPO_ROOT) not in sys.path:
 
 from research.visual_memory.cloud_vlm import (  # noqa: E402
     OPTION_LETTERS,
-    _measure_kv_cache_bytes,
+    _measure_kv_cache_stats,
     _resolve_qwen_vl_submodules,
     _sanitize_json_value,
     _unwrap_visual_features,
@@ -197,8 +197,10 @@ def _run_native_fluxmem_forward(
     pair_sim_threshold: float | None,
     dtype: Any,
     tokenizer: Any,
+    collect_profile: bool = False,
 ) -> Any:
     """Runs native Qwen2.5-VL vision encode -> optional FluxMem compression -> LM prefill."""
+    has_cuda = bool(collect_profile and torch is not None and torch.cuda.is_available())
     input_ids = inputs["input_ids"]
     attention_mask = inputs["attention_mask"]
     video_grid_thw = inputs.get("video_grid_thw")
@@ -212,6 +214,10 @@ def _run_native_fluxmem_forward(
         if isinstance(tid, int) and tid >= 0:
             video_tid = tid
 
+    if collect_profile:
+        if has_cuda:
+            torch.cuda.synchronize()
+        t_vit0 = time.perf_counter()
     if pixel_values_videos is not None and video_tid is not None:
         if dtype is not None:
             pixel_values_videos = pixel_values_videos.to(dtype=dtype)
@@ -224,6 +230,12 @@ def _run_native_fluxmem_forward(
         )
         vis_mask = input_ids[0] == int(video_tid)
         inputs_embeds[0, vis_mask] = vis_feats
+    if collect_profile:
+        if has_cuda:
+            torch.cuda.synchronize()
+        vit_ms = (time.perf_counter() - t_vit0) * 1000.0
+    else:
+        vit_ms = 0.0
 
     position_ids = _compute_video_rope_position_ids(
         submods["get_rope_index"],
@@ -234,6 +246,10 @@ def _run_native_fluxmem_forward(
         mm_token_type_ids=inputs.get("mm_token_type_ids"),
     )
 
+    if collect_profile:
+        if has_cuda:
+            torch.cuda.synchronize()
+        t_comp0 = time.perf_counter()
     kept_indices_list = None
     if use_fluxmem and video_grid_thw is not None and inputs_embeds.shape[1] > 1:
         dummy_pe = torch.zeros(
@@ -252,6 +268,13 @@ def _run_native_fluxmem_forward(
         )
     else:
         comp_embeds, comp_pos, comp_attn = inputs_embeds, position_ids, attention_mask
+    if collect_profile:
+        if has_cuda:
+            torch.cuda.synchronize()
+        compress_ms = (time.perf_counter() - t_comp0) * 1000.0
+        t_pre0 = time.perf_counter()
+    else:
+        compress_ms = 0.0
 
     lm_out = submods["language_model"](
         inputs_embeds=comp_embeds,
@@ -261,6 +284,12 @@ def _run_native_fluxmem_forward(
     )
     last_hidden = lm_out.last_hidden_state[:, -1:, :]
     logits = submods["lm_head"](last_hidden)
+    if collect_profile:
+        if has_cuda:
+            torch.cuda.synchronize()
+        prefill_ms = (time.perf_counter() - t_pre0) * 1000.0
+    else:
+        prefill_ms = 0.0
     return type(
         "FluxMemEvalOut",
         (),
@@ -269,6 +298,11 @@ def _run_native_fluxmem_forward(
             "past_key_values": getattr(lm_out, "past_key_values", None),
             "fluxmem_kept_indices": kept_indices_list,
             "out_seq_len": int(comp_embeds.shape[1]),
+            "fluxmem_stats": (
+                {"vit_ms": float(vit_ms), "compress_ms": float(compress_ms), "prefill_ms": float(prefill_ms)}
+                if collect_profile
+                else None
+            ),
         },
     )()
 
@@ -284,6 +318,8 @@ def evaluate_fluxmem_items(
     medium_frames: int = 32,
     pair_sim_threshold: float | None = None,
     fluxmem_algo: Any = None,
+    warmup_items: int = 0,
+    collect_profile: bool = False,
     load_pil_frames: bool = True,
     dtype: Any = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
@@ -311,12 +347,19 @@ def evaluate_fluxmem_items(
 
     infer_ctx = torch.inference_mode() if torch is not None else nullcontext()
     total_items = len(items)
+    n_warmup = max(0, min(total_items, int(warmup_items)))
+    schedule: list[tuple[bool, int, dict[str, Any]]] = [
+        (True, 0, item) for item in items[:n_warmup]
+    ] + [
+        (False, idx, item) for idx, item in enumerate(items, start=1)
+    ]
     with infer_ctx:
-        for idx, item in enumerate(items, start=1):
+        for is_warmup, idx, item in schedule:
             vid = str(item["video_id"])
             qid = str(item["question_id"])
-            is_cold = vid not in seen_videos
-            seen_videos.add(vid)
+            is_cold = False if is_warmup else (vid not in seen_videos)
+            if not is_warmup:
+                seen_videos.add(vid)
 
             if has_cuda:
                 torch.cuda.reset_peak_memory_stats()
@@ -369,6 +412,7 @@ def evaluate_fluxmem_items(
                     pair_sim_threshold=pair_sim_threshold,
                     dtype=dtype,
                     tokenizer=tokenizer,
+                    collect_profile=bool(collect_profile),
                 )
             else:
                 fwd_kwargs: dict[str, Any] = {
@@ -386,14 +430,23 @@ def evaluate_fluxmem_items(
                 torch.cuda.synchronize()
             forward_ms = (time.perf_counter() - t_fwd0) * 1000.0
             wall_ms = (time.perf_counter() - t_wall0) * 1000.0
+            prep_ms = (t_fwd0 - t_wall0) * 1000.0
+            if is_warmup:
+                continue
 
             peak_gpu_mib = (
                 float(torch.cuda.max_memory_allocated() / (1024.0 * 1024.0))
                 if has_cuda
                 else 0.0
             )
-            kv_bytes, kv_layers = _measure_kv_cache_bytes(getattr(outputs, "past_key_values", None))
+            kv_bytes, kv_layers, final_max_layer_kv_len = _measure_kv_cache_stats(
+                getattr(outputs, "past_key_values", None)
+            )
             kv_mib = float(kv_bytes / (1024.0 * 1024.0))
+            f_stats = getattr(outputs, "fluxmem_stats", None) or {}
+            vit_ms = float(f_stats.get("vit_ms", 0.0))
+            compress_ms = float(f_stats.get("compress_ms", 0.0))
+            prefill_ms = float(f_stats.get("prefill_ms", 0.0))
 
             kept_vis_tokens = _infer_kept_visual_tokens(
                 outputs,
@@ -447,11 +500,19 @@ def evaluate_fluxmem_items(
                     "total_vis_tokens": int(total_vis_tokens),
                     "kept_vis_tokens": int(kept_vis_tokens),
                     "actual_retention_ratio": float(retention_ratio),
+                    "vit_ms": float(vit_ms),
+                    "compress_ms": float(compress_ms),
+                    "prefill_ms": float(prefill_ms),
+                    "prep_ms": float(prep_ms),
                     "wall_ms": float(wall_ms),
                     "forward_ms": float(forward_ms),
                     "peak_gpu_mib": float(peak_gpu_mib),
                     "kv_mib": float(kv_mib),
                     "kv_layers": int(kv_layers),
+                    "final_max_layer_kv_len": int(final_max_layer_kv_len),
+                    "observed_peak_kv_mib": float(kv_mib) if collect_profile else None,
+                    "observed_peak_max_layer_kv_len": int(final_max_layer_kv_len) if collect_profile else None,
+                    "observed_peak_kv_stage": "single_pass_prefill" if collect_profile else None,
                     "is_cold": bool(is_cold),
                     "short_frames": int(short_frames),
                     "medium_frames": int(medium_frames),
@@ -477,14 +538,30 @@ def evaluate_fluxmem_items(
         "mean_total_vis_tokens": float(np.mean([r["total_vis_tokens"] for r in records])) if n else 0.0,
         "mean_kept_vis_tokens": float(np.mean([r["kept_vis_tokens"] for r in records])) if n else 0.0,
         "mean_actual_retention_ratio": float(np.mean([r["actual_retention_ratio"] for r in records])) if n else 0.0,
+        "mean_vit_ms": float(np.mean([r["vit_ms"] for r in records])) if n else 0.0,
+        "mean_compress_ms": float(np.mean([r["compress_ms"] for r in records])) if n else 0.0,
+        "mean_prefill_ms": float(np.mean([r["prefill_ms"] for r in records])) if n else 0.0,
+        "mean_prep_ms": float(np.mean([r["prep_ms"] for r in records])) if n else 0.0,
         "mean_wall_ms": float(np.mean([r["wall_ms"] for r in records])) if n else 0.0,
         "mean_forward_ms": float(np.mean([r["forward_ms"] for r in records])) if n else 0.0,
         "max_peak_gpu_mib": float(max(r["peak_gpu_mib"] for r in records)) if n else 0.0,
         "mean_kv_mib": float(np.mean([r["kv_mib"] for r in records])) if n else 0.0,
+        "max_observed_peak_kv_mib": (
+            float(max(r["observed_peak_kv_mib"] for r in records if r["observed_peak_kv_mib"] is not None))
+            if (n and collect_profile)
+            else None
+        ),
+        "max_observed_peak_layer_kv_len": (
+            int(max(r["observed_peak_max_layer_kv_len"] for r in records if r["observed_peak_max_layer_kv_len"] is not None))
+            if (n and collect_profile)
+            else None
+        ),
         "non_finite_count": int(sum(1 for r in records if r["non_finite_logits"])),
         "short_frames": int(short_frames),
         "medium_frames": int(medium_frames),
         "pair_sim_threshold": pair_sim_threshold,
+        "warmup_items": int(n_warmup),
+        "collect_profile": bool(collect_profile),
     }
     return records, summary
 
@@ -635,6 +712,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--medium-frames", type=int, default=32)
     parser.add_argument("--pair-sim-threshold", type=float, default=None)
     parser.add_argument("--max-samples", type=int, default=None)
+    parser.add_argument("--warmup-items", type=int, default=0, help="Unrecorded warmup items before measured loop")
+    parser.add_argument("--collect-profile", action="store_true", help="Record profile and observed KV high-watermark fields")
     parser.add_argument("--dtype", choices=["bfloat16", "float16", "float32"], default="bfloat16")
     parser.add_argument("--attn-impl", type=str, default=None, help="Optional attention implementation (e.g. sdpa, flash_attention_2)")
     return parser.parse_args(argv)
@@ -656,6 +735,8 @@ def main(argv: list[str] | None = None) -> int:
             short_frames=int(args.short_frames),
             medium_frames=int(args.medium_frames),
             pair_sim_threshold=args.pair_sim_threshold,
+            warmup_items=int(args.warmup_items),
+            collect_profile=bool(args.collect_profile),
             load_pil_frames=False,
         )
         summary["mode"] = "dry-run"
@@ -666,6 +747,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.manifest is None or not args.manifest.is_file():
         raise FileNotFoundError(f"Cloud mode requires an existing --manifest JSONL, got {args.manifest!r}")
 
+    import transformers
     from transformers import AutoProcessor
 
     try:
@@ -729,6 +811,8 @@ def main(argv: list[str] | None = None) -> int:
         medium_frames=int(args.medium_frames),
         pair_sim_threshold=args.pair_sim_threshold,
         fluxmem_algo=fluxmem_algo,
+        warmup_items=int(args.warmup_items),
+        collect_profile=bool(args.collect_profile),
         load_pil_frames=True,
         dtype=torch_dtype,
     )
@@ -738,6 +822,8 @@ def main(argv: list[str] | None = None) -> int:
     summary["attn_impl"] = args.attn_impl
     summary["manifest"] = str(args.manifest)
     summary["manifest_sha256"] = manifest_sha256
+    summary["torch_version"] = getattr(torch, "__version__", None)
+    summary["transformers_version"] = getattr(transformers, "__version__", None)
     summary["fluxmem_repo"] = str(args.fluxmem_repo)
     summary["fluxmem_commit"] = _git_head_short(args.fluxmem_repo)
     summary["rely_commit"] = _git_head_short(REPO_ROOT)
