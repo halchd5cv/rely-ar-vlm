@@ -1,0 +1,34 @@
+[eval_fluxmem] Loading /root/autodl-tmp/hf_cache/Qwen2.5-VL-7B-Instruct (bfloat16) with method=FluxMem ...
+Loading weights:   0%|          | 0/729 [00:00<?, ?it/s]Loading weights:   0%|          | 1/729 [00:00<01:31,  7.95it/s]Loading weights:   0%|          | 2/729 [00:00<01:59,  6.07it/s]Loading weights:   2%|▏         | 16/729 [00:00<00:14, 48.30it/s]Loading weights:   4%|▍         | 28/729 [00:00<00:10, 66.67it/s]Loading weights:   5%|▌         | 38/729 [00:00<00:11, 58.88it/s]Loading weights:  10%|█         | 76/729 [00:00<00:04, 134.34it/s]Loading weights:  13%|█▎        | 93/729 [00:01<00:04, 128.00it/s]Loading weights:  15%|█▍        | 108/729 [00:01<00:04, 131.95it/s]Loading weights:  17%|█▋        | 124/729 [00:01<00:04, 133.93it/s]Loading weights:  19%|█▉        | 139/729 [00:01<00:04, 126.49it/s]Loading weights:  22%|██▏       | 160/729 [00:01<00:04, 139.69it/s]Loading weights:  24%|██▍       | 175/729 [00:01<00:04, 128.02it/s]Loading weights:  26%|██▌       | 189/729 [00:01<00:04, 130.97it/s]Loading weights:  28%|██▊       | 207/729 [00:01<00:04, 129.64it/s]Loading weights:  30%|███       | 221/729 [00:01<00:03, 129.14it/s]Loading weights:  33%|███▎      | 244/729 [00:02<00:03, 147.07it/s]Loading weights:  36%|███▌      | 259/729 [00:02<00:03, 118.14it/s]Loading weights:  39%|███▊      | 282/729 [00:02<00:03, 136.41it/s]Loading weights:  42%|████▏     | 304/729 [00:02<00:02, 152.18it/s]Loading weights:  44%|████▍     | 321/729 [00:02<00:02, 139.15it/s]Loading weights:  48%|████▊     | 353/729 [00:02<00:02, 182.40it/s]Loading weights:  70%|███████   | 512/729 [00:02<00:00, 540.99it/s]Loading weights:  92%|█████████▏| 673/729 [00:02<00:00, 823.99it/s]Loading weights: 100%|██████████| 729/729 [00:03<00:00, 239.98it/s]
+[transformers] Qwen2VL video processing does not apply the per-frame pixel cap the reference implementation (qwen-vl-utils) applies, so some videos cost far more tokens than they would there. In v5.22 the capped behavior will become the default and `cap_pixels_per_frame` will be removed. Pass `cap_pixels_per_frame=True` to adopt the reference behavior now, or `False` to keep the current behavior and silence this warning.
+[transformers] `past_key_values`/`cache_params` are deprecated. Use `cache` instead.
+[eval_fluxmem] FluxMem [12/12] kept=915/3840 acc=5/12
+{
+  "method": "FluxMem",
+  "budget_ratio": 0.25,
+  "num_questions": 12,
+  "num_videos": 4,
+  "correct": 5,
+  "acc": 0.4166666666666667,
+  "mean_total_vis_tokens": 3680.0,
+  "mean_kept_vis_tokens": 1093.6666666666667,
+  "mean_actual_retention_ratio": 0.3007118055555556,
+  "mean_wall_ms": 687.9723477177322,
+  "mean_forward_ms": 562.4939639431735,
+  "max_peak_gpu_mib": 17251.158203125,
+  "mean_kv_mib": 66.36328125,
+  "non_finite_count": 0,
+  "short_frames": 2,
+  "medium_frames": 4,
+  "pair_sim_threshold": 0.4,
+  "mode": "cloud",
+  "model_name": "/root/autodl-tmp/hf_cache/Qwen2.5-VL-7B-Instruct",
+  "gpu_name": "NVIDIA RTX 6000D",
+  "attn_impl": "sdpa",
+  "manifest": "/root/autodl-tmp/outputs/fluxmem_128f_cal/manifests/dev4_128f.jsonl",
+  "manifest_sha256": "40c6747139dab9f302de704cce8e0d3cc2fd5ddd4ee6eec5a65075aa62e0cf31",
+  "fluxmem_repo": "/root/autodl-tmp/baselines_2026/FluxMem",
+  "fluxmem_commit": "6fdbf65",
+  "rely_commit": "5bc7cc4",
+  "adaptation_note": "Official ShareLab-SII/FluxMem@6fdbf65 algorithm loaded directly onto native Transformers Qwen2.5-VL-7B-Instruct (short_frames=2, medium_frames=4, pair_sim_threshold=0.4)"
+}

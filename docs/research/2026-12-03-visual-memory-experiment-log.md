@@ -1103,3 +1103,18 @@
 - **`512f` `FluxMem` 结论与停调**：12 题校准时 `(2,4,0.32)` 为均值 `band_matched`，但扩至 96 题后均值升至 `138.55 MiB`（`+25.91%`），`71/96` 题（`24/32` 视频）超 `+2.0 MiB`，实测降级为 `unmatched_over_budget`（印证 #101 边界覆盖样本外推限制）。按预注册协议，**不再为 `512f FluxMem` 继续追参**，保留其完整原生资源曲线（`official 416.11 MiB -> 47/96`、`compact 271.66 MiB -> 47/96`、`tight (2,4,0.32) 138.55 MiB -> 45/96`）作为原生超预算对照。
 - **`128f` `Video-MemComp` 全量补齐**：`kv800`（`46/96` vs 候选 `47/96`，`+1.0 pp`, CI `[-5.2, +7.3]`, McNemar `5/4, p=1.0000`, `final max_layer_kv_len=2152`）与 `kv1850`（`46/96` vs 候选 `48/96`，`+2.1 pp`, CI `[-3.1, +8.3]`, McNemar `4/2, p=0.6875`, `final max_layer_kv_len=2798`）在 96 题上均保持 **`band_matched`**（非严格逐题上限）。
 
+---
+
+## Run 31 · 优先级 2（`FluxMem 128f` 两档预登记一维资源校准，4 视频 12 题，2026-12-08）
+
+提交 `5bc7cc4`，运行 `scripts/run_fluxmem_128f_cal_autodl.sh`（`bfloat16`、`attn_impl=sdpa`、4 视频 12 题清单 `dev4_128f.jsonl`）。6 个新增臂全部 `exit_code = 0`、`12q / 4v`、`non_finite_count = 0`，两份 `calibration_summary.json` 经本地零误差复算确认；资源报告及选型逻辑不使用准确率字段，仅按资源对齐判级：
+
+- **`128f @ 0.25`**（固定 `short=2, medium=4`，`pair_sim ∈ {0.25, 0.30, 0.33, 0.36, 0.40}`；参照均值 `920.0` token / `56.86 MiB`，[cal_025/CALIBRATION_REPORT.md](../../research/results/baselines_2026/fluxmem_128f_cal/cal_025/summary/CALIBRATION_REPORT.md)）：
+  - 单调递增：`kept 487.0 → 709.8 → 826.9 → 959.0 → 1093.7`（`kv 33.19 → 45.37 → 51.78 → 59.00 → 66.36 MiB`）。
+  - 选定 **`flux_s2_m4_sim036`**：`kept 775 / 959.0 / 1100`，`kv 47.96 / 59.00 / 68.25 MiB`，`ΔKV mean/max = +2.13 / +16.41 MiB`（`+3.75%`，`4/12` 题 / `2/4` 视频超 `+2 MiB`），判级 **`band_matched`**（`17179.7 MiB`，`552.8 / 681.7 ms`）。
+- **`128f @ 0.50`**（固定 `short=4, medium=8`，`pair_sim ∈ {0.35, 0.40, 0.45}`；参照均值 `1840.0` token / `107.18 MiB`，[cal_050/CALIBRATION_REPORT.md](../../research/results/baselines_2026/fluxmem_128f_cal/cal_050/summary/CALIBRATION_REPORT.md)）：
+  - 单调递增：`kept 1309.4 → 1576.9 → 1753.3`（`kv 78.16 → 92.79 → 102.44 MiB`）。
+  - 选定 **`flux_s4_m8_sim045`**：`kept 1257 / 1753.3 / 2062`，`kv 74.70 / 102.44 / 121.30 MiB`，`ΔKV mean/max = -4.74 / +16.41 MiB`（`-4.42%`，`4/12` 题 / `2/4` 视频超 `+2 MiB`），判级 **`band_matched`**（`17589.8 MiB`，`641.1 / 781.8 ms`）。
+- **冻结与单次全量约定**：以上两档均为 12 题均值 `band_matched`（非逐题硬上限）；下一步通过 `scripts/run_fluxmem_128f_full96_autodl.sh` 在全量 96 题上各跑一次并直接按实测重新判级，不再回调参数，随后转入优先级 3（模块级 Profile 与有条件合并向量化）。
+
+

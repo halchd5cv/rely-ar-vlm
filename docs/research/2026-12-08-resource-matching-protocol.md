@@ -117,4 +117,8 @@ VMC512f kv1750已在96题通过既定最终KV带容差协议，9题高于参照�
 2. **`FluxMem 128f` 预登记有限一维校准网格**（按 #101 固定 `short_frames`/`medium_frames`，仅改变 `pair_sim_threshold`，最多一轮于原 4 视频子集运行后一次性上 96 题，无合格档则保留原生曲线）：
    - **`128f @ 0.25`**：固定 `short_frames=2, medium_frames=4`，预登记 `pair_sim_threshold ∈ {0.33, 0.36, 0.40}`（与已归档 `(2,4,0.25)`、`(2,4,0.30)` 同轴汇总）。
    - **`128f @ 0.50`**：固定 `short_frames=4, medium_frames=8`，预登记 `pair_sim_threshold ∈ {0.35, 0.40, 0.45}`。
+3. **Run 31 校准选定配置（4 视频 12 题，下一步一次跑 96 题不回调）**：
+   - **`128f @ 0.25`**：选定 **`(short=2, medium=4, pair_sim=0.36)`**（`59.00 MiB`, `+3.75%`, `4/12` 题超 `+2 MiB`, `band_matched`）。
+   - **`128f @ 0.50`**：选定 **`(short=4, medium=8, pair_sim=0.45)`**（`102.44 MiB`, `-4.42%`, `4/12` 题超 `+2 MiB`, `band_matched`）。
+
 
