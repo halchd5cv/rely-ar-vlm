@@ -1,0 +1,56 @@
+{
+  "primary_file": "/root/autodl-tmp/outputs/step2b_symdedup_128f_025/step2b_symdedup_025/predictions.jsonl",
+  "primary_method": "StreamingZeroProbe_spatial2x2_symdedup_merge_only",
+  "budget_ratio": 0.25,
+  "primary_budget": 0.25,
+  "num_questions": 96,
+  "num_videos": 32,
+  "primary_correct": 45,
+  "comparisons": {
+    "StreamingZeroProbe_spatial2x2_symdedup_merge_only_vs_StreamingZeroProbe_spatial2x2_merge_only": {
+      "baseline_file": "/root/autodl-tmp/outputs/step2b_symdedup_128f_025/candidate_forward_025/predictions.jsonl",
+      "baseline_method": "StreamingZeroProbe_spatial2x2_merge_only",
+      "baseline_budget": 0.25,
+      "primary_correct": 45,
+      "baseline_correct": 47,
+      "bootstrap": {
+        "n_items": 96.0,
+        "n_groups": 32.0,
+        "mean_delta": -0.020833333333333332,
+        "ci_low": -0.0625,
+        "ci_high": 0.020833333333333332,
+        "p_value": 0.6245375462453755
+      },
+      "mcnemar": {
+        "n10_a_only": 1.0,
+        "n01_b_only": 3.0,
+        "discordant": 4.0,
+        "p_value": 0.625
+      },
+      "perm_p_holm": 1.0
+    },
+    "StreamingZeroProbe_spatial2x2_symdedup_merge_only_vs_FullVideoNative": {
+      "baseline_file": "/root/autodl-tmp/rely-ar-vlm/research/results/baselines_2026/native_videos_long32_128f/full_video_native/predictions.jsonl",
+      "baseline_method": "FullVideoNative",
+      "baseline_budget": 0.25,
+      "primary_correct": 45,
+      "baseline_correct": 47,
+      "bootstrap": {
+        "n_items": 96.0,
+        "n_groups": 32.0,
+        "mean_delta": -0.020833333333333332,
+        "ci_low": -0.08333333333333333,
+        "ci_high": 0.03125,
+        "p_value": 0.7266273372662734
+      },
+      "mcnemar": {
+        "n10_a_only": 3.0,
+        "n01_b_only": 5.0,
+        "discordant": 8.0,
+        "p_value": 0.7265625
+      },
+      "perm_p_holm": 1.0
+    }
+  },
+  "markdown": "| Comparison (`StreamingZeroProbe_spatial2x2_symdedup_merge_only` @ 0.25) | Mean ΔAcc | 95% Bootstrap CI | Perm. p | Holm p | McNemar (`n10/n01`, p) |\n|---|---:|---|---:|---:|---:|\n| vs `StreamingZeroProbe_spatial2x2_merge_only` | -0.021 | [-0.062, +0.021] | 0.6245 | 1.0000 | 1 / 3, p=0.6250 |\n| vs `FullVideoNative` | -0.021 | [-0.083, +0.031] | 0.7266 | 1.0000 | 3 / 5, p=0.7266 |"
+}
