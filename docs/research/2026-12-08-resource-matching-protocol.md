@@ -22,7 +22,7 @@
    - 例：`128f @ 0.25` 下，`total_vis_tokens` 在 90 题为 `3840`（留 `960`）、在 6 题为 `3200`（留 `800`），跨题均值才是 `950.0`。
 2. **区分“最终 KV 上限”与“全过程瞬时峰值”（#93）**：
    - **最终总 KV 占用（`final_kv_mib`）**：预填充结束后 `past_key_values` 全部 28 层的实际字节数。在 `Qwen2.5-VL-7B-Instruct`（`bfloat16`，28 层、4 KV heads、`head_dim=128`）上，单 token 全层 KV 固定占 `28 × 2 × 4 × 128 × 2 = 57,344 B = 56 KiB ≈ 0.0546875 MiB`。
-   - **过程瞬时/峰值资源（`max_layer_kv_len` & `peak_gpu_mib`）**：分块或层级压缩方法（如 `Video-MemComp`）在视频块末尾可能瞬时超过每层配额，`max_layer_kv_len` 与 `peak_gpu_mib` 单独记录并置为取舍约束，不与 `final_kv_mib` 混为一谈。
+   - **最终最长层与过程峰值分别记录**：现有 `max_layer_kv_len` 是预填充结束后各层KV长度的最大值，不是运行过程峰值；`peak_gpu_mib` 是allocator整体峰值。过程KV总字节及最长层高水位尚未采集，需在块追加/压缩前后另行记录。本协议当前匹配最终总KV，不声称全过程峰值匹配。
 3. **为何 `110.04 MiB` 不能直接当作逐题硬上限**：
    - 候选 `StreamingZeroProbe_spatial2x2_merge_only` 在 `512f cap1900` 上每题严格保留 `1900` 视觉 token，但因各题文本提示长度不同，`final_kv_mib` 分布在 **`[108.06, 115.99] MiB`**，均值为 **`110.04 MiB`**。因此资源上限必须按**同题目逐题配对参照**（逐题 `Δkv_mib = arm_kv_mib - ref_kv_mib` 与跨题均值 `mean_kv_mib`）定义。
 
@@ -42,14 +42,14 @@
 
 在相同 `(video_id, question_id)` 集合上，设容差参数为 `kv_tol_mib = 2.0 MiB`（约合 `36.6` 个全层 token 文本/余量缓冲）、相对带宽 `band_pct = 5%`（`0.05`）：
 
-- **`strict_matched`（严格匹配）**：
+- **`strict_matched`（满足预注册逐题容差与均值规则；不是零容差硬上限）**：
   `arm_mean_kv_mib <= ref_mean_kv_mib` **且** `max_i (arm_kv_mib[i] - ref_kv_mib[i]) <= +2.0 MiB` **且** `arm_mean_kv_mib >= ref_mean_kv_mib × (1 - 0.05)`。
 - **`under_budget`（低于候选预算）**：
   `arm_mean_kv_mib < ref_mean_kv_mib × (1 - 0.05)` **且** `max_i (arm_kv_mib[i] - ref_kv_mib[i]) <= +2.0 MiB`（若某基线实际更省资源，可保留为严格省预算对照，但汇报时注明实际更低资源占用）。
 - **`band_matched`（±5% 带宽近似匹配）**：
   未满足前两项（例如局部单题超出 `+2.0 MiB` 或均值略高于参照 `<= 5%`），但 `|arm_mean_kv_mib - ref_mean_kv_mib| / ref_mean_kv_mib <= 0.05`。进入对比表时必须显式标注 `Δkv_mib` 与 `Δkept_vis`。
 - **`unmatched_over_budget`（未匹配 / 超预算对照）**：
-  `arm_mean_kv_mib > ref_mean_kv_mib × (1 + 0.05)`。**严禁通过未经说明的额外硬截断冒充原方法凑进上限**；应保留原算法机制，将其明确列为**资源不匹配原生对照（Unmatched Native Control）**，在三维 Pareto 曲线中如实汇报资源与准确率取舍，且不得宣称“已完成同上限超越”。
+  上述三类均未满足时的兜底标签，包括均值高于+5%，以及均值低于−5%但某题差值高于+2MiB。标签沿用已有产物，报告时解释具体违反项，不将其一概称为均值超预算。**严禁通过未经说明的额外硬截断冒充原方法凑进上限**；应保留原算法机制，将其明确列为**资源不匹配原生对照（Unmatched Native Control）**，在三维 Pareto 曲线中如实汇报资源与准确率取舍，且不得宣称“已完成同上限超越”。
 
 > **现有 Stage 2 摸底归类预览（96 题，待校准网格补跑）**：
 > - `STC (gaussian, token_cap=1900, 512f)`：`kept=1900.0`，`kv=110.04 MiB` → 预计 `strict_matched`。
@@ -101,3 +101,8 @@
 - **`Video-MemComp`（`512f cap1900`）**：已冻结 **`--kv-budget-per-layer 1750`**（`kept 1834/1874.8/1926`，`kv 105.98/109.08/112.38 MiB`，`ΔKV mean=-1.38 / max=+1.42 MiB`，`max_layer_kv_len=4194`，**`strict_matched`**），进入 96 题全量对照（`--kv-budget-per-layer 1800` 为 `band_matched`，`ΔKV max=+4.16 MiB`）。
 - **`FluxMem`（`512f` 夹逼细化中）**：`(2, 6, 0.35)` 为 `2322.8` / `133.58 MiB`（`+20.93%`，`unmatched_over_budget`），`(2, 4, 0.25)` 为 `1020.2` / `62.35 MiB`（`-43.56%`，`under_budget`），目标预算已被夹逼在 `pair_sim ∈ [0.25, 0.35]` 之间。下一轮通过 `scripts/run_matched_512f_and_flux_cal_autodl.sh` 补跑 `(2,4,0.30)`、`(2,4,0.32)`、`(2,6,0.30)`、`(2,6,0.32)` 与 `128f` 校准网格。
 
+
+
+## 6. Run29后当前验收状态（2026-12-08）
+
+VMC512f kv1750已在96题通过既定最终KV带容差协议，9题高于参照但均未超过+2MiB。FluxMem512f(2,4,0.32)仅在12题均值band匹配，9题超过逐题+2MiB；需固定参数跑96题重新判级。128f VMC800/1850仅为band校准配置，待全量验收；FluxMem128f两档仍待有限次数校准。前文Run28之后的“下一轮”保留历史意义，当前以研究方向末尾为准。所有已跑参数的匹配阈值和选择规则保持原样，不据准确率回改。

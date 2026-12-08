@@ -1023,7 +1023,7 @@
 
 ## Run 28 · 优先级 2（4 视频 12 题无准确率盲校准与 `eval_native_videos` 计时边界实机验证，2026-12-08）
 
-在提交 `95d918a`（`NVIDIA RTX 6000D`、`bfloat16`、`attn_impl=sdpa`、`torch 2.12.1+cu130`、`transformers 5.24.1`）上运行 `scripts/run_resource_calibration_autodl.sh`（预注册 4 个开发视频 / 12 题校准清单 `dev4_512f.jsonl`，`manifest_sha256=fb2bd2b9...`），归档于 [CALIBRATION_REPORT.md](../../research/results/baselines_2026/resource_calibration_dev4/cal_512f/summary/CALIBRATION_REPORT.md)。全部 8 组已产出输出均满足 `12/4` 完整题目覆盖与 `non_finite_count = 0`（注：`flux_s1_m2_sim015` 未在 `512f` 产出结果，由守卫逻辑跳过未中断扫参），`calibration_summary.json` 经本地零误差复算确认。本轮校准**严格屏蔽准确率与预测字段**，仅依据资源计量对齐：
+在提交 `95d918a`（`NVIDIA RTX 6000D`、`bfloat16`、`attn_impl=sdpa`、`torch 2.12.1+cu130`、`transformers 5.24.1`）上运行 `scripts/run_resource_calibration_autodl.sh`（预注册 4 个开发视频 / 12 题校准清单 `dev4_512f.jsonl`，`manifest_sha256=fb2bd2b9...`），归档于 [CALIBRATION_REPORT.md](../../research/results/baselines_2026/resource_calibration_dev4/cal_512f/summary/CALIBRATION_REPORT.md)。全部 8 组已产出输出均满足 `12/4` 完整题目覆盖与 `non_finite_count = 0`（注：`flux_s1_m2_sim015` 未在 `512f` 产出结果，脚本允许失败后继续，具体失败原因未见归档stderr/退出码，待补证据），`calibration_summary.json` 经本地零误差复算确认。本轮**资源汇总与选型逻辑排除准确率及预测字段**；原始评测产物仍含这些字段，选型仅依据资源计量对齐：
 
 | Arm (`512f`, `dev4 12q/4v`) | Kept Vis (min / mean / max) | Final KV MiB (min / mean / max) | ΔKV mean / max (MiB) | Rel KV | Max Layer KV | Peak GPU (MiB) | Fwd / Wall (ms) | 匹配状态 |
 |---|---:|---:|---:|---:|---:|---:|---:|---|
@@ -1038,7 +1038,7 @@
 
 - **关键验收结论**：
   - **候选计时边界与数值复现**：`candidate_cap1900_sanity` 已确认 `audit_timing_scope="outside_wall_and_forward"`、`kept_indices` 与 `input_sha256_16` 完整落盘，且相对 Run 24 归档 12 题逐题 logits 最大绝对差为 **`0.000000`**（`0/12` 翻转）。
-  - **`Video-MemComp` 定标（`512f`）**：`kv_budget_per_layer=1750` 在不改动原生机制的前提下精准落入 `strict_matched`（`109.08 vs 110.46 MiB`，均值 `-1.38 MiB`、最大单题差 `+1.42 MiB <= 2.00 MiB`，瞬时峰值 `max_layer_kv_len=4194`），正式定为 `512f` 全量 96 题同资源对照配置；`1800` 虽均值在 `+1.23%` 带宽内但最大单题差 `+4.16 MiB` 超出 `+2.00 MiB` 容差。
+  - **`Video-MemComp` 定标（`512f`）**：`kv_budget_per_layer=1750` 在不改动原生机制的前提下精准落入 `strict_matched`（`109.08 vs 110.46 MiB`，均值 `-1.38 MiB`、最大单题差 `+1.42 MiB <= 2.00 MiB`，最终各层最大KV长度 `max_layer_kv_len=4194`，非过程峰值），正式定为 `512f` 全量 96 题同资源对照配置；`1800` 虽均值在 `+1.23%` 带宽内但最大单题差 `+4.16 MiB` 超出 `+2.00 MiB` 容差。
   - **`FluxMem` 夹逼定位（`512f`）**：原生参数 `(2, 6, 0.35)`（均值 `2322.8` / `133.58 MiB`）与 `(2, 4, 0.25)`（均值 `1020.2` / `62.35 MiB`）已将 `1900 / 110.46 MiB` 夹逼在 `pair_sim ∈ [0.25, 0.35]` 区间；因逐视频保留量跨度较大（动态内容依赖），下一步先补跑 `(2,4,0.30)`、`(2,4,0.32)`、`(2,6,0.30)`、`(2,6,0.32)` 四点细化夹逼，同时补齐 `128f` 校准（`scripts/run_matched_512f_and_flux_cal_autodl.sh`），再决定 `FluxMem` 归入 `band_matched` 还是维持 `unmatched_over_budget` 原生曲线对照。
 
 
@@ -1069,7 +1069,7 @@
 
 ### C. `128f` 校准（4 视频 12 题，仅资源）
 - **`@0.25`（参照均值 `920.0` token / `56.86 MiB`）**：VMC `kv750` `-2.98%`、`kv800` `+1.82%` 均为 `band_matched`（逐题最大 `+4.54` / `+7.27 MiB`），`kv850/900` 超出；无 strict。FluxMem `(2,6,0.35)` `+7.50%`、`(2,4,0.30)` `-20.21%`、`(2,4,0.25)` `-41.64%`，均未进入 ±5%，需在 `pair_sim 0.30–0.35` 间进一步细化。
-- **`@0.50`（参照均值 `1840.0`）**：VMC `kv1800` `-3.21%`、`kv1850` `-1.74%` 为 `band_matched`，`1700/1750` 超出 5% 带宽的是逐题最大差（`+12.07/+14.41 MiB`）。所有 `kv` 的 `kept` 最小值均为 `1293`、`max_layer_kv_len` 均为 `2551`，说明至少一题的 stage-1 保留量低于预算，未被 `kv` 上限触发，调 `kv` 对该题无效。无 strict。
+- **`@0.50`（参照均值 `1840.0`）**：VMC `kv1800` `-3.21%`、`kv1850` `-1.74%` 为 `band_matched`，`1700/1750` 的均值分别为 `-6.96%/-5.06%`（低于带宽），且逐题最大差 `+12.07/+14.41 MiB` 超过+2MiB容差，因此进入未匹配兜底类别。所有 `kv` 的 `kept` 最小值均为 `1293`、`max_layer_kv_len` 均为 `2551`，说明至少一题的 stage-1 保留量低于预算，未被 `kv` 上限触发，调 `kv` 对该题无效。无 strict。
 - 样本只有 4 视频 12 题，且每个参照档位的逐题资源差受视频形状影响，不能保证 96 题仍落入同一判级。
 
 ### 按预注册规则的暂定配置（待 96 题复核）
@@ -1078,3 +1078,8 @@
 | `512f cap1900` | `kv1750`（strict，已跑 96 题） | `(2,4,0.32)`（band，待 96 题） |
 | `128f @0.25` | `kv800`（band，待 96 题） | 未进入 ±5%，需细化 |
 | `128f @0.50` | `kv1850`（band，待 96 题） | 尚未校准 |
+
+
+### Run28/29审核补充（2026-12-08）
+
+24组输出、5份资源报告和1份配对表复算一致，19项相关测试通过。strict_matched按预注册容差规则成立，不表示逐题精确等量；VMC1750有9/96题KV高于候选但都在+2MiB内。FluxMem(2,4,0.32)有9/12题超过+2MiB，当前仅均值band；固定参数补96题后再判级。max_layer_kv_len来自最终层长度，不是全过程峰值，现有数字不能支持过程KV峰值结论。下一步与完整边界见研究方向及纠错记录98–101、93/89进展。
