@@ -46,7 +46,7 @@
 
 - **测试集**：`dev4_512f.jsonl`（4 个代表性开发视频 / 12 题，覆盖视觉网格与文本长度边界）。
 - **计时洁净条件**：全程关闭 `--collect-profile`（`collect_profile=False`），保持审计字段在计时外，统一 `--warmup-items 1`。
-- **3 轮拉丁方交错顺序**：
+- **3 轮交错（未完全位置平衡）顺序**：
   - Round 1：`Candidate -> STC -> VideoMemComp -> FluxMem`
   - Round 2：`FluxMem -> VideoMemComp -> STC -> Candidate`
   - Round 3：`STC -> FluxMem -> Candidate -> VideoMemComp`
@@ -65,5 +65,9 @@
 
 ## 7. 结项记录（Run 39 一次性盲测结果）
 
-- 本冻结协议已于 Run 39（提交 `c735419`）完成一次性独立长视频盲测（`60 videos / 180 questions`，零泄漏排除 116 个历史视频）。
+- 本冻结协议已于 Run 39（提交 `c735419`）完成一次性独立长视频盲测（`60 videos / 180 questions`，与所列116个历史视频ID无交集）。
 - 实测结果：`Candidate 53.3% (96/180)` vs `STC 54.4% (98/180, Holm p=1.0000)`、`VideoMemComp 56.7% (102/180, Holm p=1.0000)`、`FluxMem 53.9% (97/180, Holm p=1.0000)`；**未确认准确率超越，严格遵守纪律未回调任何参数，本冻结协议及 Cycle 1 正式归档封存**（详表见 [BLIND_SUMMARY.md](../../research/results/baselines_2026/blind_long_512f_run39/summary/BLIND_SUMMARY.md)）。
+
+### Run35–39审核口径补充（2026-12-08）
+
+独立确认未支持准确率超越，不能解释为已证明劣于或等效。Run38统计先逐题取三轮中位数再跨题汇总，IQR不是轮间测量噪声区间；速度比限定为冻结确定性配置与4开发视频。约310MiB VMC过程KV是开发子集诊断值，不是60视频盲测实测。Run39本地ID排除复核通过，原始manifest尚需从云端补档重算SHA。“未安装FA2”不是FA2性能验收。后续Cycle2以研究方向文末为准，问题108–110已记入纠错记录。

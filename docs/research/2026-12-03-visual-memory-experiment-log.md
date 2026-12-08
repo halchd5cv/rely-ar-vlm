@@ -1305,9 +1305,9 @@
 
 ---
 
-## Run 38（2026-12-08，`e18f6b2`）：冻结配置无诊断 3 轮拉丁方交错重复测时（`dev4_512f`）
+## Run 38（2026-12-08，`e18f6b2`）：冻结配置无诊断 3 轮交错（未完全位置平衡）重复测时（`dev4_512f`）
 
-- **测时条件**：基于 [2026-12-08-frozen-protocol.md](2026-12-08-frozen-protocol.md) 冻结配置，`collect_profile=False`、`warmup_items=1`、`sdpa`、`CUBLAS_WORKSPACE_CONFIG=:4096:8`（`VideoMemComp` 与 `FluxMem` 启用 `--deterministic`），按 3 轮拉丁方交错顺序测量 4 视频 / 12 题。全部 4 臂均通过 `Clean=YES` 检查，且 3 轮间均实现 **`Round Flips = 0`、`Max |ΔLogit| = 0.000000`**。归档见 [TIMING_REPORT.md](../../research/results/baselines_2026/interleaved_timing_dev4_run38/summary/TIMING_REPORT.md) 与 [timing_summary.json](../../research/results/baselines_2026/interleaved_timing_dev4_run38/summary/timing_summary.json)。
+- **测时条件**：基于 [2026-12-08-frozen-protocol.md](2026-12-08-frozen-protocol.md) 冻结配置，`collect_profile=False`、`warmup_items=1`、`sdpa`、`CUBLAS_WORKSPACE_CONFIG=:4096:8`（`VideoMemComp` 与 `FluxMem` 启用 `--deterministic`），按 3 轮交错（未完全位置平衡）顺序测量 4 视频 / 12 题。全部 4 臂均通过 `Clean=YES` 检查，且 3 轮间均实现 **`Round Flips = 0`、`Max |ΔLogit| = 0.000000`**。归档见 [TIMING_REPORT.md](../../research/results/baselines_2026/interleaved_timing_dev4_run38/summary/TIMING_REPORT.md) 与 [timing_summary.json](../../research/results/baselines_2026/interleaved_timing_dev4_run38/summary/timing_summary.json)。
 
 | 方法 | 轮次 | Forward med (IQR) [min–max] ms | Wall med (IQR) [min–max] ms | Peak GPU (MiB) | KV mean/max (MiB) | 轮间翻转 / Max `|ΔLogit|` |
 |---|---:|---|---|---:|---|---:|
@@ -1322,7 +1322,7 @@
 
 ## Run 39（2026-12-08，`c735419`）：独立长视频一次性盲测确认（60 视频 / 180 题，Cycle 1 结项）
 
-- **零泄漏盲测集**：`60 videos / 180 questions`，严格排除全部 `116` 个历史试点、开发与诊断视频（`overlap_count = 0`），清单 SHA-256 `3524de4f52479c35d334b845e07a4c526120dd61a1721a10f4c693be06b22f43`。完整归档见 [BLIND_SUMMARY.md](../../research/results/baselines_2026/blind_long_512f_run39/summary/BLIND_SUMMARY.md)、[blind_manifest_audit.json](../../research/results/baselines_2026/blind_long_512f_run39/summary/blind_manifest_audit.json) 与 [compare_blind_512f.json](../../research/results/baselines_2026/blind_long_512f_run39/summary/compare_blind_512f.json)。
+- **历史ID不重叠的盲测集**：`60 videos / 180 questions`，严格排除全部 `116` 个历史试点、开发与诊断视频（`overlap_count = 0`），清单 SHA-256 `3524de4f52479c35d334b845e07a4c526120dd61a1721a10f4c693be06b22f43`。完整归档见 [BLIND_SUMMARY.md](../../research/results/baselines_2026/blind_long_512f_run39/summary/BLIND_SUMMARY.md)、[blind_manifest_audit.json](../../research/results/baselines_2026/blind_long_512f_run39/summary/blind_manifest_audit.json) 与 [compare_blind_512f.json](../../research/results/baselines_2026/blind_long_512f_run39/summary/compare_blind_512f.json)。
 
 ### A. 四方法准确率、独立集资源重分级与实测耗时
 
@@ -1344,3 +1344,7 @@
 ### C. Cycle 1 结项结论
 - 在排除 116 个历史视频后的 60 个独立长视频（180 题）上，开发集（32 视频）中 `Candidate` 对三大基线的准确率优势**未能复现**（`VideoMemComp 56.7%` > `STC 54.4%` > `FluxMem 53.9%` > `Candidate 53.3%`，三组 Holm 校正后均 `p = 1.0000`）。
 - 严格遵守预注册盲测纪律，**不根据盲测结果回调任何参数**，Cycle 1（Blind Zero-Probe 空间选择线）正式结项并完整封存；后续所有新方法设计作为 Cycle 2（新开发周期）展开。
+
+### Run35–39审核口径补充（2026-12-08）
+
+独立确认未支持准确率超越，不能解释为已证明劣于或等效。Run38统计先逐题取三轮中位数再跨题汇总，IQR不是轮间测量噪声区间；速度比限定为冻结确定性配置与4开发视频。约310MiB VMC过程KV是开发子集诊断值，不是60视频盲测实测。Run39本地ID排除复核通过，原始manifest尚需从云端补档重算SHA。“未安装FA2”不是FA2性能验收。后续Cycle2以研究方向文末为准，问题108–110已记入纠错记录。
