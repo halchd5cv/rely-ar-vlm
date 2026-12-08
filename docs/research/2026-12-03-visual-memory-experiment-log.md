@@ -1249,6 +1249,10 @@
 | `final` | `12` | `112.38` | `112.38` | `4194` |
 
 ### C. 实证结论
-1. **#104 定位闭环**：在 `input_ids`（`12/12`）与 `vis_feats`（`12/12`）逐位一致、逐题全新 `FluxMem` 对象、逐题重置 Python/NumPy/Torch/CUDA 种子、无 warmup、无 profile 的严格重复（`flux_repeat_r1_vs_r2`）下，`fluxmem_algo.process_memory_streaming`（`6fdbf65`）输出立刻产生 `0/12` 哈希一致、`max |ΔKeptVis| = 248`、`max |ΔLogit| = 2.25` 与 `1/12` 预测翻转。漂移明确发生在 `process_memory_streaming` 内部且无法通过常规 RNG 种子固定，与 `eval_fluxmem` 的对象复用、预热和 `collect_profile` 打点无关。后续正式/独立评测中应对 `FluxMem` 预登记固定重复次数并报告分布（不挑选最佳单轮）。
+1. **#104 定位进展（尚未根因闭环）**：在 `input_ids`（`12/12`）与 `vis_feats`（`12/12`）逐位一致、逐题全新 `FluxMem` 对象、逐题重置 Python/NumPy/Torch/CUDA 种子、无 warmup、无 profile 的严格重复（`flux_repeat_r1_vs_r2`）下，`fluxmem_algo.process_memory_streaming`（`6fdbf65`）输出立刻产生 `0/12` 哈希一致、`max |ΔKeptVis| = 248`、`max |ΔLogit| = 2.25` 与 `1/12` 预测翻转。当前证据将漂移重点定位到压缩路径，常规种子设置未实现复现；对象复用、预热和profile不是漂移的必要条件，但其附加影响尚未排除。后续正式/独立评测中应对 `FluxMem` 预登记固定重复次数并报告分布（不挑选最佳单轮）。
 2. **#105 测量闭环**：`Video-MemComp` 虽然最终主缓存逻辑 KV 为 `109.08 MiB`，但在 `_compress_kv_cache` 的深拷贝（`220.50 MiB`）与重建交接瞬间（`309.61 / 316.42 MiB`），显式存活的去重 KV 存储峰值接近最终主缓存的 `2.84×`。主缓存逻辑量、去重同时存活存储量与 allocator 峰值已完全分列并留存逐阶段事件证据。
-3. **#106 VMC 数值波动定位**：同输入同版本 `vmc_noprof_vs_prof`（`0.375 / 0 翻转`）与同为 `no_prof` 的 `vmc_ref29_vs_noprof`（`0.250 / 0 翻转`）量级一致，且伴随 `stage1_kept_vis_tokens` 最多 `3` token 的 BF16 边界抖动（最终 `kv_mib` 与 `kv_compress_calls` 零差），确认非 `collect_profile` 引入。
+3. **#106 VMC 数值波动定位**：同输入同版本 `vmc_noprof_vs_prof`（`0.375 / 0 翻转`）与同为 `no_prof` 的 `vmc_ref29_vs_noprof`（`0.250 / 0 翻转`）量级一致，且伴随 `stage1_kept_vis_tokens` 最多 `3` token 的 BF16 边界抖动（最终 `kv_mib` 与 `kv_compress_calls` 零差），尚不能确认非collect_profile引入；缺同版本同条件重复与中间特征对照，BF16边界抖动仍为待验证解释。
+
+### Run34审计补充
+
+8项配对及KV事件汇总复算一致，46项相关测试通过。指定显式缓存的驻留采样缺口已主要补齐，但独立层长指标仍指主缓存。Run34诊断脚本未调用strict-gate，不是正式PASS证书。先补FluxMem完整压缩调用重复与VMC同条件重复/中间阶段摘要，再决定随机性协议与是否补跑受影响正式档；详见纠错记录104–107和研究方向文末。
