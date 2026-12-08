@@ -24,6 +24,7 @@ from research.visual_memory.eval_native_videos import (  # noqa: E402
     _infer_kept_visual_tokens,
     _infer_post_merge_hw,
     build_4d_causal_logw_attention_mask_np,
+    compute_query_visual_relevance,
     effective_method_label,
     evaluate_native_videos_items,
     main as eval_native_videos_main,
@@ -618,3 +619,68 @@ def test_audit_hash_runs_outside_wall_and_forward_timing(monkeypatch: pytest.Mon
     assert no_hash_summary["audit_timing_scope"] == "outside_wall_and_forward"
     assert no_hash_row["input_sha256_16"] is None
     assert no_hash_row["kept_indices_sha256_16"] is None
+
+
+def test_query_visual_relevance_and_selector_ablation(tmp_path: Path) -> None:
+    vis_feats = np.array(
+        [
+            [1.0, 0.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0, 0.0],
+            [0.0, 0.0, 0.0, 1.0],
+        ],
+        dtype=np.float32,
+    )
+    query_embeds = np.array([[0.0, 0.0, 1.0, 0.0]], dtype=np.float32)
+    rel = compute_query_visual_relevance(vis_feats, query_embeds)
+    assert rel.shape == (4,)
+    assert float(np.min(rel)) == pytest.approx(0.0)
+    assert float(np.max(rel)) == pytest.approx(1.0)
+    assert int(np.argmax(rel)) == 2
+
+    # Zero query_weight must match baseline bit-for-bit; positive query_weight prioritizes token 2.
+    rng = np.random.default_rng(19)
+    feats = np.tile(np.array([1.0, 0.0, 0.0, 0.0], dtype=np.float32), (8, 1))
+    feats += rng.normal(0.0, 0.01, size=feats.shape).astype(np.float32)
+    feats[5] = np.array([0.0, 1.0, 0.0, 0.0], dtype=np.float32)
+    ts = np.repeat(np.array([0.0, 1.0], dtype=np.float32), 4)
+    q_emb = np.array([[0.0, 1.0, 0.0, 0.0]], dtype=np.float32)
+    q_rel = compute_query_visual_relevance(feats, q_emb)
+
+    base_idx = select_streaming_zero_probe(feats, ts, budget=2, spatial_block_size=0)
+    zero_qw_idx = select_streaming_zero_probe(
+        feats, ts, budget=2, spatial_block_size=0, query_relevance=q_rel, query_weight=0.0
+    )
+    assert np.array_equal(base_idx, zero_qw_idx)
+
+    # Make token 7 distractingly novel so query-blind prefers another token unless query_weight=0.9 boosts token 5
+    feats[7] = np.array([0.0, 0.0, 1.0, 0.0], dtype=np.float32)
+    feats[6] = np.array([0.0, 0.0, 0.0, 1.0], dtype=np.float32)
+    q_rel2 = compute_query_visual_relevance(feats, q_emb)
+    qw_idx = select_streaming_zero_probe(
+        feats, ts, budget=2, spatial_block_size=0, query_relevance=q_rel2, query_weight=0.9
+    )
+    assert 5 in qw_idx
+
+    # Dry-run CLI propagates query_weight into summary and effective method label
+    assert effective_method_label("StreamingZeroProbe", "merge_only", spatial_block_size=2, query_weight=0.5) == (
+        "StreamingZeroProbe_spatial2x2_merge_only_qw050"
+    )
+    out_dir = tmp_path / "qw_dryrun"
+    assert (
+        eval_native_videos_main(
+            [
+                "--mode", "dry-run",
+                "--method", "StreamingZeroProbe",
+                "--budget-ratio", "0.25",
+                "--spatial-block-size", "2",
+                "--merge-mode", "merge_only",
+                "--query-weight", "0.5",
+                "--out-dir", str(out_dir),
+            ]
+        )
+        == 0
+    )
+    summary = json.loads((out_dir / "summary.json").read_text(encoding="utf-8"))
+    assert summary["query_weight"] == pytest.approx(0.5)
+    assert summary["method"] == "StreamingZeroProbe_spatial2x2_merge_only_qw050"

@@ -1,0 +1,14 @@
+{
+  "archived_manifest": "research/results/baselines_2026/blind_long_512f_run39/manifests/videomme_blind_long_512f_run39.jsonl",
+  "local_sha256": "3524de4f52479c35d334b845e07a4c526120dd61a1721a10f4c693be06b22f43",
+  "audit_sha256": "3524de4f52479c35d334b845e07a4c526120dd61a1721a10f4c693be06b22f43",
+  "sha256_match": true,
+  "num_questions": 180,
+  "num_videos": 60,
+  "overlap_with_116_history": 0,
+  "cloud_env": {
+    "torch_version": "2.12.1+cu130",
+    "transformers_version": "5.24.1",
+    "rely_commit": "c7354190f3a3329bb2b2e242b25e6c85144ad6dc"
+  }
+}

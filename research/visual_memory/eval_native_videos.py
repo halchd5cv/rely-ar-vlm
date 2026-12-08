@@ -56,6 +56,7 @@ def effective_method_label(
     merge_mode: str = "hard_drop",
     spatial_block_size: int = 0,
     intra_frame_dedup_order: str = "forward",
+    query_weight: float = 0.0,
 ) -> str:
     """Returns record/summary method label, keeping defaults backward-compatible."""
     base = str(method)
@@ -66,9 +67,50 @@ def effective_method_label(
         base = f"{base}_revdedup"
     elif intra_frame_dedup_order == "symmetric" and method == "StreamingZeroProbe":
         base = f"{base}_symdedup"
-    if merge_mode == "hard_drop" or method == "FullVideoNative":
-        return base
-    return f"{base}_{merge_mode}"
+    if merge_mode != "hard_drop" and method != "FullVideoNative":
+        base = f"{base}_{merge_mode}"
+    if float(query_weight) > 0.0 and method == "StreamingZeroProbe":
+        qw_tag = f"{int(round(float(query_weight) * 100)):03d}"
+        base = f"{base}_qw{qw_tag}"
+    return base
+
+
+def compute_query_visual_relevance(vis_feats: Any, query_embeds: Any) -> Any:
+    """Computes min-max normalized max-token cosine similarity in ``[0.0, 1.0]``."""
+    if hasattr(vis_feats, "detach"):
+        import torch.nn.functional as F  # type: ignore[import-not-found]
+
+        n_vis = int(vis_feats.shape[0])
+        if n_vis == 0:
+            return torch.empty((0,), device=vis_feats.device, dtype=torch.float32)
+        if query_embeds is None or int(query_embeds.shape[0]) == 0:
+            return torch.full((n_vis,), 0.5, device=vis_feats.device, dtype=torch.float32)
+        u_vis = F.normalize(vis_feats.float(), p=2, dim=-1)
+        u_q = F.normalize(query_embeds.float().to(device=vis_feats.device), p=2, dim=-1)
+        raw = torch.matmul(u_vis, u_q.transpose(0, 1)).max(dim=1).values
+        r_min = raw.min()
+        r_max = raw.max()
+        span = r_max - r_min
+        if float(span.item()) <= 1e-6:
+            return torch.full((n_vis,), 0.5, device=vis_feats.device, dtype=torch.float32)
+        return torch.clamp((raw - r_min) / span, 0.0, 1.0)
+
+    v = np.asarray(vis_feats, dtype=np.float32)
+    n_vis = int(v.shape[0])
+    if n_vis == 0:
+        return np.empty((0,), dtype=np.float32)
+    if query_embeds is None or int(np.asarray(query_embeds).shape[0]) == 0:
+        return np.full((n_vis,), 0.5, dtype=np.float32)
+    q = np.asarray(query_embeds, dtype=np.float32)
+    u_v = v / np.maximum(np.linalg.norm(v, axis=1, keepdims=True), 1e-8)
+    u_q = q / np.maximum(np.linalg.norm(q, axis=1, keepdims=True), 1e-8)
+    raw = np.max(u_v @ u_q.T, axis=1)
+    r_min = float(np.min(raw))
+    r_max = float(np.max(raw))
+    span = r_max - r_min
+    if span <= 1e-6:
+        return np.full((n_vis,), 0.5, dtype=np.float32)
+    return np.clip((raw - r_min) / span, 0.0, 1.0).astype(np.float32)
 
 
 def _compute_input_sha256_16(inputs: dict[str, Any]) -> str:
@@ -390,6 +432,8 @@ def _run_native_videos_forward(
     merge_threshold: float = 0.5,
     spatial_block_size: int = 0,
     intra_frame_dedup_order: str = "forward",
+    query_ids: Any = None,
+    query_weight: float = 0.0,
     dtype: Any,
     tokenizer: Any,
 ) -> Any:
@@ -462,6 +506,12 @@ def _run_native_videos_forward(
                             f"Cannot infer post-merge (H, W) for spatial_block_size={spatial_block_size} "
                             f"from total_vis={total_vis}, video_grid_thw={video_grid_thw!r}"
                         )
+                query_rel = None
+                if float(query_weight) > 0.0 and query_ids is not None:
+                    q_embeds = submods["embed_tokens"](query_ids)
+                    if getattr(q_embeds, "ndim", 2) == 3:
+                        q_embeds = q_embeds[0]
+                    query_rel = compute_query_visual_relevance(inputs_embeds[0, vis_mask], q_embeds)
                 kept_np = select_streaming_zero_probe(
                     inputs_embeds[0, vis_mask],
                     timestamps,
@@ -470,6 +520,8 @@ def _run_native_videos_forward(
                     spatial_block_size=int(spatial_block_size),
                     spatial_grid_hw=spatial_hw,
                     intra_frame_dedup_order=str(intra_frame_dedup_order),
+                    query_relevance=query_rel,
+                    query_weight=float(query_weight),
                 )
             else:  # UniformTemporalPruner
                 kept_np = select_uniform_temporal_indices_np(total_vis, target_budget)
@@ -587,6 +639,7 @@ def evaluate_native_videos_items(
     merge_threshold: float = 0.5,
     spatial_block_size: int = 0,
     intra_frame_dedup_order: str = "forward",
+    query_weight: float = 0.0,
     save_kept_indices: bool = False,
     compute_audit_hashes: bool = True,
     warmup_items: int = 0,
@@ -606,11 +659,14 @@ def evaluate_native_videos_items(
         raise ValueError(
             f"intra_frame_dedup_order must be 'forward', 'reverse', or 'symmetric', got {intra_frame_dedup_order!r}"
         )
+    if not (0.0 <= float(query_weight) <= 1.0):
+        raise ValueError(f"query_weight must be in [0.0, 1.0], got {query_weight}")
     eff_method = effective_method_label(
         method,
         merge_mode,
         spatial_block_size=int(spatial_block_size),
         intra_frame_dedup_order=str(intra_frame_dedup_order),
+        query_weight=float(query_weight),
     )
 
     tokenizer = processor.tokenizer
@@ -681,6 +737,15 @@ def evaluate_native_videos_items(
             input_ids = inputs["input_ids"]
             input_seq_len = int(input_ids.shape[1])
             total_vis_tokens = _count_visual_tokens(input_ids, getattr(model, "config", None), tokenizer)
+            query_ids = None
+            if float(query_weight) > 0.0 and method == "StreamingZeroProbe" and submods is not None and torch is not None:
+                q_text = f"{item['question']} {' '.join(item['options'])}"
+                if callable(tokenizer):
+                    q_enc = tokenizer(q_text, add_special_tokens=False, return_tensors="pt")
+                    query_ids = q_enc["input_ids"].to(model_device)
+                else:
+                    q_toks = tokenizer.encode(q_text, add_special_tokens=False)
+                    query_ids = torch.tensor([q_toks], dtype=torch.long, device=model_device)
 
             if has_cuda:
                 torch.cuda.synchronize()
@@ -699,6 +764,8 @@ def evaluate_native_videos_items(
                     merge_threshold=float(merge_threshold),
                     spatial_block_size=int(spatial_block_size),
                     intra_frame_dedup_order=str(intra_frame_dedup_order),
+                    query_ids=query_ids,
+                    query_weight=float(query_weight),
                     dtype=dtype,
                     tokenizer=tokenizer,
                 )
@@ -715,6 +782,7 @@ def evaluate_native_videos_items(
                     merge_threshold=float(merge_threshold),
                     spatial_block_size=int(spatial_block_size),
                     intra_frame_dedup_order=str(intra_frame_dedup_order),
+                    query_weight=float(query_weight),
                 )
 
             if has_cuda:
@@ -830,6 +898,7 @@ def evaluate_native_videos_items(
                     "decay": float(decay),
                     "spatial_block_size": int(spatial_block_size),
                     "intra_frame_dedup_order": str(intra_frame_dedup_order),
+                    "query_weight": float(query_weight),
                     "input_sha256_16": input_sha256_16,
                     "kept_indices_sha256_16": kept_indices_sha256_16,
                     **({"kept_indices": kept_indices_list} if kept_indices_list is not None else {}),
@@ -884,6 +953,7 @@ def evaluate_native_videos_items(
         "decay": float(decay),
         "spatial_block_size": int(spatial_block_size),
         "intra_frame_dedup_order": str(intra_frame_dedup_order),
+        "query_weight": float(query_weight),
         "audit_timing_scope": "outside_wall_and_forward",
         "compute_audit_hashes": bool(compute_audit_hashes),
         "save_kept_indices": bool(save_kept_indices),
@@ -956,6 +1026,7 @@ def _build_dry_run_components(num_frames: int = 16) -> tuple[Any, Any, list[dict
             merge_threshold = float(kwargs.get("merge_threshold", 0.5))
             spatial_block_size = int(kwargs.get("spatial_block_size", 0))
             intra_frame_dedup_order = str(kwargs.get("intra_frame_dedup_order", "forward"))
+            query_weight = float(kwargs.get("query_weight", 0.0))
 
             kept_idx_trace: np.ndarray | None = None
             merged_dropped = 0
@@ -970,6 +1041,10 @@ def _build_dry_run_components(num_frames: int = 16) -> tuple[Any, Any, list[dict
                 if method == "StreamingZeroProbe":
                     ts = _build_timestamps_from_grid(n_vis, thw)
                     spatial_hw = _infer_post_merge_hw(n_vis, thw) if spatial_block_size > 0 else None
+                    q_rel = None
+                    if query_weight > 0.0:
+                        q_emb = rng.normal(size=(4, 16)).astype(np.float32)
+                        q_rel = compute_query_visual_relevance(vis_feats, q_emb)
                     kept_idx = select_streaming_zero_probe(
                         vis_feats,
                         ts,
@@ -978,6 +1053,8 @@ def _build_dry_run_components(num_frames: int = 16) -> tuple[Any, Any, list[dict
                         spatial_block_size=spatial_block_size,
                         spatial_grid_hw=spatial_hw,
                         intra_frame_dedup_order=intra_frame_dedup_order,
+                        query_relevance=q_rel,
+                        query_weight=query_weight,
                     )
                     kept_vis = int(kept_idx.size)
                 else:
@@ -1115,6 +1192,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Intra-frame dedup scan mode (forward=tril, reverse=triu diagnostic, symmetric=priority-ordered)",
     )
     parser.add_argument(
+        "--query-weight",
+        type=float,
+        default=0.0,
+        help="Cycle 2 ablation weight in [0, 1] mixing query-visual relevance into StreamingZeroProbe scores (0.0 disables)",
+    )
+    parser.add_argument(
         "--save-kept-indices",
         action="store_true",
         help="Persist full per-question kept_indices list in predictions.jsonl",
@@ -1163,6 +1246,7 @@ def main(argv: list[str] | None = None) -> int:
             merge_threshold=float(args.merge_threshold),
             spatial_block_size=int(args.spatial_block_size),
             intra_frame_dedup_order=str(args.intra_frame_dedup_order),
+            query_weight=float(args.query_weight),
             save_kept_indices=bool(args.save_kept_indices),
             compute_audit_hashes=not bool(args.no_audit_hashes),
             warmup_items=int(args.warmup_items),
@@ -1227,6 +1311,7 @@ def main(argv: list[str] | None = None) -> int:
         merge_threshold=float(args.merge_threshold),
         spatial_block_size=int(args.spatial_block_size),
         intra_frame_dedup_order=str(args.intra_frame_dedup_order),
+        query_weight=float(args.query_weight),
         save_kept_indices=bool(args.save_kept_indices),
         compute_audit_hashes=not bool(args.no_audit_hashes),
         warmup_items=int(args.warmup_items),

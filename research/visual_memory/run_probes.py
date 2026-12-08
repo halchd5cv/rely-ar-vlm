@@ -157,6 +157,7 @@ class StreamingVisualMemoryBuffer:
         spatial_grid_hw: tuple[int, int] | None = None,
         intra_frame_dedup_order: str = "forward",
         record_raw_scores: bool = False,
+        query_weight: float = 0.0,
     ) -> None:
         if int(spatial_block_size) < 0:
             raise ValueError(f"spatial_block_size must be >= 0, got {spatial_block_size}")
@@ -164,6 +165,8 @@ class StreamingVisualMemoryBuffer:
             raise ValueError(
                 f"intra_frame_dedup_order must be 'forward', 'reverse', or 'symmetric', got {intra_frame_dedup_order!r}"
             )
+        if not (0.0 <= float(query_weight) <= 1.0):
+            raise ValueError(f"query_weight must be in [0.0, 1.0], got {query_weight}")
         self.capacity = int(capacity)
         self.decay = float(decay)
         self.use_intra_frame_dedup = bool(use_intra_frame_dedup)
@@ -173,6 +176,7 @@ class StreamingVisualMemoryBuffer:
         self.spatial_block_size = int(spatial_block_size)
         self.intra_frame_dedup_order = str(intra_frame_dedup_order)
         self.record_raw_scores = bool(record_raw_scores)
+        self.query_weight = float(query_weight)
         self._raw_score_chunks: list[tuple[np.ndarray, np.ndarray]] = []
         if spatial_grid_hw is not None:
             gh, gw = int(spatial_grid_hw[0]), int(spatial_grid_hw[1])
@@ -244,6 +248,7 @@ class StreamingVisualMemoryBuffer:
         token_indices: Any = None,
         *,
         store_features: bool = False,
+        query_relevance: Any = None,
     ) -> None:
         """Ingests one frame's visual tokens and evicts excess entries within capacity."""
         is_torch = hasattr(frame_features, "detach") and hasattr(frame_features, "device")
@@ -339,6 +344,15 @@ class StreamingVisualMemoryBuffer:
                 )
 
             scores = 0.45 * novelty + 0.30 * motion + 0.25 * distinct
+            if self.query_weight > 0.0 and query_relevance is not None:
+                q_rel = torch.clamp(
+                    torch.as_tensor(query_relevance, device=device, dtype=torch.float32).reshape(-1),
+                    0.0,
+                    1.0,
+                )
+                if int(q_rel.numel()) != m:
+                    raise ValueError(f"query_relevance length ({int(q_rel.numel())}) != frame token count ({m})")
+                scores = (1.0 - self.query_weight) * scores + self.query_weight * q_rel
             if self.record_raw_scores:
                 self._raw_score_chunks.append(
                     (
@@ -476,6 +490,11 @@ class StreamingVisualMemoryBuffer:
             ).astype(np.float32)
 
         scores_np = (0.45 * novelty_np + 0.30 * motion_np + 0.25 * distinct_np).astype(np.float32)
+        if self.query_weight > 0.0 and query_relevance is not None:
+            q_rel_np = np.clip(np.asarray(query_relevance, dtype=np.float32).reshape(-1), 0.0, 1.0)
+            if int(q_rel_np.size) != m:
+                raise ValueError(f"query_relevance length ({int(q_rel_np.size)}) != frame token count ({m})")
+            scores_np = ((1.0 - self.query_weight) * scores_np + self.query_weight * q_rel_np).astype(np.float32)
         if self.record_raw_scores:
             self._raw_score_chunks.append((cur_idx_np.copy(), scores_np.copy()))
         order_f = np.lexsort((cur_idx_np, -scores_np))
@@ -565,6 +584,8 @@ def _run_streaming_selection(
     spatial_grid_hw: tuple[int, int] | None = None,
     intra_frame_dedup_order: str = "forward",
     record_raw_scores: bool = False,
+    query_relevance: Any = None,
+    query_weight: float = 0.0,
 ) -> tuple[np.ndarray, np.ndarray]:
     n = int(vis_tokens.shape[0])
     if n == 0 or budget <= 0:
@@ -574,6 +595,19 @@ def _run_streaming_selection(
 
     ts_np = np.asarray(timestamps, dtype=np.float32)
     is_torch = hasattr(vis_tokens, "detach") and hasattr(vis_tokens, "device")
+    q_rel_all: Any = None
+    if query_relevance is not None and float(query_weight) > 0.0:
+        if is_torch:
+            import torch
+
+            q_rel_all = torch.as_tensor(query_relevance, device=vis_tokens.device, dtype=torch.float32).reshape(-1)
+            if int(q_rel_all.numel()) != n:
+                raise ValueError(f"query_relevance length ({int(q_rel_all.numel())}) != vis_tokens count ({n})")
+        else:
+            q_rel_all = np.asarray(query_relevance, dtype=np.float32).reshape(-1)
+            if int(q_rel_all.size) != n:
+                raise ValueError(f"query_relevance length ({int(q_rel_all.size)}) != vis_tokens count ({n})")
+
     buf = StreamingVisualMemoryBuffer(
         capacity=budget,
         decay=decay,
@@ -585,6 +619,7 @@ def _run_streaming_selection(
         spatial_grid_hw=spatial_grid_hw,
         intra_frame_dedup_order=intra_frame_dedup_order,
         record_raw_scores=record_raw_scores,
+        query_weight=query_weight,
     )
 
     is_non_decreasing = bool(np.all(np.diff(ts_np) >= 0)) if n > 1 else True
@@ -598,7 +633,12 @@ def _run_streaming_selection(
 
             all_idx = torch.arange(n, device=vis_tokens.device, dtype=torch.long)
             for fid, (st, cnt) in enumerate(zip(first_idx.tolist(), counts.tolist())):
-                buf.ingest_frame(vis_tokens[st : st + cnt], frame_id=fid, token_indices=all_idx[st : st + cnt])
+                buf.ingest_frame(
+                    vis_tokens[st : st + cnt],
+                    frame_id=fid,
+                    token_indices=all_idx[st : st + cnt],
+                    query_relevance=q_rel_all[st : st + cnt] if q_rel_all is not None else None,
+                )
         else:
             tokens_arr = np.asarray(vis_tokens, dtype=np.float32)
             for fid, (st, cnt) in enumerate(zip(first_idx.tolist(), counts.tolist())):
@@ -606,6 +646,7 @@ def _run_streaming_selection(
                     tokens_arr[st : st + cnt],
                     frame_id=fid,
                     token_indices=np.arange(st, st + cnt, dtype=np.int64),
+                    query_relevance=q_rel_all[st : st + cnt] if q_rel_all is not None else None,
                 )
     else:
         unique_ts = np.unique(ts_np)
@@ -615,12 +656,22 @@ def _run_streaming_selection(
             ts_t = torch.as_tensor(ts_np, device=vis_tokens.device, dtype=torch.float32)
             for fid, t_val in enumerate(unique_ts.tolist()):
                 cur_idx = torch.nonzero(ts_t == float(t_val), as_tuple=False).squeeze(1)
-                buf.ingest_frame(vis_tokens[cur_idx], frame_id=fid, token_indices=cur_idx)
+                buf.ingest_frame(
+                    vis_tokens[cur_idx],
+                    frame_id=fid,
+                    token_indices=cur_idx,
+                    query_relevance=q_rel_all[cur_idx] if q_rel_all is not None else None,
+                )
         else:
             tokens_arr = np.asarray(vis_tokens, dtype=np.float32)
             for fid, t_val in enumerate(unique_ts.tolist()):
                 cur_idx = np.flatnonzero(ts_np == float(t_val)).astype(np.int64)
-                buf.ingest_frame(tokens_arr[cur_idx], frame_id=fid, token_indices=cur_idx)
+                buf.ingest_frame(
+                    tokens_arr[cur_idx],
+                    frame_id=fid,
+                    token_indices=cur_idx,
+                    query_relevance=q_rel_all[cur_idx] if q_rel_all is not None else None,
+                )
 
     return buf.get_indices(), buf.get_raw_scores()
 
@@ -638,6 +689,8 @@ def select_streaming_zero_probe(
     spatial_block_size: int = 0,
     spatial_grid_hw: tuple[int, int] | None = None,
     intra_frame_dedup_order: str = "forward",
+    query_relevance: Any = None,
+    query_weight: float = 0.0,
 ) -> np.ndarray:
     """Strict-causal streaming visual token selector with an O(budget) buffer.
 
@@ -660,6 +713,8 @@ def select_streaming_zero_probe(
         spatial_grid_hw=spatial_grid_hw,
         intra_frame_dedup_order=intra_frame_dedup_order,
         record_raw_scores=False,
+        query_relevance=query_relevance,
+        query_weight=query_weight,
     )
     return indices
 
@@ -677,6 +732,8 @@ def select_streaming_zero_probe_with_scores(
     spatial_block_size: int = 0,
     spatial_grid_hw: tuple[int, int] | None = None,
     intra_frame_dedup_order: str = "forward",
+    query_relevance: Any = None,
+    query_weight: float = 0.0,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Runs ``select_streaming_zero_probe`` and also returns per-token raw scores."""
     return _run_streaming_selection(
@@ -692,6 +749,8 @@ def select_streaming_zero_probe_with_scores(
         spatial_grid_hw=spatial_grid_hw,
         intra_frame_dedup_order=intra_frame_dedup_order,
         record_raw_scores=True,
+        query_relevance=query_relevance,
+        query_weight=query_weight,
     )
 
 
