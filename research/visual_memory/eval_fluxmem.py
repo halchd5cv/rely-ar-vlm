@@ -15,6 +15,7 @@ import hashlib
 import importlib.util
 import inspect
 import json
+import random
 import subprocess
 import sys
 import types
@@ -46,6 +47,45 @@ from research.visual_memory.cloud_vlm import (  # noqa: E402
 from research.visual_memory.prepare_videomme import validate_manifest_items  # noqa: E402
 
 VALID_METHODS = ("FluxMem", "FullVideoNative")
+
+
+def _set_all_seeds(seed: int) -> None:
+    """Resets Python, NumPy, and PyTorch RNG state deterministically."""
+    seed_i = int(seed)
+    random.seed(seed_i)
+    np.random.seed(seed_i)
+    if torch is not None:
+        torch.manual_seed(seed_i)
+        if torch.cuda.is_available():
+            torch.cuda.manual_seed_all(seed_i)
+
+
+def _tensor_sha256_16(value: Any) -> str | None:
+    """Computes a 16-hex-char SHA-256 digest of a tensor/array/sequence outside timed regions."""
+    if value is None:
+        return None
+    if hasattr(value, "detach"):
+        t = value.detach().cpu()
+        if t.is_floating_point():
+            arr = t.to(dtype=torch.float32).contiguous().numpy()
+        else:
+            arr = t.to(dtype=torch.int64).contiguous().numpy()
+    elif isinstance(value, np.ndarray):
+        arr = np.ascontiguousarray(value)
+    elif isinstance(value, (list, tuple)):
+        if not value:
+            return hashlib.sha256(b"empty").hexdigest()[:16]
+        first = value[0]
+        if hasattr(first, "detach") or isinstance(first, np.ndarray):
+            return _tensor_sha256_16(first)
+        arr = np.asarray(value, dtype=np.int64)
+    else:
+        return hashlib.sha256(repr(value).encode("utf-8")).hexdigest()[:16]
+    h = hashlib.sha256()
+    h.update(str(arr.shape).encode("ascii"))
+    h.update(str(arr.dtype).encode("ascii"))
+    h.update(arr.tobytes())
+    return h.hexdigest()[:16]
 
 
 def _git_head_short(repo_dir: Path) -> str | None:
@@ -198,6 +238,7 @@ def _run_native_fluxmem_forward(
     dtype: Any,
     tokenizer: Any,
     collect_profile: bool = False,
+    capture_diag_tensors: bool = False,
 ) -> Any:
     """Runs native Qwen2.5-VL vision encode -> optional FluxMem compression -> LM prefill."""
     has_cuda = bool(collect_profile and torch is not None and torch.cuda.is_available())
@@ -218,6 +259,7 @@ def _run_native_fluxmem_forward(
         if has_cuda:
             torch.cuda.synchronize()
         t_vit0 = time.perf_counter()
+    vis_feats = None
     if pixel_values_videos is not None and video_tid is not None:
         if dtype is not None:
             pixel_values_videos = pixel_values_videos.to(dtype=dtype)
@@ -303,6 +345,8 @@ def _run_native_fluxmem_forward(
                 if collect_profile
                 else None
             ),
+            "diag_vis_feats": vis_feats if capture_diag_tensors else None,
+            "diag_comp_embeds": comp_embeds if capture_diag_tensors else None,
         },
     )()
 
@@ -318,6 +362,11 @@ def evaluate_fluxmem_items(
     medium_frames: int = 32,
     pair_sim_threshold: float | None = None,
     fluxmem_algo: Any = None,
+    fluxmem_algo_factory: Any = None,
+    fresh_algo_per_item: bool = False,
+    seed: int | None = None,
+    reset_seed_per_item: bool = False,
+    record_diag_hashes: bool = False,
     warmup_items: int = 0,
     collect_profile: bool = False,
     load_pil_frames: bool = True,
@@ -327,6 +376,8 @@ def evaluate_fluxmem_items(
     if method not in VALID_METHODS:
         raise ValueError(f"Unsupported method {method!r}; expected one of {VALID_METHODS}")
     use_fluxmem = method == "FluxMem"
+    if fresh_algo_per_item and fluxmem_algo_factory is None and fluxmem_algo is not None:
+        raise ValueError("fresh_algo_per_item=True requires fluxmem_algo_factory")
 
     tokenizer = processor.tokenizer
     option_token_ids = {
@@ -335,7 +386,8 @@ def evaluate_fluxmem_items(
     }
     has_cuda = bool(torch is not None and torch.cuda.is_available())
     model_device = getattr(model, "device", "cpu")
-    submods = _resolve_qwen_vl_submodules(model) if fluxmem_algo is not None else None
+    use_native_submods = (fluxmem_algo is not None) or (fluxmem_algo_factory is not None)
+    submods = _resolve_qwen_vl_submodules(model) if use_native_submods else None
     seen_videos: set[str] = set()
     records: list[dict[str, Any]] = []
     warned_no_compression = False
@@ -345,6 +397,9 @@ def evaluate_fluxmem_items(
 
         pil_image_cls = Image
 
+    if seed is not None:
+        _set_all_seeds(seed)
+
     infer_ctx = torch.inference_mode() if torch is not None else nullcontext()
     total_items = len(items)
     n_warmup = max(0, min(total_items, int(warmup_items)))
@@ -353,8 +408,20 @@ def evaluate_fluxmem_items(
     ] + [
         (False, idx, item) for idx, item in enumerate(items, start=1)
     ]
+    did_post_warmup_reset = False
     with infer_ctx:
         for is_warmup, idx, item in schedule:
+            if not is_warmup and not did_post_warmup_reset:
+                if seed is not None:
+                    _set_all_seeds(seed)
+                did_post_warmup_reset = True
+            elif not is_warmup and reset_seed_per_item and seed is not None:
+                _set_all_seeds(seed)
+
+            active_algo = fluxmem_algo_factory() if (fresh_algo_per_item and fluxmem_algo_factory is not None) else fluxmem_algo
+            if active_algo is None and fluxmem_algo_factory is not None:
+                active_algo = fluxmem_algo_factory()
+                fluxmem_algo = active_algo
             vid = str(item["video_id"])
             qid = str(item["question_id"])
             is_cold = False if is_warmup else (vid not in seen_videos)
@@ -402,17 +469,18 @@ def evaluate_fluxmem_items(
                 torch.cuda.synchronize()
             t_fwd0 = time.perf_counter()
 
-            if submods is not None and fluxmem_algo is not None:
+            if submods is not None and active_algo is not None:
                 outputs = _run_native_fluxmem_forward(
                     model=model,
                     submods=submods,
                     inputs=inputs,
-                    fluxmem_algo=fluxmem_algo,
+                    fluxmem_algo=active_algo,
                     use_fluxmem=use_fluxmem,
                     pair_sim_threshold=pair_sim_threshold,
                     dtype=dtype,
                     tokenizer=tokenizer,
                     collect_profile=bool(collect_profile),
+                    capture_diag_tensors=bool(record_diag_hashes and not is_warmup),
                 )
             else:
                 fwd_kwargs: dict[str, Any] = {
@@ -484,6 +552,15 @@ def evaluate_fluxmem_items(
                 else 1.0
             )
 
+            diag_hashes: dict[str, str | None] = {}
+            if record_diag_hashes:
+                diag_hashes = {
+                    "input_ids_sha256_16": _tensor_sha256_16(input_ids),
+                    "vis_feats_sha256_16": _tensor_sha256_16(getattr(outputs, "diag_vis_feats", None)),
+                    "compressed_embeds_sha256_16": _tensor_sha256_16(getattr(outputs, "diag_comp_embeds", None)),
+                    "kept_indices_sha256_16": _tensor_sha256_16(getattr(outputs, "fluxmem_kept_indices", None)),
+                }
+
             records.append(
                 {
                     "method": method,
@@ -517,6 +594,7 @@ def evaluate_fluxmem_items(
                     "short_frames": int(short_frames),
                     "medium_frames": int(medium_frames),
                     "pair_sim_threshold": pair_sim_threshold,
+                    **diag_hashes,
                 }
             )
             if idx % 16 == 0 or idx == total_items:
@@ -562,6 +640,11 @@ def evaluate_fluxmem_items(
         "pair_sim_threshold": pair_sim_threshold,
         "warmup_items": int(n_warmup),
         "collect_profile": bool(collect_profile),
+        "seed": int(seed) if seed is not None else None,
+        "reset_seed_per_item": bool(reset_seed_per_item),
+        "fresh_algo_per_item": bool(fresh_algo_per_item),
+        "record_diag_hashes": bool(record_diag_hashes),
+        "audit_timing_scope": "outside_wall_and_forward",
     }
     return records, summary
 
@@ -714,6 +797,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--max-samples", type=int, default=None)
     parser.add_argument("--warmup-items", type=int, default=0, help="Unrecorded warmup items before measured loop")
     parser.add_argument("--collect-profile", action="store_true", help="Record profile and observed KV high-watermark fields")
+    parser.add_argument("--seed", type=int, default=None, help="Optional RNG seed (reset after warmup before measured loop)")
+    parser.add_argument("--reset-seed-per-item", action="store_true", help="Reset RNG to --seed before every measured item")
+    parser.add_argument("--fresh-algo-per-item", action="store_true", help="Instantiate a fresh FluxMem object per item")
+    parser.add_argument("--record-diag-hashes", action="store_true", help="Record outside-timing hashes of input/vision/compressed tensors")
     parser.add_argument("--dtype", choices=["bfloat16", "float16", "float32"], default="bfloat16")
     parser.add_argument("--attn-impl", type=str, default=None, help="Optional attention implementation (e.g. sdpa, flash_attention_2)")
     return parser.parse_args(argv)
@@ -737,6 +824,10 @@ def main(argv: list[str] | None = None) -> int:
             pair_sim_threshold=args.pair_sim_threshold,
             warmup_items=int(args.warmup_items),
             collect_profile=bool(args.collect_profile),
+            seed=args.seed,
+            reset_seed_per_item=bool(args.reset_seed_per_item),
+            fresh_algo_per_item=bool(args.fresh_algo_per_item),
+            record_diag_hashes=bool(args.record_diag_hashes),
             load_pil_frames=False,
         )
         summary["mode"] = "dry-run"
@@ -794,12 +885,15 @@ def main(argv: list[str] | None = None) -> int:
     if v_end is None:
         v_end = tokenizer.convert_tokens_to_ids("<|vision_end|>")
 
-    fluxmem_algo = fluxmem_cls(
-        vision_start_token_id=int(v_start),
-        vision_end_token_id=int(v_end),
-        short_term_frames=int(args.short_frames),
-        mid_term_frames=int(args.medium_frames),
-    )
+    def _make_fluxmem_algo() -> Any:
+        return fluxmem_cls(
+            vision_start_token_id=int(v_start),
+            vision_end_token_id=int(v_end),
+            short_term_frames=int(args.short_frames),
+            mid_term_frames=int(args.medium_frames),
+        )
+
+    fluxmem_algo = None if args.fresh_algo_per_item else _make_fluxmem_algo()
 
     records, summary = evaluate_fluxmem_items(
         items=items,
@@ -811,6 +905,11 @@ def main(argv: list[str] | None = None) -> int:
         medium_frames=int(args.medium_frames),
         pair_sim_threshold=args.pair_sim_threshold,
         fluxmem_algo=fluxmem_algo,
+        fluxmem_algo_factory=_make_fluxmem_algo,
+        fresh_algo_per_item=bool(args.fresh_algo_per_item),
+        seed=args.seed,
+        reset_seed_per_item=bool(args.reset_seed_per_item),
+        record_diag_hashes=bool(args.record_diag_hashes),
         warmup_items=int(args.warmup_items),
         collect_profile=bool(args.collect_profile),
         load_pil_frames=True,
@@ -818,6 +917,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     summary["mode"] = "cloud"
     summary["model_name"] = str(args.model_name)
+    summary["dtype"] = str(args.dtype)
     summary["gpu_name"] = torch.cuda.get_device_name(0) if (torch is not None and torch.cuda.is_available()) else None
     summary["attn_impl"] = args.attn_impl
     summary["manifest"] = str(args.manifest)

@@ -125,6 +125,87 @@ def _measure_kv_cache_stats(past_kv: Any) -> tuple[int, int, int]:
     return total_bytes, populated_layers, max_layer_len
 
 
+def _iter_kv_cache_tensors(past_kv: Any) -> list[Any]:
+    """Extracts all non-None ``(K, V)`` tensors from a KV cache across Transformers 4.x/5.x."""
+    if past_kv is None:
+        return []
+    tensors: list[Any] = []
+    layers = getattr(past_kv, "layers", None)
+    if isinstance(layers, (list, tuple)):
+        for layer in layers:
+            k = getattr(layer, "keys", None)
+            v = getattr(layer, "values", None)
+            if k is None and isinstance(layer, (list, tuple)) and len(layer) >= 2:
+                k, v = layer[0], layer[1]
+            if k is not None:
+                tensors.append(k)
+            if v is not None:
+                tensors.append(v)
+        return tensors
+
+    key_cache = getattr(past_kv, "key_cache", None)
+    val_cache = getattr(past_kv, "value_cache", None)
+    if isinstance(key_cache, (list, tuple)) and isinstance(val_cache, (list, tuple)):
+        for k, v in zip(key_cache, val_cache):
+            if k is not None:
+                tensors.append(k)
+            if v is not None:
+                tensors.append(v)
+        return tensors
+
+    if isinstance(past_kv, (list, tuple)):
+        for entry in past_kv:
+            if isinstance(entry, (list, tuple)) and len(entry) >= 2:
+                if entry[0] is not None:
+                    tensors.append(entry[0])
+                if entry[1] is not None:
+                    tensors.append(entry[1])
+    return tensors
+
+
+def _measure_live_kv_storage_bytes(*caches: Any) -> int:
+    """Measures deduplicated underlying storage bytes across all concurrently live KV caches.
+
+    Deduplicates by underlying storage pointer/size (``untyped_storage`` for PyTorch tensors,
+    base buffer pointer for NumPy arrays) so aliased views reused across cache rebuilds are
+    not double-counted while deep-cloned proxy caches and newly rebuilt tensors are summed.
+    """
+    seen: set[tuple[str, int, int]] = set()
+    total = 0
+    for cache in caches:
+        for tensor in _iter_kv_cache_tensors(cache):
+            if hasattr(tensor, "untyped_storage"):
+                try:
+                    storage = tensor.untyped_storage()
+                    nbytes = int(storage.nbytes())
+                    ptr = int(storage.data_ptr())
+                    if nbytes <= 0 or ptr == 0:
+                        continue
+                    key = ("torch", ptr, nbytes)
+                except Exception:
+                    nbytes = _tensor_nbytes(tensor)
+                    if nbytes <= 0:
+                        continue
+                    key = ("obj", id(tensor), nbytes)
+            elif isinstance(tensor, np.ndarray):
+                base = tensor.base if isinstance(tensor.base, np.ndarray) else tensor
+                nbytes = int(base.nbytes)
+                if nbytes <= 0:
+                    continue
+                ptr = int(base.__array_interface__["data"][0])
+                key = ("np", ptr, nbytes)
+            else:
+                nbytes = _tensor_nbytes(tensor)
+                if nbytes <= 0:
+                    continue
+                key = ("obj", id(tensor), nbytes)
+
+            if key not in seen:
+                seen.add(key)
+                total += nbytes
+    return total
+
+
 def _measure_kv_cache_bytes(past_kv: Any) -> tuple[int, int]:
     """Measures real allocated bytes and populated layer count of a KV cache."""
     total_bytes, populated_layers, _ = _measure_kv_cache_stats(past_kv)

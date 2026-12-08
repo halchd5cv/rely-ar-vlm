@@ -55,6 +55,7 @@ if str(REPO_ROOT) not in sys.path:
 from research.visual_memory.cloud_vlm import (  # noqa: E402
     OPTION_LETTERS,
     _measure_kv_cache_stats,
+    _measure_live_kv_storage_bytes,
     _resolve_qwen_vl_submodules,
     _sanitize_json_value,
     _unwrap_visual_features,
@@ -640,6 +641,7 @@ class VideoMemCompEngine:
         pkv: Any,
         fusion_counts: list[Any],
         logic_pos: int,
+        probe_fn: Any = None,
     ) -> tuple[Any, list[Any], float]:
         """Executes Stage 2 Taylor-guided sensitivity-aware O(1) KV cache compression."""
         layers = language_model.layers
@@ -652,6 +654,8 @@ class VideoMemCompEngine:
             return pkv, fusion_counts, 0.0
 
         pkv_clone = _cache_clone(pkv, num_layers, config=cfg)
+        if probe_fn is not None:
+            probe_fn("after_proxy_clone", primary_cache=pkv, extra_caches=(pkv_clone,))
         proxy_queries = self._proxy_prefill_and_get_queries(
             language_model=language_model,
             embed_tokens=embed_tokens,
@@ -659,6 +663,8 @@ class VideoMemCompEngine:
             logic_pos=logic_pos,
             fusion_counts_history=fusion_counts,
         )
+        if probe_fn is not None:
+            probe_fn("after_proxy_prefill", primary_cache=pkv, extra_caches=(pkv_clone,))
 
         num_heads = int(getattr(layers[0].self_attn, "num_heads", getattr(cfg, "num_attention_heads", 28)))
         num_kv_heads = int(getattr(cfg, "num_key_value_heads", num_heads))
@@ -729,6 +735,8 @@ class VideoMemCompEngine:
             new_fcs[layer_idx] = fc_layer.index_select(0, sorted_idx)
 
         rebuilt_cache = _cache_rebuild(new_keys, new_values, config=cfg)
+        if probe_fn is not None:
+            probe_fn("at_cache_rebuild_handoff", primary_cache=rebuilt_cache, extra_caches=(pkv, pkv_clone))
         after_total = sum(_cache_get_seq_len(rebuilt_cache, i) for i in range(num_layers))
         mean_evicted = float(current_total - after_total) / float(num_layers)
         return rebuilt_cache, new_fcs, mean_evicted
@@ -794,19 +802,48 @@ class VideoMemCompEngine:
         kv_compress_ms = 0.0
         prefill_ms = 0.0
         obs_peak_bytes = 0
-        obs_peak_max_len = 0
         obs_peak_stage = "final"
+        obs_peak_live_storage_bytes = 0
+        obs_peak_live_storage_stage = "final"
+        obs_peak_max_len = 0
+        obs_peak_max_len_stage = "final"
+        obs_kv_events: list[dict[str, Any]] = []
+        current_chunk_idx = -1
         last_hidden = None
 
-        def _probe_kv(stage_name: str) -> None:
-            nonlocal obs_peak_bytes, obs_peak_max_len, obs_peak_stage
-            b, _, ml = _measure_kv_cache_stats(pkv)
-            if (b > obs_peak_bytes) or (b == obs_peak_bytes and ml > obs_peak_max_len):
-                obs_peak_bytes = b
-                obs_peak_max_len = ml
+        def _probe_kv(
+            stage_name: str,
+            *,
+            primary_cache: Any = None,
+            extra_caches: Sequence[Any] = (),
+        ) -> None:
+            nonlocal obs_peak_bytes, obs_peak_stage
+            nonlocal obs_peak_live_storage_bytes, obs_peak_live_storage_stage
+            nonlocal obs_peak_max_len, obs_peak_max_len_stage
+            target = pkv if primary_cache is None else primary_cache
+            primary_bytes, _, ml = _measure_kv_cache_stats(target)
+            live_storage_bytes = _measure_live_kv_storage_bytes(target, *extra_caches)
+            if primary_bytes > obs_peak_bytes:
+                obs_peak_bytes = primary_bytes
                 obs_peak_stage = stage_name
+            if live_storage_bytes > obs_peak_live_storage_bytes:
+                obs_peak_live_storage_bytes = live_storage_bytes
+                obs_peak_live_storage_stage = stage_name
+            if ml > obs_peak_max_len:
+                obs_peak_max_len = ml
+                obs_peak_max_len_stage = stage_name
+            obs_kv_events.append(
+                {
+                    "chunk_idx": int(current_chunk_idx),
+                    "stage": str(stage_name),
+                    "primary_kv_mib": float(primary_bytes / (1024.0 * 1024.0)),
+                    "live_kv_storage_mib": float(live_storage_bytes / (1024.0 * 1024.0)),
+                    "max_layer_kv_len": int(ml),
+                }
+            )
 
-        for chunk in chunks:
+        for chunk_idx, chunk in enumerate(chunks):
+            current_chunk_idx = chunk_idx
             if chunk["is_video"] and int(chunk["embeds"].shape[1]) > 1:
                 if collect_profile:
                     _probe_kv("before_compress")
@@ -822,6 +859,7 @@ class VideoMemCompEngine:
                         pkv=pkv,
                         fusion_counts=fusion_counts,
                         logic_pos=logic_pos,
+                        probe_fn=_probe_kv if collect_profile else None,
                     )
                     if collect_profile:
                         if has_cuda:
@@ -901,8 +939,14 @@ class VideoMemCompEngine:
             "kv_compress_ms": float(kv_compress_ms),
             "prefill_ms": float(prefill_ms),
             "observed_peak_kv_mib": float(obs_peak_bytes / (1024.0 * 1024.0)) if collect_profile else None,
-            "observed_peak_max_layer_kv_len": int(obs_peak_max_len) if collect_profile else None,
             "observed_peak_kv_stage": obs_peak_stage if collect_profile else None,
+            "observed_peak_live_kv_storage_mib": (
+                float(obs_peak_live_storage_bytes / (1024.0 * 1024.0)) if collect_profile else None
+            ),
+            "observed_peak_live_kv_storage_stage": obs_peak_live_storage_stage if collect_profile else None,
+            "observed_peak_max_layer_kv_len": int(obs_peak_max_len) if collect_profile else None,
+            "observed_peak_max_layer_kv_stage": obs_peak_max_len_stage if collect_profile else None,
+            "observed_kv_events": obs_kv_events if collect_profile else None,
         }
         return {
             "logits": logits,
@@ -1223,6 +1267,26 @@ def evaluate_videomemcomp_items(
                 if (collect_profile and vmc_stats.get("observed_peak_kv_stage") is not None)
                 else ("final" if collect_profile else None)
             )
+            obs_peak_live_storage_mib = (
+                float(vmc_stats["observed_peak_live_kv_storage_mib"])
+                if (collect_profile and vmc_stats.get("observed_peak_live_kv_storage_mib") is not None)
+                else (float(kv_mib) if collect_profile else None)
+            )
+            obs_peak_live_storage_stage = (
+                str(vmc_stats["observed_peak_live_kv_storage_stage"])
+                if (collect_profile and vmc_stats.get("observed_peak_live_kv_storage_stage") is not None)
+                else ("final" if collect_profile else None)
+            )
+            obs_peak_max_len_stage = (
+                str(vmc_stats["observed_peak_max_layer_kv_stage"])
+                if (collect_profile and vmc_stats.get("observed_peak_max_layer_kv_stage") is not None)
+                else ("final" if collect_profile else None)
+            )
+            obs_kv_events = (
+                list(vmc_stats["observed_kv_events"])
+                if (collect_profile and isinstance(vmc_stats.get("observed_kv_events"), list))
+                else None
+            )
 
             if use_vmc and total_vis_tokens > 0 and kept_vis_tokens >= total_vis_tokens and not warned_no_compression:
                 print(
@@ -1279,8 +1343,12 @@ def evaluate_videomemcomp_items(
                     "max_layer_kv_len": int(max_layer_kv_len),
                     "final_max_layer_kv_len": int(final_max_layer_kv_len or max_layer_kv_len),
                     "observed_peak_kv_mib": obs_peak_kv_mib,
-                    "observed_peak_max_layer_kv_len": obs_peak_max_len,
                     "observed_peak_kv_stage": obs_peak_stage,
+                    "observed_peak_live_kv_storage_mib": obs_peak_live_storage_mib,
+                    "observed_peak_live_kv_storage_stage": obs_peak_live_storage_stage,
+                    "observed_peak_max_layer_kv_len": obs_peak_max_len,
+                    "observed_peak_max_layer_kv_stage": obs_peak_max_len_stage,
+                    "observed_kv_events": obs_kv_events,
                     "vit_ms": float(vit_ms),
                     "stage1_ms": float(stage1_ms),
                     "kv_compress_ms": float(kv_compress_ms),

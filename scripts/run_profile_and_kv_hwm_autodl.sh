@@ -62,19 +62,17 @@ python -m research.visual_memory.eval_fluxmem \
   --short-frames 2 --medium-frames 4 --pair-sim-threshold 0.32 \
   --warmup-items "$WARMUP_ITEMS" --collect-profile --dtype "$DTYPE" --attn-impl "$ATTN_IMPL"
 
-echo "=== [Profile] Summarizing timings, observed process-KV high-watermarks, and parity ==="
-REF_ARGS=()
-[ -f "$REF_CAND" ] && REF_ARGS+=(--ref "candidate_512f_cap1900=$REF_CAND")
-[ -f "$REF_STC" ] && REF_ARGS+=(--ref "stc_512f_cap1900=$REF_STC")
-[ -f "$REF_VMC" ] && REF_ARGS+=(--ref "vmc_512f_kv1750=$REF_VMC")
-[ -f "$REF_FLUX" ] && REF_ARGS+=(--ref "flux_512f_s2_m4_sim032=$REF_FLUX")
-
+echo "=== [Profile] Summarizing timings, observed process-KV high-watermarks, and parity gate ==="
 python -m research.visual_memory.summarize_profile \
   --arm "candidate_512f_cap1900=$OUT_DIR/candidate_512f_cap1900/predictions.jsonl" \
   --arm "stc_512f_cap1900=$OUT_DIR/stc_512f_cap1900/predictions.jsonl" \
   --arm "vmc_512f_kv1750=$OUT_DIR/vmc_512f_kv1750/predictions.jsonl" \
   --arm "flux_512f_s2_m4_sim032=$OUT_DIR/flux_512f_s2_m4_sim032/predictions.jsonl" \
-  "${REF_ARGS[@]}" \
+  --ref "candidate_512f_cap1900=$REF_CAND" \
+  --ref "stc_512f_cap1900=$REF_STC" \
+  --ref "vmc_512f_kv1750=$REF_VMC" \
+  --ref "flux_512f_s2_m4_sim032=$REF_FLUX" \
+  --require-refs --strict-gate \
   --out-dir "$OUT_DIR/summary"
 
 echo "=== Packaging ==="

@@ -159,3 +159,65 @@ def test_cli_dry_run_and_compare_runs_compatibility(tmp_path: Path) -> None:
     assert comp["baseline_correct"] == 3
     summary_data = json.loads((flux_dir / "summary.json").read_text(encoding="utf-8"))
     assert summary_data["method"] == "FluxMem"
+
+
+def test_fluxmem_seed_reset_fresh_algo_and_diag_hashes(tmp_path: Path) -> None:
+    """Verifies #104 diagnostic controls: fresh object per item, post-warmup seed reset, and hashes."""
+    from research.visual_memory.eval_fluxmem import (
+        _build_dry_run_components,
+        evaluate_fluxmem_items,
+    )
+
+    model, processor, items = _build_dry_run_components(num_frames=8)
+    created_instances: list[int] = []
+
+    class _DummyAlgo:
+        def __init__(self, idx: int) -> None:
+            self.idx = idx
+
+    def _factory() -> _DummyAlgo:
+        inst = _DummyAlgo(len(created_instances))
+        created_instances.append(inst.idx)
+        return inst
+
+    # In dry-run mode (no native submods), factory isn't used unless native submods exist;
+    # test CLI dry-run flags and summary propagation + deterministic seed reset.
+    out1 = tmp_path / "run1"
+    out2 = tmp_path / "run2"
+    base_argv = [
+        "--mode",
+        "dry-run",
+        "--max-samples",
+        "3",
+        "--warmup-items",
+        "1",
+        "--seed",
+        "42",
+        "--reset-seed-per-item",
+        "--record-diag-hashes",
+    ]
+    assert eval_fluxmem_main([*base_argv, "--out-dir", str(out1)]) == 0
+    assert eval_fluxmem_main([*base_argv, "--out-dir", str(out2)]) == 0
+    s1 = json.loads((out1 / "summary.json").read_text(encoding="utf-8"))
+    assert s1["seed"] == 42
+    assert s1["reset_seed_per_item"] is True
+    assert s1["record_diag_hashes"] is True
+    r1 = [json.loads(l) for l in (out1 / "predictions.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()]
+    r2 = [json.loads(l) for l in (out2 / "predictions.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()]
+    assert len(r1) == 3
+    for a, b in zip(r1, r2):
+        assert a["input_ids_sha256_16"] == b["input_ids_sha256_16"]
+        assert a["option_logits"] == b["option_logits"]
+
+    # Also verify fresh_algo_per_item validation when factory is missing
+    with pytest.raises(ValueError, match="fresh_algo_per_item"):
+        evaluate_fluxmem_items(
+            items=items[:1],
+            model=model,
+            processor=processor,
+            method="FluxMem",
+            budget_ratio=0.25,
+            fluxmem_algo=_factory(),
+            fresh_algo_per_item=True,
+            load_pil_frames=False,
+        )

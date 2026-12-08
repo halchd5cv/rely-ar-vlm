@@ -283,3 +283,134 @@ def test_cli_dry_run_and_compare_runs_compatibility(tmp_path: Path) -> None:
     summary_data = json.loads((vmc_dir / "summary.json").read_text(encoding="utf-8"))
     assert summary_data["method"] == "VideoMemComp"
     assert summary_data["use_logit_bias"] is False
+
+
+def test_vmc_probe_decouples_max_layer_len_from_total_bytes_and_captures_proxy_storage(monkeypatch) -> None:
+    """Regression for #105: total bytes drop while one layer grows, plus explicit proxy/rebuild stages."""
+    from research.visual_memory import eval_videomemcomp as evmc
+
+    class _FakeTensor(np.ndarray):
+        device = "cpu"
+
+        def numel(self) -> int:
+            return int(self.size)
+
+        def item(self) -> float:
+            return float(np.asarray(self).reshape(-1)[0])
+
+    def _as_t(arr: np.ndarray) -> _FakeTensor:
+        return np.asarray(arr).view(_FakeTensor)
+
+    class _FakeTorch:
+        float32 = np.float32
+        long = np.int64
+        cuda = type("FakeCuda", (), {"is_available": staticmethod(lambda: False)})()
+
+        @staticmethod
+        def empty(shape, device=None, dtype=np.float32):
+            return _as_t(np.empty(shape, dtype=dtype))
+
+        @staticmethod
+        def cat(tensors, dim=0):
+            return _as_t(np.concatenate([np.asarray(t) for t in tensors], axis=dim))
+
+        @staticmethod
+        def arange(start, end, device=None, dtype=np.int64):
+            return _as_t(np.arange(start, end, dtype=dtype))
+
+        @staticmethod
+        def zeros_like(x):
+            return _as_t(np.zeros_like(np.asarray(x)))
+
+    class _FakeCache:
+        def __init__(self, layer_tensors: list[tuple[np.ndarray, np.ndarray]]) -> None:
+            self.layers = [type("L", (), {"keys": k, "values": v})() for k, v in layer_tensors]
+
+    def _mk_cache(lens: list[int]) -> _FakeCache:
+        return _FakeCache(
+            [(np.zeros((1, 1, l, 4), dtype=np.float32), np.zeros((1, 1, l, 4), dtype=np.float32)) for l in lens]
+        )
+
+    # Mock tiny 2-layer language model where chunk 0 produces [10, 10] (total=20, max_layer=10),
+    # and _compress_kv_cache triggers proxy clone, proxy prefill, and rebuild handoff to [3, 12]
+    # (total=15 < 20, yet max_layer=12 > 10!).
+    engine = evmc.VideoMemCompEngine(kv_budget_per_layer=8)
+
+    class _FakeLayer:
+        pass
+
+    class _FakeLM:
+        def __init__(self) -> None:
+            self.layers = [_FakeLayer(), _FakeLayer()]
+            self.config = type("Cfg", (), {})()
+
+        def rotary_emb(self, hidden, pos_ids):
+            return (hidden, hidden)
+
+    def _fake_build_chunks(self, **kwargs):
+        return (
+            [
+                {"is_video": False, "embeds": _as_t(np.zeros((1, 10, 4), dtype=np.float32)), "pos_ids": _as_t(np.zeros((3, 1, 10), dtype=np.int64)), "fusion_counts": _as_t(np.ones((10,), dtype=np.float32))},
+                {"is_video": True, "embeds": _as_t(np.zeros((1, 2, 4), dtype=np.float32)), "pos_ids": _as_t(np.ones((3, 1, 2), dtype=np.int64)), "fusion_counts": _as_t(np.ones((2,), dtype=np.float32))},
+            ],
+            {"stage1_kept_vis_tokens": 2, "inter_dropped_tokens": 0, "intra_dropped_tokens": 0, "final_text_tokens": 10},
+        )
+
+    def _fake_call_layer(self, layer, hidden_states, *, past_key_values, **kwargs):
+        layer_idx = 0 if layer is lm.layers[0] else 1
+        q_len = int(hidden_states.shape[1])
+        cur = evmc._cache_get_seq_len(past_key_values, layer_idx)
+        new_len = cur + (q_len if cur == 0 else 0)
+        k = np.zeros((1, 1, new_len, 4), dtype=np.float32)
+        v = np.zeros((1, 1, new_len, 4), dtype=np.float32)
+        if len(past_key_values.layers) <= layer_idx:
+            past_key_values.layers.append(type("L", (), {"keys": k, "values": v})())
+        else:
+            past_key_values.layers[layer_idx] = type("L", (), {"keys": k, "values": v})()
+        return hidden_states
+
+    def _fake_compress(self, *, pkv, fusion_counts, probe_fn=None, **kwargs):
+        pkv_clone = _mk_cache([10, 10])
+        if probe_fn is not None:
+            probe_fn("after_proxy_clone", primary_cache=pkv, extra_caches=(pkv_clone,))
+        pkv_clone_prefilled = _mk_cache([14, 14])
+        if probe_fn is not None:
+            probe_fn("after_proxy_prefill", primary_cache=pkv, extra_caches=(pkv_clone_prefilled,))
+        rebuilt = _mk_cache([3, 12])
+        if probe_fn is not None:
+            probe_fn("at_cache_rebuild_handoff", primary_cache=rebuilt, extra_caches=(pkv, pkv_clone_prefilled))
+        return rebuilt, [_as_t(np.ones((3,), dtype=np.float32)), _as_t(np.ones((12,), dtype=np.float32))], 2.5
+
+    lm = _FakeLM()
+    monkeypatch.setattr(evmc, "torch", _FakeTorch)
+    monkeypatch.setattr(evmc, "_cache_create", lambda config=None: _FakeCache([]))
+    monkeypatch.setattr(evmc.VideoMemCompEngine, "_build_stage1_chunks", _fake_build_chunks)
+    monkeypatch.setattr(evmc.VideoMemCompEngine, "_build_streaming_attention_mask", lambda self, **kw: None)
+    monkeypatch.setattr(evmc.VideoMemCompEngine, "_call_decoder_layer", _fake_call_layer)
+    monkeypatch.setattr(evmc.VideoMemCompEngine, "_compress_kv_cache", _fake_compress)
+
+    submods = {
+        "language_model": lm,
+        "embed_tokens": lambda x: x,
+        "lm_head": lambda x: x,
+    }
+    res = engine.forward(
+        submods=submods,
+        inputs_embeds=_as_t(np.zeros((1, 12, 4), dtype=np.float32)),
+        position_ids=_as_t(np.zeros((3, 1, 12), dtype=np.int64)),
+        input_ids=_as_t(np.zeros((1, 12), dtype=np.int64)),
+        config=lm.config,
+        tokenizer=None,
+        collect_profile=True,
+    )
+    st = res["videomemcomp_stats"]
+    # Primary bytes peaked at [10, 10] (after_chunk_append), while max_layer_kv_len independently peaked at 12!
+    assert st["observed_peak_kv_stage"] == "after_chunk_append"
+    assert st["observed_peak_max_layer_kv_len"] == 12
+    assert st["observed_peak_max_layer_kv_stage"] == "at_cache_rebuild_handoff"
+    # Live storage bytes peaked during rebuild handoff when primary + clone + rebuilt coexist
+    assert st["observed_peak_live_kv_storage_stage"] == "at_cache_rebuild_handoff"
+    assert st["observed_peak_live_kv_storage_mib"] > st["observed_peak_kv_mib"]
+    event_stages = [e["stage"] for e in st["observed_kv_events"]]
+    for expected_stage in ("before_compress", "after_proxy_clone", "after_proxy_prefill", "at_cache_rebuild_handoff", "after_compress"):
+        assert expected_stage in event_stages
