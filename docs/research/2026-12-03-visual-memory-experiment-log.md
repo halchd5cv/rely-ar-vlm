@@ -1284,3 +1284,21 @@
 - **`Video-MemComp`（`no_prof` vs `prof`，`--deterministic --warmup-items 1`）**：
   - 12/12 题：`Missing Logits = 0`、`Non-Finite = 0`、**`Max |ΔLogit| = 0.000000`**、**`Pred Flips = 0`**、`Gate = PASS`；
   - `acc = 5 / 12`、`Final KV = 109.08 / 112.38 MiB`、`Live Storage KV = 309.61 / 316.42 MiB`（`at_cache_rebuild_handoff`）、`Forward = 5831.5 ms (no_prof) / 5803.3 ms (prof)`（`Wall = 6533.5 / 6500.7 ms`、`Peak GPU = 19409.2 MiB`）。
+
+---
+
+## Run 37（2026-12-08，`54e6ebd`）：主档 `512f` 96 题确定性补测与 `FlashAttention-2` 实机验收
+
+### A. 主档 `512f` 96 题确定性补测（`--deterministic --attn-impl sdpa`）
+- **`FluxMem (2, 4, 0.32)`**（`--seed 42 --reset-seed-per-item --fresh-algo-per-item --warmup-items 1`）：
+  - `47 / 96`（`49.0%`）、`mean_kv_mib = 129.61 MiB`（相对候选 `110.04 MiB` 高 `+17.78%`，仍属 `unmatched`）、`kept_vis = 2257.9`、`Forward = 2827.0 ms`、`Wall = 3496.3 ms`、`Peak GPU = 19644.2 MiB`；归档见 [flux_512f_96q_det/summary.json](../../research/results/baselines_2026/det_96q_and_fa2_run37/flux_512f_96q_det/summary.json)。
+- **`Video-MemComp (kv1750)`**（`--warmup-items 1`）：
+  - `40 / 96`（`41.7%`）、`mean_kv_mib = 107.71 MiB`（`strict`）、`kept_vis = 1857.4`、`Forward = 5892.1 ms`、`Wall = 6570.2 ms`、`Peak GPU = 19413.3 MiB`；归档见 [vmc_512f_96q_det/summary.json](../../research/results/baselines_2026/det_96q_and_fa2_run37/vmc_512f_96q_det/summary.json)。
+- **主档 `512f` 96 题配对统计（候选 `52/96` vs 三基线，归档于 [COMPARE_512F_96Q_DET.md](../../research/results/baselines_2026/det_96q_and_fa2_run37/compare_512f_det/COMPARE_512F_96Q_DET.md)）**：
+  - vs `STC`（`48/96`）：`Mean ΔAcc = +0.042`（95% CI `[-0.021, +0.104]`、`Perm. p = 0.3567`、`Holm p = 0.3567`、McNemar `9 / 5, p = 0.4240`）；
+  - vs `VideoMemComp`（确定性 `40/96`）：`Mean ΔAcc = +0.125`（95% CI `[+0.052, +0.198]`、`Perm. p = 0.0052`、`Holm p = 0.0156`、McNemar `16 / 4, p = 0.0118`）；
+  - vs `FluxMem`（确定性 `47/96`）：`Mean ΔAcc = +0.052`（95% CI `[+0.000, +0.104]`、`Perm. p = 0.1275`、`Holm p = 0.2550`、McNemar `6 / 1, p = 0.1250`）。
+
+### B. `FlashAttention-2` 实机验收结果
+- 环境探测（[env_probe.txt](../../research/results/baselines_2026/det_96q_and_fa2_run37/fa2_acceptance/env_probe.txt) / [STATUS.txt](../../research/results/baselines_2026/det_96q_and_fa2_run37/fa2_acceptance/STATUS.txt)）：`NVIDIA GeForce RTX 5090`（`capability (12, 0)`）、`torch 2.12.1+cu130`、`cuda 13.0` 环境下 `flash_attn: NOT_INSTALLED`（`FA2_STATUS=UNAVAILABLE`, exit code 2）。
+- 按既定验收口径，**正式锁定 `sdpa` 为全部四方法共同可用且语义一致的唯一冻结后端**。

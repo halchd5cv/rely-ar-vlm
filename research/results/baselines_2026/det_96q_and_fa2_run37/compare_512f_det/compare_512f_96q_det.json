@@ -1,0 +1,78 @@
+{
+  "primary_file": "/root/autodl-tmp/rely-ar-vlm/research/results/baselines_2026/spatial2x2_merge_step4/512f_cap1900_merge_only/predictions.jsonl",
+  "primary_method": "StreamingZeroProbe_spatial2x2_merge_only",
+  "budget_ratio": 0.125,
+  "primary_budget": 0.125,
+  "num_questions": 96,
+  "num_videos": 32,
+  "primary_correct": 52,
+  "comparisons": {
+    "StreamingZeroProbe_spatial2x2_merge_only_vs_STC": {
+      "baseline_file": "/root/autodl-tmp/rely-ar-vlm/research/results/baselines_2026/stage2_baselines_512f_cap1900/stc_gaussian_512f_cap1900/predictions.jsonl",
+      "baseline_method": "STC",
+      "baseline_budget": 0.125,
+      "primary_correct": 52,
+      "baseline_correct": 48,
+      "bootstrap": {
+        "n_items": 96.0,
+        "n_groups": 32.0,
+        "mean_delta": 0.041666666666666664,
+        "ci_low": -0.020833333333333332,
+        "ci_high": 0.10416666666666667,
+        "p_value": 0.35666433356664334
+      },
+      "mcnemar": {
+        "n10_a_only": 9.0,
+        "n01_b_only": 5.0,
+        "discordant": 14.0,
+        "p_value": 0.4239501953125
+      },
+      "perm_p_holm": 0.35666433356664334
+    },
+    "StreamingZeroProbe_spatial2x2_merge_only_vs_VideoMemComp": {
+      "baseline_file": "/root/autodl-tmp/outputs/det_96q_and_fa2_run37/vmc_512f_96q_det/predictions.jsonl",
+      "baseline_method": "VideoMemComp",
+      "baseline_budget": 0.125,
+      "primary_correct": 52,
+      "baseline_correct": 40,
+      "bootstrap": {
+        "n_items": 96.0,
+        "n_groups": 32.0,
+        "mean_delta": 0.125,
+        "ci_low": 0.052083333333333336,
+        "ci_high": 0.19791666666666666,
+        "p_value": 0.0051994800519948
+      },
+      "mcnemar": {
+        "n10_a_only": 16.0,
+        "n01_b_only": 4.0,
+        "discordant": 20.0,
+        "p_value": 0.01181793212890625
+      },
+      "perm_p_holm": 0.0155984401559844
+    },
+    "StreamingZeroProbe_spatial2x2_merge_only_vs_FluxMem": {
+      "baseline_file": "/root/autodl-tmp/outputs/det_96q_and_fa2_run37/flux_512f_96q_det/predictions.jsonl",
+      "baseline_method": "FluxMem",
+      "baseline_budget": 0.125,
+      "primary_correct": 52,
+      "baseline_correct": 47,
+      "bootstrap": {
+        "n_items": 96.0,
+        "n_groups": 32.0,
+        "mean_delta": 0.052083333333333336,
+        "ci_low": 0.0,
+        "ci_high": 0.10416666666666667,
+        "p_value": 0.1274872512748725
+      },
+      "mcnemar": {
+        "n10_a_only": 6.0,
+        "n01_b_only": 1.0,
+        "discordant": 7.0,
+        "p_value": 0.125
+      },
+      "perm_p_holm": 0.254974502549745
+    }
+  },
+  "markdown": "| Comparison (`StreamingZeroProbe_spatial2x2_merge_only` @ 0.125) | Mean ΔAcc | 95% Bootstrap CI | Perm. p | Holm p | McNemar (`n10/n01`, p) |\n|---|---:|---|---:|---:|---:|\n| vs `STC` | +0.042 | [-0.021, +0.104] | 0.3567 | 0.3567 | 9 / 5, p=0.4240 |\n| vs `VideoMemComp` | +0.125 | [+0.052, +0.198] | 0.0052 | 0.0156 | 16 / 4, p=0.0118 |\n| vs `FluxMem` | +0.052 | [+0.000, +0.104] | 0.1275 | 0.2550 | 6 / 1, p=0.1250 |"
+}

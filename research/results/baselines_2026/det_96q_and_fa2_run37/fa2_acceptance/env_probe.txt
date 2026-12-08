@@ -1,0 +1,4 @@
+torch: 2.12.1+cu130 cuda: 13.0
+device: NVIDIA GeForce RTX 5090
+capability: (12, 0)
+flash_attn: NOT_INSTALLED
