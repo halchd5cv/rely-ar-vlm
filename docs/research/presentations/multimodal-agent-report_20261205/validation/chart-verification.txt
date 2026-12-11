@@ -1,5 +1,0 @@
-07_memory.svg | memory-scaling: archived values / plot scale / points verified; error < 0.12 px
-07_memory.svg | kv-scaling: archived values / plot scale / points verified; error < 0.12 px
-09_accuracy.svg | accuracy-scaling: archived values / plot scale / points verified; error < 0.12 px
-06_offline.svg | latency-comparison: x=200+ms/1000*560; endpoints verified from archive
-08_latency.svg | request-latency: width=seconds/9*580, shared zero baseline; all four values verified

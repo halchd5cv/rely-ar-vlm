@@ -12,3 +12,8 @@ research/data/audit.html
 # Keep locally authored PowerPoint files outside future repository snapshots.
 *.ppt
 *.pptx
+
+# Local presentation sources, speaker notes and editor artifacts.
+/docs/research/presentations/
+/视觉记忆压缩Cycle1汇报/
+.slidep/

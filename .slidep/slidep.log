@@ -1,5 +1,0 @@
-=== boot pid=20064 ts=2026-12-08 21:59:37.601 cwd=d:\OneDrive\文档\ChatGPT\衣来rely argv=C:\Users\Redmi\.workbuddy\binaries\node\versions\22.22.2-6\node_modules\@tencent\slidep\dist\index.js create D:/OneDrive/文档/ChatGPT/衣来rely/视觉记忆压缩Cycle1汇报/视觉记忆压缩Cycle1汇报.pptx ===
-[2026-12-08 21:59:37.597] [INFO ] [pid=20064] [server-url] baseUrl=http://127.0.0.1:39099 source=env
-=== boot pid=15152 ts=2026-12-08 22:47:09.075 cwd=d:\OneDrive\文档\ChatGPT\衣来rely argv=C:\Users\Redmi\.workbuddy\binaries\node\versions\22.23.4-6\node_modules\@tencent\slidep\dist\index.js inspect D:/OneDrive/文档/ChatGPT/衣来rely/视觉记忆压缩Cycle1汇报/视觉记忆压缩Cycle1汇报.pptx --out C:/Users/Redmi/AppData/Local/Temp/slidep-inspect.lMoCO9 ===
-[2026-12-08 22:47:09.070] [INFO ] [pid=15152] [editor-client] open send url=http://127.0.0.1:39099/localapi/open filePath=D:\OneDrive\文档\ChatGPT\衣来rely\视觉记忆压缩Cycle1汇报\视觉记忆压缩Cycle1汇报.pptx
-[2026-12-08 22:47:09.740] [INFO ] [pid=15152] [editor-client] open ok fileId=9A4EDA66 fileType=slide filePath=D:\OneDrive\文档\ChatGPT\衣来rely\视觉记忆压缩Cycle1汇报\视觉记忆压缩Cycle1汇报.pptx ms=643
