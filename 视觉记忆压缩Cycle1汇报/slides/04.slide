@@ -3,13 +3,13 @@
     <Box style={{ width: 32, height: 32, background: '#1A1A1A', borderRadius: 7, alignItems: 'center', justifyContent: 'center' }}>
       <Text style={{ color: '#FFFFFF', fontSize: 17, fontWeight: 'bold' }}>4</Text>
     </Box>
-    <Text style={{ fontSize: 27, fontWeight: 'bold', color: '#1A1A1A' }}>评测协议：开发、盲测、性能三套数据严格分离</Text>
+    <Text style={{ fontSize: 27, fontWeight: 'bold', color: '#1A1A1A' }}>评测协议：开发、独立盲测与性能子集分用途管理</Text>
   </Box>
   <Box style={{ height: 1, background: '#E3E7D8', width: '100%' }} />
   <Box style={{ flexDirection: 'row', gap: 20 }}>
     <Box style={{ flex: 1, background: '#FBF7E9', border: '1.5px solid #7C8A3F', borderRadius: 12, padding: 18, gap: 10 }}>
       <Text style={{ fontSize: 20, fontWeight: 'bold', color: '#1A1A1A' }}>开发集 dev32</Text>
-      <Text style={{ fontSize: 16, color: '#55584A', lineHeight: 1.55 }}>32 视频 / 96 题，Run 1–34 多轮开发与调参；128f 两档 + 512f 主档。</Text>
+      <Text style={{ fontSize: 16, color: '#55584A', lineHeight: 1.55 }}>32 视频 / 96 题：Run 1–34 多轮开发与调参，Run 37 冻结配置确定性复测，Run 40 dev7 小批诊断；128f 两档 + 512f 主档。</Text>
       <Text style={{ fontSize: 16, color: '#55584A', lineHeight: 1.55 }}>区域框与正确答案仅用于诊断，算法只用推理时可获得的视觉特征与位置。</Text>
       <Text style={{ fontSize: 15, color: '#7C8A3F', fontWeight: 'bold' }}>定位：只产生候选信号，不作超越证据</Text>
     </Box>
@@ -21,20 +21,20 @@
     </Box>
     <Box style={{ flex: 1, background: '#FDF3E3', border: '1.5px solid #D9A03F', borderRadius: 12, padding: 18, gap: 10 }}>
       <Text style={{ fontSize: 20, fontWeight: 'bold', color: '#1A1A1A' }}>性能子集 profile4</Text>
-      <Text style={{ fontSize: 16, color: '#55584A', lineHeight: 1.55 }}>4 开发视频 / 12 题（Run 33–34）：模块级 Profile 与过程 KV 边界采样。</Text>
+      <Text style={{ fontSize: 16, color: '#55584A', lineHeight: 1.55 }}>4 个开发视频 / 12 题（Run 33–34）：模块级 Profile 与过程 KV 边界采样，属开发集子集。</Text>
       <Text style={{ fontSize: 16, color: '#55584A', lineHeight: 1.55 }}>按视觉网格与文本长度覆盖边界，不依据答案挑输入。</Text>
       <Text style={{ fontSize: 15, color: '#D9A03F', fontWeight: 'bold' }}>定位：只定位成本，不代表全体资源均值</Text>
     </Box>
   </Box>
   <Box style={{ background: '#F7F8F2', border: '1px solid #E3E7D8', borderRadius: 10, padding: 14, gap: 6 }}>
-    <Text style={{ fontSize: 15, color: '#55584A', lineHeight: 1.5 }}><span style={{ fontWeight: 'bold', color: '#1A1A1A' }}>统计检验族（预注册）：</span>主档 512f 下候选 vs STC / VMC / FluxMem 三比较；按视频簇配对 Bootstrap 95% CI + 精确 McNemar；Holm–Bonferroni 多重校正；补充档不混入主检验族。</Text>
-    <Text style={{ fontSize: 15, color: '#55584A', lineHeight: 1.5 }}><span style={{ fontWeight: 'bold', color: '#1A1A1A' }}>如实标注：</span>FA2 未安装未实测，统一以 SDPA 为共同参照；测时三轮交错、未完全位置平衡，只作定位参考。</Text>
+    <Text style={{ fontSize: 15, color: '#55584A', lineHeight: 1.5 }}><span style={{ fontWeight: 'bold', color: '#1A1A1A' }}>统计检验族（预注册）：</span>主档 512f 下候选 vs STC / VMC / FluxMem 三比较；按视频簇配对 Bootstrap 95% CI（2,000 次重采样）；簇级双侧置换检验 p 经 Holm–Bonferroni 校正，逐题精确 McNemar 另报；补充档不混入主检验族。</Text>
+    <Text style={{ fontSize: 15, color: '#55584A', lineHeight: 1.5 }}><span style={{ fontWeight: 'bold', color: '#1A1A1A' }}>如实标注：</span>FA2 未安装未实测，统一以 SDPA 为共同参照；测时口径分开——Run 38 为 dev4 三轮交错、未完全位置平衡，Run 39 为单次逐题运行、表中为跨题均值。</Text>
   </Box>
   <Box style={{ background: '#FBF7E9', border: '1.5px solid #7C8A3F', borderRadius: 12, padding: 14 }}>
     <Text style={{ fontSize: 18, color: '#1A1A1A' }}><span style={{ fontWeight: 'bold', color: '#7C8A3F' }}>结论：</span>“是否超越”只认独立盲测 + 预注册检验族；开发集高分不能替代独立确认。</Text>
   </Box>
   <Box style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-    <Text style={{ fontSize: 12, color: '#8A8D7A' }}>依据：BLIND_SUMMARY.md（Run 39）· 资源匹配协议（2026-12-08）</Text>
+    <Text style={{ fontSize: 12, color: '#8A8D7A' }}>依据：BLIND_SUMMARY.md（Run 39）· 资源匹配协议（2026-12-08）· Run 37 确定性复测</Text>
     <Text style={{ fontSize: 12, color: '#8A8D7A' }}>04 / 10</Text>
   </Box>
 </Slide>

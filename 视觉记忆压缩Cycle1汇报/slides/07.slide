@@ -9,24 +9,24 @@
   <Box style={{ flexDirection: 'row', gap: 20 }}>
     <Box style={{ flex: 1, background: '#FBF7E9', border: '1.5px solid #7C8A3F', borderRadius: 12, padding: 16, gap: 8 }}>
       <Text style={{ fontSize: 18, fontWeight: 'bold', color: '#1A1A1A' }}>熵门控按需回查 ≈ 随机回查</Text>
-      <Text style={{ fontSize: 15, color: '#55584A', lineHeight: 1.5 }}>96 视频 / 288 题：strict 回查净 <span style={{ fontWeight: 'bold' }}>+2</span> 题（151→153），AppendRecall 净 +3；matched-K 随机回查（同触发 96 次、20 种子）均值净 <span style={{ fontWeight: 'bold' }}>+0.20</span>、准确率 0.525±0.004。</Text>
+      <Text style={{ fontSize: 15, color: '#55584A', lineHeight: 1.5 }}>96 视频 / 288 题（budget_ratio=0.2）：strict 回查净 <span style={{ fontWeight: 'bold' }}>+2</span> 题（151→153，+0.7 pp），AppendRecall 净 +3；matched-K 随机回查（同触发 96 次、20 种子）均值净 <span style={{ fontWeight: 'bold' }}>+0.20</span>，准确率 52.50%±0.39 pp（种子间标准差）。</Text>
       <Text style={{ fontSize: 14, color: '#7C8A3F', fontWeight: 'bold' }}>不确定性门控未证明优于同预算随机补回</Text>
     </Box>
     <Box style={{ flex: 1, background: '#EDF3FB', border: '1.5px solid #4A86C8', borderRadius: 12, padding: 16, gap: 8 }}>
       <Text style={{ fontSize: 18, fontWeight: 'bold', color: '#1A1A1A' }}>分辨率熵门控升级无收益</Text>
-      <Text style={{ fontSize: 15, color: '#55584A', lineHeight: 1.5 }}>单遍 280 / 392 / 560 px 准确率 <span style={{ fontWeight: 'bold' }}>51 / 51 / 49</span>（/96）；280→560 熵门控各阈值 0.521–0.531，与随机门控 0.523–0.529 相当。</Text>
+      <Text style={{ fontSize: 15, color: '#55584A', lineHeight: 1.5 }}>单遍 280 / 392 / 560 px 准确率 <span style={{ fontWeight: 'bold' }}>53.1% / 53.1% / 51.0%</span>（96 题）；280→560 熵门控各阈值 52.1%–53.1%，与随机门控 52.3%–52.9% 相当。</Text>
       <Text style={{ fontSize: 14, color: '#4A86C8', fontWeight: 'bold' }}>升级路线未带来准确率收益，低分辨率几乎不掉点</Text>
     </Box>
   </Box>
   <Box style={{ flexDirection: 'row', gap: 20 }}>
     <Box style={{ flex: 1, background: '#FDF3E3', border: '1.5px solid #D9A03F', borderRadius: 12, padding: 16, gap: 8 }}>
       <Text style={{ fontSize: 18, fontWeight: 'bold', color: '#1A1A1A' }}>模型对视觉 / 时序依赖偏弱</Text>
-      <Text style={{ fontSize: 15, color: '#55584A', lineHeight: 1.5 }}>text_only 与错配视频仅 <span style={{ fontWeight: 'bold' }}>−11.7 pp</span> 且不显著（perm p = 0.146 / 0.093）；打乱帧序反而 <span style={{ fontWeight: 'bold' }}>+3.3 pp</span>（p = 0.630）。</Text>
-      <Text style={{ fontSize: 14, color: '#D9A03F', fontWeight: 'bold' }}>当前任务上视觉证据贡献有限，限制“保证据”类方法空间</Text>
+      <Text style={{ fontSize: 15, color: '#55584A', lineHeight: 1.5 }}>text_only 与错配视频均 <span style={{ fontWeight: 'bold' }}>−11.7 pp</span>（41.7% vs 53.3%，20 视频 / 60 题），置换 p = 0.146 / 0.093；错配 95% CI <span style={{ fontWeight: 'bold' }}>[−21.7, −1.7]</span> pp；打乱帧序反而 <span style={{ fontWeight: 'bold' }}>+3.3 pp</span>（p = 0.630）。</Text>
+      <Text style={{ fontSize: 14, color: '#D9A03F', fontWeight: 'bold' }}>视觉证据贡献有限；但 60 题属早期诊断，不外推至 512f 主档</Text>
     </Box>
     <Box style={{ flex: 1, background: '#FBEDF0', border: '1.5px solid #C0504D', borderRadius: 12, padding: 16, gap: 8 }}>
       <Text style={{ fontSize: 18, fontWeight: 'bold', color: '#1A1A1A' }}>Run 40：第 0 层问题评分止损</Text>
-      <Text style={{ fontSize: 15, color: '#55584A', lineHeight: 1.5 }}>dev7（21 题，富集 9 道 selection_loss）：embed_tokens qw=0.5 得 <span style={{ fontWeight: 'bold' }}>6/21</span> &lt; 基线 <span style={{ fontWeight: 'bold' }}>7/21</span>；仅挽回 1/9、退化 2 题、21/21 索引扰动；选择耗时 +1.89 ms（≤20 ms 门禁通过）。</Text>
+      <Text style={{ fontSize: 15, color: '#55584A', lineHeight: 1.5 }}>dev7（21 题，围绕 9 道 selection_loss 题构建）：embed_tokens qw=0.5 得 <span style={{ fontWeight: 'bold' }}>6/21</span> &lt; 基线 <span style={{ fontWeight: 'bold' }}>7/21</span>；仅挽回 1/9、退化 2 题、21/21 索引扰动；选择耗时 +1.89 ms（≤20 ms 门禁通过）。</Text>
       <Text style={{ fontSize: 14, color: '#C0504D', fontWeight: 'bold' }}>按预设判据 STOP：不扩 dev32、不再搜 Layer0 权重</Text>
     </Box>
   </Box>
@@ -34,7 +34,7 @@
     <Text style={{ fontSize: 17, color: '#1A1A1A', lineHeight: 1.5 }}><span style={{ fontWeight: 'bold', color: '#7C8A3F' }}>结论：</span>三条低成本增强路线（门控回查 / 分辨率升级 / 第 0 层问题评分）均未显示可重复收益；但 Layer0 失败 ≠ 问题条件化思路失败，需换经过跨模态对齐的浅层再检验。</Text>
   </Box>
   <Box style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-    <Text style={{ fontSize: 12, color: '#8A8D7A' }}>来源：Path0 Gate Audit · Probe 2 Resolution · Visual/Temporal Controls · Run 40 实验日志</Text>
+    <Text style={{ fontSize: 12, color: '#8A8D7A' }}>来源：Path0 Gate Audit（budget_ratio=0.2）· Probe 2 Resolution · Visual/Temporal Controls（20 视频 / 60 题）· Run 40 日志</Text>
     <Text style={{ fontSize: 12, color: '#8A8D7A' }}>07 / 10</Text>
   </Box>
 </Slide>

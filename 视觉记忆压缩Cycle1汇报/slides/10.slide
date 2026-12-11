@@ -20,7 +20,7 @@
       [
         { text: 'P0 导师汇报（CPU / 写作）', textStyle: { bold: true } },
         '以 Cycle 1 负结果 + Run 40 止损证据，确认 Cycle 2 方向定位',
-        '材料含盲测四方法与 CI、三套数据分列、32/44 未明原因、可检验问题',
+        '材料含盲测四方法与 CI、三套数据分列、44 题归因（32 题未明）、可检验问题',
         '措辞把「不显著」写成「持平」；不代发、由本人汇报',
       ],
       [
@@ -32,19 +32,19 @@
       [
         { text: 'P1 方向 A：浅层跨模态对齐问题评分（GPU 小批，先预注册）', textStyle: { bold: true } },
         '固定一层、一种评分，检验能否挽回 selection_loss 且原正确题零回归',
-        'dev7 净改善 + 选择额外耗时 ≤20 ms；通过后再预登记扩 dev32',
+        'dev7 平均选择额外耗时 ≤20 ms／题；通过后再预登记扩 dev32',
         '21 题小样本易过拟合；无可重复收益即 STOP，不搜层数 / 权重',
       ],
       [
         { text: 'P2 方向 B：免克隆层级 KV 压缩（备选）', textStyle: { bold: true }, cellStyle: { background: { color: '#F7F8F2' } } },
-        { text: '保留 VMC 高分，削减代理 prefill 的 5.89 s 与 ~310 MiB 驻留', cellStyle: { background: { color: '#F7F8F2' } } },
+        { text: '保留 VMC 高分，降低 5.89 s 平均前向与 ~310 MiB 过程 KV（先分解各阶段）', cellStyle: { background: { color: '#F7F8F2' } } },
         { text: '时间 / 内存节约分解 + 准确率不降；区分等价优化与近似算法', cellStyle: { background: { color: '#F7F8F2' } } },
         { text: '不与 A 并行混改；禁止复用主缓存做有状态代理 forward', cellStyle: { background: { color: '#F7F8F2' } } },
       ],
       [
         { text: 'P3 冻结 + 新独立确认', textStyle: { bold: true } },
         '对 Cycle 2 唯一冻结配置做一次性盲测，判定是否超越三基线',
-        '排除 ≥176 历史及新开发视频；按功效定样本量；预注册检验族',
+        '排除 ≥176 个视频（116+60）并追加新开发视频；按功效定样本量',
         '剩余视频不足则引入 HERBench / OVO-Bench；盲测后不调参',
       ],
     ]}

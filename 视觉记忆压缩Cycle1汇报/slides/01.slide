@@ -2,7 +2,7 @@
   <Box style={{ alignItems: 'center', gap: 10, marginTop: 26 }}>
     <Text style={{ fontSize: 15, color: '#8A8D7A', letterSpacing: 2 }}>研究生科研阶段汇报 · 2026-12-08</Text>
     <Text style={{ fontSize: 40, fontWeight: 'bold', color: '#1A1A1A', textAlign: 'center', lineHeight: 1.25 }}>长视频视觉记忆压缩与高效推理</Text>
-    <Text style={{ fontSize: 18, color: '#7C8A3F', fontWeight: 'bold', textAlign: 'center' }}>Budgeted Visual Memory Compression &amp; Efficient Inference</Text>
+    <Text style={{ fontSize: 18, color: '#7C8A3F', fontWeight: 'bold', textAlign: 'center' }}>Budgeted Visual Memory Compression and Efficient Inference for Long Videos</Text>
     <Text style={{ fontSize: 22, color: '#55584A', textAlign: 'center', marginTop: 4 }}>Cycle 1 独立确认结果与 Cycle 2 研究计划</Text>
   </Box>
   <Box style={{ height: 1, background: '#E3E7D8', width: '100%', marginTop: 26, marginBottom: 26 }} />
@@ -10,17 +10,17 @@
     <Box style={{ flex: 1, background: '#FBF7E9', border: '1.5px solid #7C8A3F', borderRadius: 12, padding: 18, gap: 8 }}>
       <Text style={{ fontSize: 19, fontWeight: 'bold', color: '#1A1A1A' }}>研究目标</Text>
       <Text style={{ fontSize: 15, color: '#55584A', lineHeight: 1.5 }}>固定视觉 Token / KV 预算下，追求<span style={{ fontWeight: 'bold', color: '#7C8A3F' }}>准确率 × 压缩率 × 真实 GPU 加速</span>的三维 Pareto 前沿</Text>
-      <Text style={{ fontSize: 13, color: '#8A8D7A' }}>主档：512 帧 · 视觉预算 cap1900</Text>
+      <Text style={{ fontSize: 13, color: '#8A8D7A' }}>主档：512 帧 · 视觉 token cap 1900／题</Text>
     </Box>
     <Box style={{ flex: 1, background: '#EDF3FB', border: '1.5px solid #4A86C8', borderRadius: 12, padding: 18, gap: 8 }}>
       <Text style={{ fontSize: 19, fontWeight: 'bold', color: '#1A1A1A' }}>评测基准</Text>
       <Text style={{ fontSize: 15, color: '#55584A', lineHeight: 1.5 }}><span style={{ fontWeight: 'bold', color: '#4A86C8' }}>Video-MME long</span> 长视频问答：开发 32 视频 / 96 题，独立盲测 60 视频 / 180 题</Text>
-      <Text style={{ fontSize: 13, color: '#8A8D7A' }}>对照：STC · Video-MemComp · FluxMem</Text>
+      <Text style={{ fontSize: 13, color: '#8A8D7A' }}>对照：STC · Video-MemComp · FluxMem（FluxMem 失配单列）</Text>
     </Box>
     <Box style={{ flex: 1, background: '#FDF3E3', border: '1.5px solid #D9A03F', borderRadius: 12, padding: 18, gap: 8 }}>
       <Text style={{ fontSize: 19, fontWeight: 'bold', color: '#1A1A1A' }}>基座与算力</Text>
-      <Text style={{ fontSize: 15, color: '#55584A', lineHeight: 1.5 }}><span style={{ fontWeight: 'bold', color: '#D9A03F' }}>Qwen2.5-VL-7B-Instruct</span>（bf16），云端单卡 24GB GPU 完成全部真机评测</Text>
-      <Text style={{ fontSize: 13, color: '#8A8D7A' }}>同底座 · 同题目 · 同资源上限对比</Text>
+      <Text style={{ fontSize: 15, color: '#55584A', lineHeight: 1.5 }}><span style={{ fontWeight: 'bold', color: '#D9A03F' }}>Qwen2.5-VL-7B-Instruct</span>（bf16），云端单卡 GPU 完成全部真机评测</Text>
+      <Text style={{ fontSize: 13, color: '#8A8D7A' }}>Run 39 四方法同卡 RTX 5090；早期诊断 RTX PRO 6000</Text>
     </Box>
     <Box style={{ flex: 1, background: '#FBEDF0', border: '1.5px solid #C0504D', borderRadius: 12, padding: 18, gap: 8 }}>
       <Text style={{ fontSize: 19, fontWeight: 'bold', color: '#1A1A1A' }}>当前阶段</Text>

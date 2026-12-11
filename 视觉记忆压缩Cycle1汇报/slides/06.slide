@@ -8,7 +8,7 @@
   <Box style={{ height: 1, background: '#E3E7D8', width: '100%' }} />
   <Box style={{ flexDirection: 'row', gap: 20 }}>
     <Box style={{ width: 620, flexDirection: 'column', gap: 8 }}>
-      <Text style={{ fontSize: 16, fontWeight: 'bold', color: '#1A1A1A' }}>Run 39 盲测资源与耗时（512f，60 视频 / 180 题）</Text>
+      <Text style={{ fontSize: 16, fontWeight: 'bold', color: '#1A1A1A' }}>Run 39 盲测资源与耗时（512f，60 视频 / 180 题；Fwd、Wall 为 180 题均值）</Text>
       <Table
         style={{ width: '100%', height: 220 }}
         defaultTextStyle={{ fontSize: 14, textAlign: 'center', color: '#1A1A1A' }}
@@ -28,10 +28,10 @@
           [{ text: 'FluxMem', cellStyle: { background: { color: '#F7F8F2' } } }, { text: '53.9%', cellStyle: { background: { color: '#F7F8F2' } } }, { text: '128.10', cellStyle: { background: { color: '#F7F8F2' } } }, { text: 'unmatched', textStyle: { color: '#C0504D' }, cellStyle: { background: { color: '#F7F8F2' } } }, { text: '2851.6', cellStyle: { background: { color: '#F7F8F2' } } }, { text: '3540.0', cellStyle: { background: { color: '#F7F8F2' } } }],
         ]}
       />
-      <Text style={{ fontSize: 12, color: '#8A8D7A', lineHeight: 1.4 }}>峰值显存四方法约 19.4–19.9 GB；FluxMem KV +16.0% 超预算，其准确率不与候选直接等同比较。</Text>
+      <Text style={{ fontSize: 12, color: '#8A8D7A', lineHeight: 1.4 }}>峰值显存 19,413–19,875 MiB（约 19.0–19.4 GiB）；FluxMem KV +16.0% 超预算，其准确率不与候选直接等同比较。</Text>
     </Box>
     <Box style={{ flex: 1, background: '#FFFFFF', border: '1.5px solid #D8DCC8', borderRadius: 12, padding: 12 }}>
-      <Text style={{ fontSize: 16, fontWeight: 'bold', color: '#1A1A1A' }}>前向 / 端到端耗时（ms，越低越好）</Text>
+      <Text style={{ fontSize: 16, fontWeight: 'bold', color: '#1A1A1A' }}>180 题均值前向 / 端到端耗时（ms，越低越好）</Text>
       <Chart
         style={{ height: 250 }}
         chartType='barChart'
@@ -61,16 +61,16 @@
       <Text style={{ fontSize: 15, color: '#7C8A3F', fontWeight: 'bold' }}>全量 ViT 是主成本；合并向量化补不平差距，继续跳过</Text>
     </Box>
     <Box style={{ flex: 1, background: '#FDF3E3', border: '1.5px solid #D9A03F', borderRadius: 12, padding: 14, gap: 6 }}>
-      <Text style={{ fontSize: 17, fontWeight: 'bold', color: '#1A1A1A' }}>VMC 高分的代价（Run 34）</Text>
-      <Text style={{ fontSize: 15, color: '#55584A', lineHeight: 1.5 }}>过程 KV 驻留观测均值 <span style={{ fontWeight: 'bold' }}>~309.6 MiB</span>，约为最终主缓存 109.08 MiB 的 <span style={{ fontWeight: 'bold' }}>2.84×</span>；前向 5.89 s 约为 STC 的 4.4 倍。</Text>
-      <Text style={{ fontSize: 15, color: '#D9A03F', fontWeight: 'bold' }}>逐层代理 prefill 是开销来源 → Cycle 2 方向 B 的动机</Text>
+      <Text style={{ fontSize: 17, fontWeight: 'bold', color: '#1A1A1A' }}>VMC 的成本结构（Run 34 dev4 + Run 39）</Text>
+      <Text style={{ fontSize: 15, color: '#55584A', lineHeight: 1.5 }}>过程 KV 边界观测均值 <span style={{ fontWeight: 'bold' }}>~309.6 MiB</span>（Run 34 dev4），约为最终主缓存 109.08 MiB 的 <span style={{ fontWeight: 'bold' }}>2.84×</span>；Run 39 盲测平均前向 <span style={{ fontWeight: 'bold' }}>5.89 s</span>，约为 STC 的 4.4 倍。</Text>
+      <Text style={{ fontSize: 15, color: '#D9A03F', fontWeight: 'bold' }}>较高准确率与逐层代理 prefill、额外开销并存 → 方向 B 动机</Text>
     </Box>
   </Box>
   <Box style={{ background: '#FBF7E9', border: '1.5px solid #7C8A3F', borderRadius: 12, padding: 12 }}>
     <Text style={{ fontSize: 17, color: '#1A1A1A' }}><span style={{ fontWeight: 'bold', color: '#7C8A3F' }}>结论：</span>要超越基线，必须同时回答“准确率”与“全量 ViT 成本”两个问题，而非只优化选择器。</Text>
   </Box>
   <Box style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-    <Text style={{ fontSize: 12, color: '#8A8D7A' }}>过程 KV 为 4 视频观测口径，非盲测全量；测时为三轮交错、未完全位置平衡</Text>
+    <Text style={{ fontSize: 12, color: '#8A8D7A' }}>过程 KV 为 Run 34 dev4（4 视频 / 12 题）边界观测高水位，非全过程峰值；三轮交错测时见 Run 38</Text>
     <Text style={{ fontSize: 12, color: '#8A8D7A' }}>06 / 10</Text>
   </Box>
 </Slide>

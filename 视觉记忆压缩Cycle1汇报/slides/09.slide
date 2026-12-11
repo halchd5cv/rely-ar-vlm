@@ -9,9 +9,9 @@
   <Box style={{ flexDirection: 'row', gap: 20 }}>
     <Box style={{ flex: 1, background: '#FBF7E9', border: '1.5px solid #7C8A3F', borderRadius: 12, padding: 18, gap: 12 }}>
       <Text style={{ fontSize: 20, fontWeight: 'bold', color: '#7C8A3F' }}>已证实（有独立证据）</Text>
-      <Text style={{ fontSize: 15, color: '#55584A', lineHeight: 1.55 }}>① 严格同预算 + 独立视频 + 预注册检验下，候选<span style={{ fontWeight: 'bold' }}>未超越</span>三基线：96 vs 98 / 102 / 97（/180），三项 Holm p = 1.0。</Text>
+      <Text style={{ fontSize: 15, color: '#55584A', lineHeight: 1.55 }}>① 独立盲测 + 预注册检验下，候选<span style={{ fontWeight: 'bold' }}>点估计均未高于</span>三基线：96 vs 98 / 102 / 97（/180），三项 Holm 校正 p = 1.0，未确认统计超越；STC／VMC 按容差匹配，FluxMem 失配单列。</Text>
       <Text style={{ fontSize: 15, color: '#55584A', lineHeight: 1.55 }}>② 开发集多轮调参的领先<span style={{ fontWeight: 'bold' }}>不可外推</span>：对 VMC 从 +12.5 pp 反转为 −3.3 pp。</Text>
-      <Text style={{ fontSize: 15, color: '#55584A', lineHeight: 1.55 }}>③ 成本结构已定位：候选主成本是全量 ViT；VMC 高分依赖代理 prefill（5.89 s、过程 KV 约 2.84×）。</Text>
+      <Text style={{ fontSize: 15, color: '#55584A', lineHeight: 1.55 }}>③ 成本结构已定位：候选主成本是全量 ViT；VMC 在 Run 39 平均前向 5.89 s、Run 34 dev4 过程 KV 观测约 2.84×，机制贡献仍待消融。</Text>
     </Box>
     <Box style={{ flex: 1, background: '#EDF3FB', border: '1.5px solid #4A86C8', borderRadius: 12, padding: 18, gap: 12 }}>
       <Text style={{ fontSize: 20, fontWeight: 'bold', color: '#4A86C8' }}>未证实（仍需新证据）</Text>
@@ -27,10 +27,10 @@
     </Box>
   </Box>
   <Box style={{ background: '#F7F8F2', border: '1px solid #E3E7D8', borderRadius: 10, padding: 12 }}>
-    <Text style={{ fontSize: 15, color: '#55584A', lineHeight: 1.5 }}><span style={{ fontWeight: 'bold', color: '#1A1A1A' }}>封存范围：</span>冻结代码与配置、盲测 manifest（SHA-256 3524de4f…）、逐题输出与运行环境；FluxMem 复现性与 VMC 数值差等历史问题在记录中如实保留，不粉饰。</Text>
+    <Text style={{ fontSize: 15, color: '#55584A', lineHeight: 1.5 }}><span style={{ fontWeight: 'bold', color: '#1A1A1A' }}>封存范围：</span>冻结代码（Run 39 记录 rely_commit 1927689）、盲测 manifest（SHA-256 3524de4f…）、逐题输出与运行环境；FluxMem 复现性与 VMC 数值差已记入纠错记录，按原样保留、不粉饰。</Text>
   </Box>
   <Box style={{ background: '#FBF7E9', border: '1.5px solid #7C8A3F', borderRadius: 12, padding: 14 }}>
-    <Text style={{ fontSize: 18, color: '#1A1A1A' }}><span style={{ fontWeight: 'bold', color: '#7C8A3F' }}>总结：</span>Cycle 1（无问题条件盲选择）正式结项；负结果本身是回答「下一步往哪走」的最可靠依据。</Text>
+    <Text style={{ fontSize: 18, color: '#1A1A1A' }}><span style={{ fontWeight: 'bold', color: '#7C8A3F' }}>总结：</span>Cycle 1（问题无关选择）正式结项；负结果为下一步机制分解与样本量规划提供依据。</Text>
   </Box>
   <Box style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
     <Text style={{ fontSize: 12, color: '#8A8D7A' }}>依据：研究方向.md「Cycle 1 结项与 Cycle 2 候选假设」（Run 39 后）</Text>

@@ -1,0 +1,55 @@
+<Slide style={{ padding: '30px 40px', background: '#FFFFFF', flexDirection: 'column', gap: 14 }}>
+  <Box style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+    <Box style={{ width: 32, height: 32, background: '#1A1A1A', borderRadius: 7, alignItems: 'center', justifyContent: 'center' }}>
+      <Text style={{ color: '#FFFFFF', fontSize: 17, fontWeight: 'bold' }}>5</Text>
+    </Box>
+    <Text style={{ fontSize: 27, fontWeight: 'bold', color: '#1A1A1A' }}>关键结果 ①：开发集领先在独立盲测中反转</Text>
+  </Box>
+  <Box style={{ height: 1, background: '#E3E7D8', width: '100%' }} />
+  <Box style={{ flexDirection: 'row', gap: 22, alignItems: 'stretch' }}>
+    <Box style={{ width: 640, background: '#FFFFFF', border: '1.5px solid #D8DCC8', borderRadius: 12, padding: 12 }}>
+      <Text style={{ fontSize: 16, fontWeight: 'bold', color: '#1A1A1A' }}>四方法准确率对比（%）：dev32（96 题）vs blind60（180 题，512f）</Text>
+      <Chart
+        style={{ height: 330 }}
+        chartType='barChart'
+        barDirection='column'
+        grouping='clustered'
+        showLegend={true}
+        showDataLabels={true}
+        legendColor='#55584A'
+        axisColor='#8A8D7A'
+        dataLabelColor='#1A1A1A'
+        colors={['#7C8A3F', '#4A86C8']}
+        background='#FFFFFF'
+        data={[
+          ['方法', '开发集 dev32', '独立盲测 blind60'],
+          ['Candidate', 54.2, 53.3],
+          ['STC', 50.0, 54.4],
+          ['Video-MemComp', 41.7, 56.7],
+          ['FluxMem', 46.9, 53.9],
+        ]}
+      />
+      <Text style={{ fontSize: 12, color: '#8A8D7A' }}>正确数：开发 52 / 48 / 40 / 45（/96）；盲测 96 / 98 / 102 / 97（/180）。FluxMem 两档均为资源失配。</Text>
+    </Box>
+    <Box style={{ flex: 1, flexDirection: 'column', gap: 14 }}>
+      <Box style={{ background: '#FBEDF0', border: '1.5px solid #C0504D', borderRadius: 12, padding: 16, gap: 8 }}>
+        <Text style={{ fontSize: 19, fontWeight: 'bold', color: '#1A1A1A' }}>领先幅度反转</Text>
+        <Text style={{ fontSize: 16, color: '#55584A', lineHeight: 1.55 }}>对 VMC：开发 <span style={{ fontWeight: 'bold', color: '#7C8A3F' }}>+12.5 pp</span> → 盲测 <span style={{ fontWeight: 'bold', color: '#C0504D' }}>−3.3 pp</span></Text>
+        <Text style={{ fontSize: 16, color: '#55584A', lineHeight: 1.55 }}>对 STC：开发 <span style={{ fontWeight: 'bold', color: '#7C8A3F' }}>+4.2 pp</span> → 盲测 <span style={{ fontWeight: 'bold', color: '#C0504D' }}>−1.1 pp</span></Text>
+        <Text style={{ fontSize: 16, color: '#55584A', lineHeight: 1.55 }}>盲测排序：VMC 56.7% &gt; STC 54.4% &gt; FluxMem 53.9% &gt; 候选 53.3%</Text>
+      </Box>
+      <Box style={{ background: '#EDF3FB', border: '1.5px solid #4A86C8', borderRadius: 12, padding: 16, gap: 8 }}>
+        <Text style={{ fontSize: 19, fontWeight: 'bold', color: '#1A1A1A' }}>统计判读</Text>
+        <Text style={{ fontSize: 16, color: '#55584A', lineHeight: 1.55 }}>三项 Holm 校正 p 均 = <span style={{ fontWeight: 'bold' }}>1.0000</span>；对 VMC Δ = −3.3 pp，95% CI <span style={{ fontWeight: 'bold' }}>[−10.6, +3.3]</span>。</Text>
+        <Text style={{ fontSize: 16, color: '#55584A', lineHeight: 1.55 }}>既不显著领先、也不显著落后：180 题 / 60 簇对 3 pp 级差异功效不足，不能宣称“持平”或“等效”。</Text>
+      </Box>
+    </Box>
+  </Box>
+  <Box style={{ background: '#FBF7E9', border: '1.5px solid #7C8A3F', borderRadius: 12, padding: 14 }}>
+    <Text style={{ fontSize: 18, color: '#1A1A1A' }}><span style={{ fontWeight: 'bold', color: '#7C8A3F' }}>结论：</span>Cycle 1 判定为「未确认超越三基线」，按预注册纪律封存配置与数据，不回调任何参数。</Text>
+  </Box>
+  <Box style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+    <Text style={{ fontSize: 12, color: '#8A8D7A' }}>来源：Run 30–32 开发矩阵 · Run 39 BLIND_SUMMARY（预注册三比较检验族）</Text>
+    <Text style={{ fontSize: 12, color: '#8A8D7A' }}>05 / 10</Text>
+  </Box>
+</Slide>

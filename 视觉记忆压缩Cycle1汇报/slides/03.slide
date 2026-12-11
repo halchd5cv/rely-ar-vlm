@@ -20,7 +20,7 @@
       </Box>
       <Text style={{ fontSize: 20, color: '#7C8A3F', fontWeight: 'bold' }}>→</Text>
       <Box style={{ flex: 1.5, background: '#FFFFFF', border: '1px solid #D8DCC8', borderRadius: 9, padding: 10 }}>
-        <Text style={{ fontSize: 15, fontWeight: 'bold', color: '#1A1A1A', textAlign: 'center' }}>无条件选择</Text>
+        <Text style={{ fontSize: 15, fontWeight: 'bold', color: '#1A1A1A', textAlign: 'center' }}>问题无关选择</Text>
         <Text style={{ fontSize: 12, color: '#8A8D7A', textAlign: 'center' }}>帧间差分 + 2×2 空间配额</Text>
       </Box>
       <Text style={{ fontSize: 20, color: '#7C8A3F', fontWeight: 'bold' }}>→</Text>
@@ -31,7 +31,7 @@
       <Text style={{ fontSize: 20, color: '#7C8A3F', fontWeight: 'bold' }}>→</Text>
       <Box style={{ flex: 1.3, background: '#FFFFFF', border: '1px solid #D8DCC8', borderRadius: 9, padding: 10 }}>
         <Text style={{ fontSize: 15, fontWeight: 'bold', color: '#1A1A1A', textAlign: 'center' }}>cap1900 → LM 作答</Text>
-        <Text style={{ fontSize: 12, color: '#8A8D7A', textAlign: 'center' }}>约 110 MiB KV · 免问题条件</Text>
+        <Text style={{ fontSize: 12, color: '#8A8D7A', textAlign: 'center' }}>约 110 MiB KV · 问题无关</Text>
       </Box>
     </Box>
   </Box>
@@ -39,21 +39,21 @@
     <Box style={{ flex: 1, background: '#EDF3FB', border: '1.5px solid #4A86C8', borderRadius: 12, padding: 16, gap: 8 }}>
       <Text style={{ fontSize: 19, fontWeight: 'bold', color: '#1A1A1A' }}>STC（CVPR 2026）</Text>
       <Text style={{ fontSize: 15, color: '#55584A', lineHeight: 1.5 }}>最快的核心对照，主档 strict_matched（同 cap1900 / 110.43 MiB）。</Text>
-      <Text style={{ fontSize: 15, color: '#1A1A1A' }}>盲测 <span style={{ fontWeight: 'bold' }}>98/180</span> · 前向 <span style={{ fontWeight: 'bold', color: '#4A86C8' }}>1325.6 ms</span></Text>
+      <Text style={{ fontSize: 15, color: '#1A1A1A' }}>盲测 <span style={{ fontWeight: 'bold' }}>98/180</span> · 前向均值 <span style={{ fontWeight: 'bold', color: '#4A86C8' }}>1,325.6 ms</span>（180 题）</Text>
     </Box>
     <Box style={{ flex: 1, background: '#FDF3E3', border: '1.5px solid #D9A03F', borderRadius: 12, padding: 16, gap: 8 }}>
       <Text style={{ fontSize: 19, fontWeight: 'bold', color: '#1A1A1A' }}>Video-MemComp（ACM MM 2026）</Text>
-      <Text style={{ fontSize: 15, color: '#55584A', lineHeight: 1.5 }}>逐层代理 prefill 换取更高分，但时间与过程 KV 开销最大。</Text>
-      <Text style={{ fontSize: 15, color: '#1A1A1A' }}>盲测 <span style={{ fontWeight: 'bold' }}>102/180</span> · 前向 <span style={{ fontWeight: 'bold', color: '#D9A03F' }}>5890.5 ms</span></Text>
+      <Text style={{ fontSize: 15, color: '#55584A', lineHeight: 1.5 }}>本地适配的逐层代理 prefill 换得更高分，但时间与过程 KV 开销最大。</Text>
+      <Text style={{ fontSize: 15, color: '#1A1A1A' }}>盲测 <span style={{ fontWeight: 'bold' }}>102/180</span> · 前向均值 <span style={{ fontWeight: 'bold', color: '#D9A03F' }}>5,890.5 ms</span>（180 题）</Text>
     </Box>
     <Box style={{ flex: 1, background: '#FBEDF0', border: '1.5px solid #C0504D', borderRadius: 12, padding: 16, gap: 8 }}>
       <Text style={{ fontSize: 19, fontWeight: 'bold', color: '#1A1A1A' }}>FluxMem（CVPR 2026）</Text>
       <Text style={{ fontSize: 15, color: '#55584A', lineHeight: 1.5 }}>本地适配；主档资源失配，比较时须单列，不压紧配置凑预算。</Text>
-      <Text style={{ fontSize: 15, color: '#1A1A1A' }}>盲测 <span style={{ fontWeight: 'bold' }}>97/180</span> · KV <span style={{ fontWeight: 'bold', color: '#C0504D' }}>+16% 超预算</span></Text>
+      <Text style={{ fontSize: 15, color: '#1A1A1A' }}>盲测 <span style={{ fontWeight: 'bold' }}>97/180</span> · KV <span style={{ fontWeight: 'bold', color: '#C0504D' }}>+16.0% 超预算</span>（unmatched）</Text>
     </Box>
   </Box>
   <Box style={{ background: '#F7F8F2', border: '1px solid #E3E7D8', borderRadius: 10, padding: 12 }}>
-    <Text style={{ fontSize: 14, color: '#55584A', lineHeight: 1.5 }}><span style={{ fontWeight: 'bold', color: '#1A1A1A' }}>资源协议：</span>strict = 带容差的最终 KV 匹配；band = 仅约束均值带宽；unmatched = 失配如实标注。STC / VMC 为本地适配，均注明与作者原配的实现差异，不代表论文整体能力。</Text>
+    <Text style={{ fontSize: 14, color: '#55584A', lineHeight: 1.5 }}><span style={{ fontWeight: 'bold', color: '#1A1A1A' }}>资源协议：</span>strict = 逐题最大正差 ≤ +2.0 MiB、均值不高于参照且不低于参照 95% 的最终 KV 匹配；band = 均值差在 ±5% 内；unmatched = 失配如实标注。仅约束最终主缓存 KV，不表示全过程峰值。代码版本 STC cf53f78 / VMC 754fcc4 / FluxMem 6fdbf65，均为本地适配，不代表论文整体能力；论文题名与作者以官方页面为准。</Text>
   </Box>
   <Box style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
     <Text style={{ fontSize: 12, color: '#8A8D7A' }}>配置冻结于 Cycle 1 开发结束；merge_with_logw 仅作消融</Text>
