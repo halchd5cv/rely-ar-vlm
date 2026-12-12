@@ -218,6 +218,7 @@ def analyze_compression_flips(paths: dict[str, Path], near_tie_threshold: float 
     f1_c0_items: list[dict[str, Any]] = []
     f0_c1_items: list[dict[str, Any]] = []
 
+    all_questions = []
     for k in keys:
         vid, qid = k
         meta = indexed["meta"][k]
@@ -244,6 +245,8 @@ def analyze_compression_flips(paths: dict[str, Path], near_tie_threshold: float 
             full128_ok=f128_ok, full512_ok=f512_ok, cand512_ok=c512_ok
         )
         subgroup_counts[sub_label] += 1
+        all_questions.append({"video_id": vid, "question_id": qid, "quadrant": q_name,
+                              "subgroup_128_512": sub_label})
 
         tb = task_flip_counts[task]
         tb["n"] += 1
@@ -343,6 +346,16 @@ def analyze_compression_flips(paths: dict[str, Path], near_tie_threshold: float 
         ],
     }
 
+    paired_groups = []
+    for a, b in ((1, 0), (0, 1), (1, 1), (0, 0)):
+        group = [k for k in keys if (int(indexed["full128"][k]["correct"]),
+                                     int(indexed["full512"][k]["correct"])) == (a, b)]
+        paired_groups.append({
+            "full128": a, "full512": b, "n": len(group),
+            **{m: sum(int(indexed[m][k]["correct"]) for k in group)
+               for m in ("cand_merge", "uniform512", "stc", "vmc", "flux")},
+        })
+
     report = {
         "scope": "dev32_96q_e1_compression_flips",
         "num_questions": len(keys),
@@ -350,6 +363,7 @@ def analyze_compression_flips(paths: dict[str, Path], near_tie_threshold: float 
         "near_tie_threshold": float(near_tie_threshold),
         "transitions_512f_vs_full512": transitions_512f,
         "extra_transitions": extra_transitions,
+        "paired_groups": paired_groups,
         "consensus_among_main4": consensus,
         "candidate_quadrant_stats": quadrant_stats,
         "subgroup_128_512_counts": dict(sorted(subgroup_counts.items())),
@@ -357,6 +371,7 @@ def analyze_compression_flips(paths: dict[str, Path], near_tie_threshold: float 
         "f1_c0_items": f1_c0_items,
         "f0_c1_items": f0_c1_items,
         "diagnostic_subset": diagnostic_subset,
+        "all_questions": all_questions,
     }
     return _sanitize_json_value(report)
 
@@ -407,6 +422,13 @@ def render_e1_markdown(report: dict[str, Any]) -> str:
             f"| `{label}` | `{t['f1_c1']}` | `{t['f1_c0']}` | `{t['f0_c1']}` | `{t['f0_c0']}` | "
             f"`{t['f0_c1']}/{n} ({t['f0_c1_share_of_all']:.1%})` | `{t['net_delta']:+d}` |"
         )
+
+    lines.extend(["", "### Correct counts grouped by Full128 and Full512 correctness",
+                  "", "| Full128 | Full512 | N | Candidate | Uniform | STC | VMC | Flux |",
+                  "|---|---|---:|---:|---:|---:|---:|---:|"])
+    for row in report["paired_groups"]:
+        lines.append("| " + " | ".join(str(row[k]) for k in
+                     ("full128", "full512", "n", "cand_merge", "uniform512", "stc", "vmc", "flux")) + " |")
 
     lines.extend([
         "",
@@ -473,7 +495,11 @@ def main() -> None:
     args = parser.parse_args()
 
     report = analyze_compression_flips(DEFAULT_E1_PATHS, near_tie_threshold=args.near_tie_threshold)
+    all_items = report.pop("all_questions")
     args.out_dir.mkdir(parents=True, exist_ok=True)
+    (args.out_dir / "dev32_all_questions.json").write_text(
+        json.dumps({"questions": all_items}, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
     (args.out_dir / "flip_analysis_summary.json").write_text(
         json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
     )

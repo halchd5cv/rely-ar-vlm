@@ -129,3 +129,6 @@ def test_archived_dev32_paths_run_if_present():
         assert report["num_questions"] == 96
         assert report["transitions_512f_vs_full512"]["cand_merge"]["f0_c1"] == 16
         assert report["transitions_512f_vs_full512"]["cand_merge"]["f1_c0"] == 9
+        assert sum(row["n"] for row in report["paired_groups"]) == 96
+        assert sum(row["cand_merge"] for row in report["paired_groups"]) == 52
+        assert len({(q["video_id"], q["question_id"]) for q in report["all_questions"]}) == 96

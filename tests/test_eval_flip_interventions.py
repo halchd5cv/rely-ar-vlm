@@ -127,3 +127,25 @@ def test_real_e1_subset_dry_run(tmp_path: Path):
         summary = json.loads((out_dir / "summary_e2_e4.json").read_text(encoding="utf-8"))
         assert summary["num_videos"] == 18
         assert summary["num_questions"] == 25
+
+
+def test_fixed_and_random_controls_are_label_independent():
+    from research.visual_memory.eval_flip_interventions import window_controls
+    segs = build_temporal_segment_indices(64, 8, num_segments=8)
+    def controls(best):
+        return {arm: (anchor, idx.tolist()) for arm, anchor, idx in window_controls(segs, best, "v")
+                if not arm.startswith("best")}
+    assert controls(1) == controls(7)
+    assert controls(1)["fixed_plus_7"][1] == list(range(64))
+
+
+def test_nested_grids_and_donor_preserve_evidence():
+    from research.visual_memory.eval_flip_interventions import nested_grid_controls, donor_padding
+    grids = list(dict(nested_grid_controls(512, 256)).values())
+    assert [len(g) for g in grids] == [64, 128, 256, 512]
+    assert all(set(a) < set(b) for a, b in zip(grids, grids[1:]))
+    src = np.arange(8)
+    donor = np.array([11, 12, 13, 14])
+    out = donor_padding(src, donor, np.array([2, 3]))
+    assert out.tolist() == [11, 11, 2, 3, 13, 13, 14, 14]
+    assert donor.tolist() == [11, 12, 13, 14]

@@ -189,6 +189,30 @@ def build_progressive_distractor_indices(
     return out
 
 
+def window_controls(segs, best_seg_id, video_id):
+    """Only the best arm uses the label. Other anchors are fixed per video."""
+    seed = int.from_bytes(hashlib.sha256(video_id.encode()).digest()[:8], "little")
+    random_id = int(np.random.default_rng(seed).integers(len(segs)))
+    for name, anchor in (("best", best_seg_id), ("fixed", 0), ("random", random_id)):
+        for added, indices in build_progressive_distractor_indices(segs, anchor, (0, 1, 3, 7)):
+            yield f"{name}_plus_{added}", anchor, indices
+
+
+def nested_grid_controls(total_vis, num_tgrids):
+    """Subsample complete post-ViT grids without re-encoding or changing positions."""
+    grids = np.arange(total_vis, dtype=np.int64).reshape(num_tgrids, -1)
+    for stride in (8, 4, 2, 1):
+        yield f"grid_stride_{stride}", grids[::stride].reshape(-1)
+
+
+def donor_padding(source, donor, keep):
+    """Map the donor sequence to the target length, retaining the original segment."""
+    idx = np.arange(len(source)) * len(donor) // len(source)
+    padded = donor[idx]
+    padded[keep] = source[keep]
+    return padded
+
+
 def select_matched_k_random_indices(total_vis: int, budget: int, seed: int) -> np.ndarray:
     """Selects ``min(total_vis, budget)`` sorted random indices for a fixed seed."""
     n = int(total_vis)
@@ -521,7 +545,8 @@ def summarize_e2_e4_records(
 
 def render_e2_e4_markdown(summary: dict[str, Any]) -> str:
     """Renders unified E2-E4 summary tables split by E1 quadrant."""
-    lines = ["# Experiments E2-E4: Causal Flip-Intervention Summary (`dev32` Flip Subset)", ""]
+    lines = [f"# E2-E4 | {summary['mode']} | {summary['num_questions']} questions", "",
+             "Best windows use ground truth. Seed and option repeats count as rows, not independent questions.", ""]
     sections = [
         ("e2_budget_ladder", "## 1. E2a Budget Ladder (`StreamingZeroProbe_spatial2x2_merge_only`)"),
         ("e2_window_isolation", "## 2. E2b 8-Segment Window Isolation & Progressive Distractors"),
@@ -555,6 +580,8 @@ def run_flip_interventions(
     for it in items:
         by_video[str(it["video_id"])].append(dict(it))
     video_order = sorted(by_video.keys())
+    if len(video_order) < 2 and exp_set.intersection({"e3", "e4"}):
+        raise ValueError("Cross-video controls require at least two distinct videos")
 
     e2_ladder: list[dict[str, Any]] = []
     e2_windows: list[dict[str, Any]] = []
@@ -570,6 +597,9 @@ def run_flip_interventions(
             for it in by_video[vid]:
                 ans = str(it["answer"]).strip().upper()
                 if "e2" in exp_set:
+                    for arm, indices in nested_grid_controls(total_vis, num_tgrids):
+                        lg = _dry_run_logits_for_arm(it, arm, len(indices), total_vis, ans)
+                        e2_windows.append(_score_logits_record(lg, ans, experiment="e2_window", arm=arm, item=it, extra={"kept_vis": len(indices)}))
                     for cap in DEFAULT_BUDGET_CAPS:
                         k_vis = total_vis if cap is None else min(total_vis, int(cap))
                         arm = f"cap_{cap}" if cap is not None else "cap_full"
@@ -585,10 +615,9 @@ def run_flip_interventions(
                         if rec["gt_margin"] is not None and rec["gt_margin"] > best_margin:
                             best_margin = float(rec["gt_margin"])
                             best_seg_id = sid
-                    for k_add, p_idx in build_progressive_distractor_indices(segs, best_seg_id, (0, 1, 3, 7)):
-                        arm = f"best_plus_{k_add}"
+                    for arm, anchor, p_idx in window_controls(segs, best_seg_id, vid):
                         lg = _dry_run_logits_for_arm(it, arm, int(p_idx.size), total_vis, ans)
-                        e2_windows.append(_score_logits_record(lg, ans, experiment="e2_window", arm=arm, item=it, extra={"best_seg_id": best_seg_id, "kept_vis": int(p_idx.size)}))
+                        e2_windows.append(_score_logits_record(lg, ans, experiment="e2_window", arm=arm, item=it, extra={"anchor_seg_id": anchor, "kept_vis": int(p_idx.size)}))
 
                 if "e3" in exp_set:
                     e3_controls.append(_score_logits_record(_dry_run_logits_for_arm(it, "text_only", 0, 0, ans), ans, experiment="e3", arm="text_only", item=it))
@@ -602,9 +631,12 @@ def run_flip_interventions(
                         r_idx = select_matched_k_random_indices(total_vis, 16, seed)
                         lg = _dry_run_logits_for_arm(it, f"rand_s{seed}", int(r_idx.size), total_vis, ans)
                         e3_controls.append(_score_logits_record(lg, ans, experiment="e3", arm="matched_k_random", item=it, extra={"seed": seed, "kept_vis": int(r_idx.size)}))
+                        lg = _dry_run_logits_for_arm(it, f"rand_merge_s{seed}", len(r_idx), total_vis, ans)
+                        e3_controls.append(_score_logits_record(lg, ans, experiment="e3", arm="matched_k_random_merge", item=it,
+                                           extra={"seed": seed, "kept_vis": len(r_idx)}))
 
                 if "e4" in exp_set:
-                    for arm in ("mrope_sparse_cap1900", "mrope_compact_cap1900", "best_seg_compact", "pad_static_repeat", "full512_ref"):
+                    for arm in ("mrope_sparse_cap1900", "mrope_compact_cap1900", "best_seg_compact", "pad_static_repeat", "pad_other_video", "full512_ref"):
                         kv = 16 if "cap1900" in arm else (8 if arm == "best_seg_compact" else total_vis)
                         lg = _dry_run_logits_for_arm(it, arm, kv, total_vis, ans)
                         e4_interventions.append(_score_logits_record(lg, ans, experiment="e4", arm=arm, item=it, extra={"kept_vis": kv, "total_vis": total_vis}))
@@ -642,9 +674,15 @@ def run_flip_interventions(
 
         cap1900_cpu_cache: dict[str, tuple[Any, Any]] = {}
         with torch.inference_mode():
-            for v_idx, vid in enumerate(video_order, 1):
+            # Encode the last video once up front so even the first has a distinct donor.
+            order = video_order[-1:] + video_order if "e4" in exp_set else video_order
+            for v_idx, vid in enumerate(order, 0 if "e4" in exp_set else 1):
                 v_items = by_video[vid]
                 first_it = v_items[0]
+                if len(first_it["frame_paths"]) != 512 or any(
+                    row["frame_paths"] != first_it["frame_paths"] for row in v_items
+                ):
+                    raise ValueError(f"Expected identical 512-frame lists for all questions of {vid}")
                 frames_input = [Image.open(p).convert("RGB") for p in first_it["frame_paths"]]
                 first_prompt = build_mcqa_prompt(first_it["question"], first_it["options"])
                 chat_text = processor.apply_chat_template(
@@ -666,6 +704,10 @@ def run_flip_interventions(
                 vis_feats = _unwrap_visual_features(vis_out).to(device=model.device, dtype=torch_dtype)
                 del px_videos, vis_out
 
+                if "e4" in exp_set and v_idx == 0:
+                    donor, donor_id = vis_feats.cpu(), vid
+                    del vis_feats, base_inputs
+                    continue
                 total_vis = int(vis_feats.shape[0])
                 num_tgrids = int(grid_thw[0, 0].item())
                 timestamps = _build_timestamps_from_grid(total_vis, grid_thw)
@@ -734,6 +776,14 @@ def run_flip_interventions(
 
                     best_seg_id = 0
                     if "e2" in exp_set:
+                        for arm, indices in nested_grid_controls(total_vis, num_tgrids):
+                            lg, p_ms = _run_lm_prefill_with_vis_embeds(
+                                submods=submods, input_ids=q_input_ids, video_tid=video_tid, vis_embeds=vis_feats,
+                                keep_mask=_make_keep_mask(indices), position_ids=q_pos, compact_pos=False,
+                                option_token_ids=option_token_ids,
+                            )
+                            e2_windows.append(_score_logits_record(lg, ans, experiment="e2_window", arm=arm, item=it,
+                                               extra={"kept_vis": len(indices), "prefill_ms": p_ms}))
                         for cap in DEFAULT_BUDGET_CAPS:
                             k_np, m_vis = cap_selections[cap]
                             km = _make_keep_mask(k_np)
@@ -769,7 +819,7 @@ def run_flip_interventions(
                                 best_margin = float(rec["gt_margin"])
                                 best_seg_id = sid
 
-                        for k_add, p_idx in build_progressive_distractor_indices(segs, best_seg_id, (0, 1, 3, 7)):
+                        for arm, anchor, p_idx in window_controls(segs, best_seg_id, vid):
                             km = _make_keep_mask(p_idx)
                             lg, p_ms = _run_lm_prefill_with_vis_embeds(
                                 submods=submods,
@@ -781,7 +831,7 @@ def run_flip_interventions(
                                 compact_pos=True,
                                 option_token_ids=option_token_ids,
                             )
-                            e2_windows.append(_score_logits_record(lg, ans, experiment="e2_window", arm=f"best_plus_{k_add}", item=it, extra={"best_seg_id": best_seg_id, "kept_vis": int(p_idx.size), "prefill_ms": p_ms}))
+                            e2_windows.append(_score_logits_record(lg, ans, experiment="e2_window", arm=arm, item=it, extra={"anchor_seg_id": anchor, "kept_vis": int(p_idx.size), "prefill_ms": p_ms}))
 
                     if "e3" in exp_set:
                         # 1. text_only
@@ -840,6 +890,18 @@ def run_flip_interventions(
                                 keep_mask=km_r, position_ids=q_pos, compact_pos=False, option_token_ids=option_token_ids,
                             )
                             e3_controls.append(_score_logits_record(lg_r, ans, experiment="e3", arm="matched_k_random", item=it, extra={"seed": seed, "kept_vis": int(r_np.size), "prefill_ms": p_ms}))
+                            rt = torch.as_tensor(r_np, device=vis_feats.device, dtype=torch.long)
+                            merged, _, _ = merge_dropped_into_kept_intra_tgrid_torch(
+                                vis_feats, rt, num_tgrids, merge_threshold=0.5)
+                            random_vis = vis_feats.clone()
+                            random_vis[rt] = merged.to(dtype=vis_feats.dtype)
+                            lg_m, p_ms = _run_lm_prefill_with_vis_embeds(
+                                submods=submods, input_ids=q_input_ids, video_tid=video_tid, vis_embeds=random_vis,
+                                keep_mask=km_r, position_ids=q_pos, compact_pos=False, option_token_ids=option_token_ids,
+                            )
+                            e3_controls.append(_score_logits_record(lg_m, ans, experiment="e3", arm="matched_k_random_merge",
+                                item=it, extra={"seed": seed, "kept_vis": len(r_np), "prefill_ms": p_ms}))
+                            del random_vis, merged
 
                     if "e4" in exp_set:
                         km_c1900 = _make_keep_mask(kept1900_np)
@@ -880,6 +942,16 @@ def run_flip_interventions(
                         )
                         e4_interventions.append(_score_logits_record(lg_pad, ans, experiment="e4", arm="pad_static_repeat", item=it, extra={"best_seg_id": best_seg_id, "kept_vis": total_vis, "total_vis": total_vis, "prefill_ms": p_ms_p}))
                         del pad_vis
+                        other = donor_padding(vis_feats, donor.to(vis_feats.device), best_t)
+                        lg_other, p_ms = _run_lm_prefill_with_vis_embeds(
+                            submods=submods, input_ids=q_input_ids, video_tid=video_tid, vis_embeds=other,
+                            keep_mask=_make_keep_mask(np.arange(total_vis)), position_ids=q_pos, compact_pos=False,
+                            option_token_ids=option_token_ids,
+                        )
+                        e4_interventions.append(_score_logits_record(lg_other, ans, experiment="e4", arm="pad_other_video",
+                            item=it, extra={"best_seg_id": best_seg_id, "donor_video_id": donor_id,
+                                            "kept_vis": total_vis, "prefill_ms": p_ms}))
+                        del other
 
                         lg_fref, p_ms_f = _run_lm_prefill_with_vis_embeds(
                             submods=submods, input_ids=q_input_ids, video_tid=video_tid, vis_embeds=vis_feats,
@@ -887,6 +959,8 @@ def run_flip_interventions(
                         )
                         e4_interventions.append(_score_logits_record(lg_fref, ans, experiment="e4", arm="full512_ref", item=it, extra={"kept_vis": total_vis, "total_vis": total_vis, "prefill_ms": p_ms_f}))
 
+                if "e4" in exp_set:
+                    donor, donor_id = vis_feats.cpu(), vid
                 del vis_feats, cap_selections, base_inputs
                 if torch.cuda.is_available():
                     torch.cuda.empty_cache()
