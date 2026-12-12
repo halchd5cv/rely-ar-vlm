@@ -1,0 +1,961 @@
+{
+  "questions": 1,
+  "videos": 1,
+  "arms": {
+    "3800": {
+      "original_correct": 1,
+      "stable_questions": 1,
+      "mean_accuracy": 1.0
+    },
+    "sham": {
+      "original_correct": 1,
+      "stable_questions": 1,
+      "mean_accuracy": 1.0
+    },
+    "title": {
+      "original_correct": 0,
+      "stable_questions": 1,
+      "mean_accuracy": 0.0
+    },
+    "shift": {
+      "original_correct": 1,
+      "stable_questions": 1,
+      "mean_accuracy": 1.0
+    },
+    "mirror": {
+      "original_correct": 1,
+      "stable_questions": 1,
+      "mean_accuracy": 1.0
+    },
+    "shuffle0": {
+      "original_correct": 0,
+      "stable_questions": 1,
+      "mean_accuracy": 0.0
+    },
+    "shuffle1": {
+      "original_correct": 0,
+      "stable_questions": 1,
+      "mean_accuracy": 0.0
+    },
+    "shuffle2": {
+      "original_correct": 0,
+      "stable_questions": 1,
+      "mean_accuracy": 0.0
+    },
+    "redraw": {
+      "original_correct": 1,
+      "stable_questions": 0,
+      "mean_accuracy": 0.25
+    },
+    "neutral": {
+      "original_correct": 0,
+      "stable_questions": 1,
+      "mean_accuracy": 0.0
+    },
+    "alternative": {
+      "original_correct": 0,
+      "stable_questions": 1,
+      "mean_accuracy": 0.0
+    },
+    "reversed": {
+      "original_correct": 0,
+      "stable_questions": 1,
+      "mean_accuracy": 0.0
+    },
+    "restore_8762": {
+      "original_correct": 1,
+      "stable_questions": 0,
+      "mean_accuracy": 0.25
+    },
+    "restore_8764": {
+      "original_correct": 0,
+      "stable_questions": 1,
+      "mean_accuracy": 0.0
+    },
+    "restore_8766": {
+      "original_correct": 0,
+      "stable_questions": 1,
+      "mean_accuracy": 0.0
+    },
+    "restore_8771": {
+      "original_correct": 0,
+      "stable_questions": 1,
+      "mean_accuracy": 0.0
+    },
+    "restore_8779": {
+      "original_correct": 0,
+      "stable_questions": 1,
+      "mean_accuracy": 0.0
+    },
+    "restore_8780": {
+      "original_correct": 0,
+      "stable_questions": 1,
+      "mean_accuracy": 0.0
+    },
+    "restore_8784": {
+      "original_correct": 0,
+      "stable_questions": 1,
+      "mean_accuracy": 0.0
+    },
+    "restore_8787": {
+      "original_correct": 0,
+      "stable_questions": 1,
+      "mean_accuracy": 0.0
+    },
+    "restore_8792": {
+      "original_correct": 0,
+      "stable_questions": 1,
+      "mean_accuracy": 0.0
+    },
+    "restore_8798": {
+      "original_correct": 0,
+      "stable_questions": 1,
+      "mean_accuracy": 0.0
+    },
+    "restore_8801": {
+      "original_correct": 1,
+      "stable_questions": 0,
+      "mean_accuracy": 0.25
+    },
+    "restore_8808": {
+      "original_correct": 1,
+      "stable_questions": 1,
+      "mean_accuracy": 1.0
+    },
+    "restore_8813": {
+      "original_correct": 0,
+      "stable_questions": 1,
+      "mean_accuracy": 0.0
+    },
+    "restore_8814": {
+      "original_correct": 0,
+      "stable_questions": 1,
+      "mean_accuracy": 0.0
+    },
+    "restore_8816": {
+      "original_correct": 0,
+      "stable_questions": 1,
+      "mean_accuracy": 0.0
+    }
+  },
+  "paired": {},
+  "e19": {
+    "baseline_exact": true,
+    "sham_exact": true,
+    "cells": {
+      "3800": {
+        "predictions": "DDDD",
+        "loss": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "mean_loss": 0.0,
+        "cd": [
+          [
+            22.375,
+            26.0
+          ],
+          [
+            24.5,
+            25.375
+          ],
+          [
+            22.5,
+            24.5
+          ],
+          [
+            23.0,
+            25.375
+          ]
+        ]
+      },
+      "sham": {
+        "predictions": "DDDD",
+        "loss": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "mean_loss": 0.0,
+        "cd": [
+          [
+            22.375,
+            26.0
+          ],
+          [
+            24.5,
+            25.375
+          ],
+          [
+            22.5,
+            24.5
+          ],
+          [
+            23.0,
+            25.375
+          ]
+        ]
+      },
+      "title": {
+        "predictions": "CCCC",
+        "loss": [
+          3.625,
+          2.75,
+          3.25,
+          3.875
+        ],
+        "mean_loss": 3.375,
+        "cd": [
+          [
+            25.125,
+            25.125
+          ],
+          [
+            26.25,
+            24.375
+          ],
+          [
+            26.375,
+            25.125
+          ],
+          [
+            25.625,
+            24.125
+          ]
+        ]
+      },
+      "shift": {
+        "predictions": "DDDD",
+        "loss": [
+          -0.125,
+          -0.375,
+          -0.125,
+          -0.25
+        ],
+        "mean_loss": -0.21875,
+        "cd": [
+          [
+            22.25,
+            26.0
+          ],
+          [
+            24.375,
+            25.625
+          ],
+          [
+            22.375,
+            24.5
+          ],
+          [
+            22.875,
+            25.5
+          ]
+        ]
+      },
+      "mirror": {
+        "predictions": "DDDD",
+        "loss": [
+          0.75,
+          0.625,
+          0.5,
+          1.0
+        ],
+        "mean_loss": 0.71875,
+        "cd": [
+          [
+            22.875,
+            25.75
+          ],
+          [
+            24.875,
+            25.125
+          ],
+          [
+            23.0,
+            24.5
+          ],
+          [
+            23.625,
+            25.0
+          ]
+        ]
+      },
+      "shuffle0": {
+        "predictions": "CCCC",
+        "loss": [
+          3.875,
+          2.875,
+          3.5,
+          3.875
+        ],
+        "mean_loss": 3.53125,
+        "cd": [
+          [
+            25.25,
+            25.0
+          ],
+          [
+            26.25,
+            24.25
+          ],
+          [
+            26.5,
+            25.0
+          ],
+          [
+            25.625,
+            24.125
+          ]
+        ]
+      },
+      "shuffle1": {
+        "predictions": "CCCC",
+        "loss": [
+          3.625,
+          2.75,
+          3.375,
+          3.75
+        ],
+        "mean_loss": 3.375,
+        "cd": [
+          [
+            25.125,
+            25.125
+          ],
+          [
+            26.375,
+            24.5
+          ],
+          [
+            26.375,
+            25.0
+          ],
+          [
+            25.5,
+            24.125
+          ]
+        ]
+      },
+      "shuffle2": {
+        "predictions": "CCCC",
+        "loss": [
+          3.75,
+          2.875,
+          3.375,
+          3.875
+        ],
+        "mean_loss": 3.46875,
+        "cd": [
+          [
+            25.125,
+            25.0
+          ],
+          [
+            26.25,
+            24.25
+          ],
+          [
+            26.375,
+            25.0
+          ],
+          [
+            25.625,
+            24.125
+          ]
+        ]
+      },
+      "redraw": {
+        "predictions": "DCCC",
+        "loss": [
+          3.5,
+          2.75,
+          3.125,
+          3.75
+        ],
+        "mean_loss": 3.28125,
+        "cd": [
+          [
+            25.125,
+            25.25
+          ],
+          [
+            26.125,
+            24.25
+          ],
+          [
+            26.0,
+            24.875
+          ],
+          [
+            25.375,
+            24.0
+          ]
+        ]
+      },
+      "neutral": {
+        "predictions": "CCCC",
+        "loss": [
+          3.75,
+          3.0,
+          3.375,
+          3.875
+        ],
+        "mean_loss": 3.5,
+        "cd": [
+          [
+            25.25,
+            25.125
+          ],
+          [
+            26.25,
+            24.125
+          ],
+          [
+            26.5,
+            25.125
+          ],
+          [
+            25.625,
+            24.125
+          ]
+        ]
+      },
+      "alternative": {
+        "predictions": "CCCC",
+        "loss": [
+          5.5,
+          5.125,
+          4.75,
+          5.25
+        ],
+        "mean_loss": 5.15625,
+        "cd": [
+          [
+            25.5,
+            23.625
+          ],
+          [
+            26.375,
+            22.125
+          ],
+          [
+            26.75,
+            24.0
+          ],
+          [
+            26.0,
+            23.125
+          ]
+        ]
+      },
+      "reversed": {
+        "predictions": "CCCC",
+        "loss": [
+          3.625,
+          2.875,
+          3.375,
+          3.875
+        ],
+        "mean_loss": 3.4375,
+        "cd": [
+          [
+            25.125,
+            25.125
+          ],
+          [
+            26.25,
+            24.25
+          ],
+          [
+            26.375,
+            25.0
+          ],
+          [
+            25.5,
+            24.0
+          ]
+        ]
+      },
+      "restore_8762": {
+        "predictions": "DCCC",
+        "loss": [
+          3.375,
+          2.625,
+          3.125,
+          3.625
+        ],
+        "mean_loss": 3.1875,
+        "cd": [
+          [
+            24.875,
+            25.125
+          ],
+          [
+            26.125,
+            24.375
+          ],
+          [
+            26.125,
+            25.0
+          ],
+          [
+            25.375,
+            24.125
+          ]
+        ]
+      },
+      "restore_8764": {
+        "predictions": "CCCC",
+        "loss": [
+          3.75,
+          2.875,
+          3.375,
+          3.875
+        ],
+        "mean_loss": 3.46875,
+        "cd": [
+          [
+            25.125,
+            25.0
+          ],
+          [
+            26.25,
+            24.25
+          ],
+          [
+            26.25,
+            24.875
+          ],
+          [
+            25.625,
+            24.125
+          ]
+        ]
+      },
+      "restore_8766": {
+        "predictions": "CCCC",
+        "loss": [
+          3.75,
+          2.875,
+          3.375,
+          3.875
+        ],
+        "mean_loss": 3.46875,
+        "cd": [
+          [
+            25.25,
+            25.125
+          ],
+          [
+            26.25,
+            24.25
+          ],
+          [
+            26.25,
+            24.875
+          ],
+          [
+            25.5,
+            24.0
+          ]
+        ]
+      },
+      "restore_8771": {
+        "predictions": "CCCC",
+        "loss": [
+          3.625,
+          2.875,
+          3.375,
+          3.875
+        ],
+        "mean_loss": 3.4375,
+        "cd": [
+          [
+            25.125,
+            25.125
+          ],
+          [
+            26.375,
+            24.375
+          ],
+          [
+            26.25,
+            24.875
+          ],
+          [
+            25.625,
+            24.125
+          ]
+        ]
+      },
+      "restore_8779": {
+        "predictions": "CCCC",
+        "loss": [
+          3.75,
+          2.875,
+          3.25,
+          3.75
+        ],
+        "mean_loss": 3.40625,
+        "cd": [
+          [
+            25.125,
+            25.0
+          ],
+          [
+            26.125,
+            24.125
+          ],
+          [
+            26.25,
+            25.0
+          ],
+          [
+            25.5,
+            24.125
+          ]
+        ]
+      },
+      "restore_8780": {
+        "predictions": "CCCC",
+        "loss": [
+          3.625,
+          2.75,
+          3.25,
+          3.875
+        ],
+        "mean_loss": 3.375,
+        "cd": [
+          [
+            25.0,
+            25.0
+          ],
+          [
+            26.25,
+            24.375
+          ],
+          [
+            26.375,
+            25.125
+          ],
+          [
+            25.625,
+            24.125
+          ]
+        ]
+      },
+      "restore_8784": {
+        "predictions": "CCCC",
+        "loss": [
+          3.75,
+          2.875,
+          3.375,
+          3.75
+        ],
+        "mean_loss": 3.4375,
+        "cd": [
+          [
+            25.125,
+            25.0
+          ],
+          [
+            26.25,
+            24.25
+          ],
+          [
+            26.375,
+            25.0
+          ],
+          [
+            25.625,
+            24.25
+          ]
+        ]
+      },
+      "restore_8787": {
+        "predictions": "CCCC",
+        "loss": [
+          3.75,
+          2.875,
+          3.375,
+          3.875
+        ],
+        "mean_loss": 3.46875,
+        "cd": [
+          [
+            25.125,
+            25.0
+          ],
+          [
+            26.25,
+            24.25
+          ],
+          [
+            26.375,
+            25.0
+          ],
+          [
+            25.625,
+            24.125
+          ]
+        ]
+      },
+      "restore_8792": {
+        "predictions": "CCCC",
+        "loss": [
+          3.75,
+          2.75,
+          3.375,
+          3.75
+        ],
+        "mean_loss": 3.40625,
+        "cd": [
+          [
+            25.25,
+            25.125
+          ],
+          [
+            26.125,
+            24.25
+          ],
+          [
+            26.25,
+            24.875
+          ],
+          [
+            25.5,
+            24.125
+          ]
+        ]
+      },
+      "restore_8798": {
+        "predictions": "CCCC",
+        "loss": [
+          3.75,
+          2.875,
+          3.375,
+          3.875
+        ],
+        "mean_loss": 3.46875,
+        "cd": [
+          [
+            25.125,
+            25.0
+          ],
+          [
+            26.25,
+            24.25
+          ],
+          [
+            26.375,
+            25.0
+          ],
+          [
+            25.5,
+            24.0
+          ]
+        ]
+      },
+      "restore_8801": {
+        "predictions": "DCCC",
+        "loss": [
+          3.5,
+          2.75,
+          3.25,
+          3.625
+        ],
+        "mean_loss": 3.28125,
+        "cd": [
+          [
+            25.0,
+            25.125
+          ],
+          [
+            26.25,
+            24.375
+          ],
+          [
+            26.25,
+            25.0
+          ],
+          [
+            25.375,
+            24.125
+          ]
+        ]
+      },
+      "restore_8808": {
+        "predictions": "DDDD",
+        "loss": [
+          0.875,
+          0.5,
+          0.625,
+          0.875
+        ],
+        "mean_loss": 0.71875,
+        "cd": [
+          [
+            23.0,
+            25.75
+          ],
+          [
+            24.75,
+            25.125
+          ],
+          [
+            23.125,
+            24.5
+          ],
+          [
+            23.5,
+            25.0
+          ]
+        ]
+      },
+      "restore_8813": {
+        "predictions": "CCCC",
+        "loss": [
+          3.75,
+          3.0,
+          3.5,
+          3.875
+        ],
+        "mean_loss": 3.53125,
+        "cd": [
+          [
+            25.125,
+            25.0
+          ],
+          [
+            26.375,
+            24.25
+          ],
+          [
+            26.375,
+            24.875
+          ],
+          [
+            25.625,
+            24.125
+          ]
+        ]
+      },
+      "restore_8814": {
+        "predictions": "CCCC",
+        "loss": [
+          3.75,
+          2.875,
+          3.375,
+          3.75
+        ],
+        "mean_loss": 3.4375,
+        "cd": [
+          [
+            25.125,
+            25.0
+          ],
+          [
+            26.25,
+            24.25
+          ],
+          [
+            26.375,
+            25.0
+          ],
+          [
+            25.5,
+            24.125
+          ]
+        ]
+      },
+      "restore_8816": {
+        "predictions": "CCCC",
+        "loss": [
+          3.75,
+          2.75,
+          3.375,
+          3.875
+        ],
+        "mean_loss": 3.4375,
+        "cd": [
+          [
+            25.25,
+            25.125
+          ],
+          [
+            26.25,
+            24.375
+          ],
+          [
+            26.25,
+            24.875
+          ],
+          [
+            25.5,
+            24.0
+          ]
+        ]
+      }
+    },
+    "title_exact": true,
+    "restore_exact": true,
+    "shuffle_minus_redraw": [
+      [
+        0.375,
+        0.125,
+        0.375,
+        0.125
+      ],
+      [
+        0.125,
+        0.0,
+        0.25,
+        0.0
+      ],
+      [
+        0.25,
+        0.125,
+        0.25,
+        0.125
+      ]
+    ],
+    "reversed_minus_redraw": [
+      0.125,
+      0.125,
+      0.25,
+      0.125
+    ],
+    "neutral_minus_redraw": [
+      0.25,
+      0.25,
+      0.25,
+      0.125
+    ],
+    "alternative_minus_redraw": [
+      2.0,
+      2.375,
+      1.625,
+      1.5
+    ],
+    "mean_rescue": {
+      "8762": 0.1875,
+      "8764": -0.09375,
+      "8766": -0.09375,
+      "8771": -0.0625,
+      "8779": -0.03125,
+      "8780": 0.0,
+      "8784": -0.0625,
+      "8787": -0.09375,
+      "8792": -0.03125,
+      "8798": -0.09375,
+      "8801": 0.09375,
+      "8808": 2.65625,
+      "8813": -0.15625,
+      "8814": -0.0625,
+      "8816": -0.0625
+    }
+  }
+}
