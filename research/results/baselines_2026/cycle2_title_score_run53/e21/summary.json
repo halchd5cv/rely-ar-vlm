@@ -1,0 +1,792 @@
+{
+  "questions": 1,
+  "videos": 1,
+  "arms": {
+    "full_base": {
+      "original_correct": 0,
+      "stable_questions": 0,
+      "mean_accuracy": 0.75
+    },
+    "full_sham": {
+      "original_correct": 0,
+      "stable_questions": 0,
+      "mean_accuracy": 0.75
+    },
+    "full_half": {
+      "original_correct": 0,
+      "stable_questions": 0,
+      "mean_accuracy": 0.75
+    },
+    "full_early": {
+      "original_correct": 0,
+      "stable_questions": 0,
+      "mean_accuracy": 0.0
+    },
+    "full_late": {
+      "original_correct": 0,
+      "stable_questions": 0,
+      "mean_accuracy": 0.75
+    },
+    "full_repeat": {
+      "original_correct": 0,
+      "stable_questions": 0,
+      "mean_accuracy": 0.0
+    },
+    "full_all": {
+      "original_correct": 0,
+      "stable_questions": 0,
+      "mean_accuracy": 0.0
+    },
+    "full_other_team": {
+      "original_correct": 1,
+      "stable_questions": 1,
+      "mean_accuracy": 1.0
+    },
+    "full_half_only": {
+      "original_correct": 0,
+      "stable_questions": 0,
+      "mean_accuracy": 0.75
+    },
+    "full_half_restore": {
+      "original_correct": 0,
+      "stable_questions": 0,
+      "mean_accuracy": 0.75
+    },
+    "full_all_restore": {
+      "original_correct": 0,
+      "stable_questions": 0,
+      "mean_accuracy": 0.0
+    },
+    "1900_base": {
+      "original_correct": 1,
+      "stable_questions": 0,
+      "mean_accuracy": 0.75
+    },
+    "1900_sham": {
+      "original_correct": 1,
+      "stable_questions": 0,
+      "mean_accuracy": 0.75
+    },
+    "1900_half": {
+      "original_correct": 0,
+      "stable_questions": 0,
+      "mean_accuracy": 0.5
+    },
+    "1900_early": {
+      "original_correct": 0,
+      "stable_questions": 0,
+      "mean_accuracy": 0.0
+    },
+    "1900_late": {
+      "original_correct": 1,
+      "stable_questions": 0,
+      "mean_accuracy": 0.75
+    },
+    "1900_repeat": {
+      "original_correct": 0,
+      "stable_questions": 0,
+      "mean_accuracy": 0.0
+    },
+    "1900_all": {
+      "original_correct": 0,
+      "stable_questions": 0,
+      "mean_accuracy": 0.0
+    },
+    "1900_other_team": {
+      "original_correct": 1,
+      "stable_questions": 1,
+      "mean_accuracy": 1.0
+    },
+    "1900_half_only": {
+      "original_correct": 1,
+      "stable_questions": 0,
+      "mean_accuracy": 0.75
+    },
+    "1900_half_restore": {
+      "original_correct": 1,
+      "stable_questions": 0,
+      "mean_accuracy": 0.75
+    },
+    "1900_all_restore": {
+      "original_correct": 0,
+      "stable_questions": 0,
+      "mean_accuracy": 0.0
+    },
+    "3800_base": {
+      "original_correct": 0,
+      "stable_questions": 0,
+      "mean_accuracy": 0.0
+    },
+    "3800_sham": {
+      "original_correct": 0,
+      "stable_questions": 0,
+      "mean_accuracy": 0.0
+    },
+    "3800_half": {
+      "original_correct": 0,
+      "stable_questions": 0,
+      "mean_accuracy": 0.0
+    },
+    "3800_early": {
+      "original_correct": 0,
+      "stable_questions": 0,
+      "mean_accuracy": 0.0
+    },
+    "3800_late": {
+      "original_correct": 0,
+      "stable_questions": 0,
+      "mean_accuracy": 0.0
+    },
+    "3800_repeat": {
+      "original_correct": 0,
+      "stable_questions": 0,
+      "mean_accuracy": 0.0
+    },
+    "3800_all": {
+      "original_correct": 0,
+      "stable_questions": 0,
+      "mean_accuracy": 0.0
+    },
+    "3800_other_team": {
+      "original_correct": 0,
+      "stable_questions": 0,
+      "mean_accuracy": 0.0
+    },
+    "3800_half_only": {
+      "original_correct": 0,
+      "stable_questions": 0,
+      "mean_accuracy": 0.0
+    },
+    "3800_half_restore": {
+      "original_correct": 0,
+      "stable_questions": 0,
+      "mean_accuracy": 0.0
+    },
+    "3800_all_restore": {
+      "original_correct": 0,
+      "stable_questions": 0,
+      "mean_accuracy": 0.0
+    }
+  },
+  "paired": {},
+  "e21": {
+    "exact": {
+      "full_base": true,
+      "full_sham": true,
+      "1900_base": true,
+      "1900_sham": true,
+      "3800_base": true,
+      "3800_sham": true
+    },
+    "cells": {
+      "full_base": {
+        "predictions": "ADDD",
+        "margins": [
+          -0.25,
+          1.5,
+          1.75,
+          1.125
+        ],
+        "loss": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "mean_loss": 0.0
+      },
+      "full_sham": {
+        "predictions": "ADDD",
+        "margins": [
+          -0.25,
+          1.5,
+          1.75,
+          1.125
+        ],
+        "loss": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "mean_loss": 0.0
+      },
+      "full_half": {
+        "predictions": "ADDD",
+        "margins": [
+          -0.125,
+          1.625,
+          1.75,
+          1.25
+        ],
+        "loss": [
+          -0.125,
+          -0.125,
+          0.0,
+          -0.125
+        ],
+        "mean_loss": -0.09375
+      },
+      "full_early": {
+        "predictions": "AAAB",
+        "margins": [
+          -1.625,
+          -0.375,
+          -0.5,
+          -0.625
+        ],
+        "loss": [
+          1.375,
+          1.875,
+          2.25,
+          1.75
+        ],
+        "mean_loss": 1.8125
+      },
+      "full_late": {
+        "predictions": "ADDD",
+        "margins": [
+          -0.125,
+          1.125,
+          1.5,
+          0.875
+        ],
+        "loss": [
+          -0.125,
+          0.375,
+          0.25,
+          0.25
+        ],
+        "mean_loss": 0.1875
+      },
+      "full_repeat": {
+        "predictions": "AABB",
+        "margins": [
+          -1.75,
+          -1.125,
+          -1.375,
+          -1.5
+        ],
+        "loss": [
+          1.5,
+          2.625,
+          3.125,
+          2.625
+        ],
+        "mean_loss": 2.46875
+      },
+      "full_all": {
+        "predictions": "AAAB",
+        "margins": [
+          -1.75,
+          -1.25,
+          -1.25,
+          -1.375
+        ],
+        "loss": [
+          1.5,
+          2.75,
+          3.0,
+          2.5
+        ],
+        "mean_loss": 2.4375
+      },
+      "full_other_team": {
+        "predictions": "DDDD",
+        "margins": [
+          0.25,
+          1.0,
+          1.375,
+          1.125
+        ],
+        "loss": [
+          -0.5,
+          0.5,
+          0.375,
+          0.0
+        ],
+        "mean_loss": 0.09375
+      },
+      "full_half_only": {
+        "predictions": "ADDD",
+        "margins": [
+          -0.25,
+          1.5,
+          1.75,
+          1.25
+        ],
+        "loss": [
+          0.0,
+          0.0,
+          0.0,
+          -0.125
+        ],
+        "mean_loss": -0.03125
+      },
+      "full_half_restore": {
+        "predictions": "ADDD",
+        "margins": [
+          -0.125,
+          1.5,
+          1.75,
+          1.25
+        ],
+        "loss": [
+          -0.125,
+          0.0,
+          0.0,
+          -0.125
+        ],
+        "mean_loss": -0.0625
+      },
+      "full_all_restore": {
+        "predictions": "AAAB",
+        "margins": [
+          -1.875,
+          -1.25,
+          -1.25,
+          -1.375
+        ],
+        "loss": [
+          1.625,
+          2.75,
+          3.0,
+          2.5
+        ],
+        "mean_loss": 2.46875
+      },
+      "1900_base": {
+        "predictions": "DDBD",
+        "margins": [
+          0.125,
+          0.125,
+          -0.25,
+          0.0
+        ],
+        "loss": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "mean_loss": 0.0
+      },
+      "1900_sham": {
+        "predictions": "DDBD",
+        "margins": [
+          0.125,
+          0.125,
+          -0.25,
+          0.0
+        ],
+        "loss": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "mean_loss": 0.0
+      },
+      "1900_half": {
+        "predictions": "BDBD",
+        "margins": [
+          0.0,
+          0.25,
+          -0.125,
+          0.0
+        ],
+        "loss": [
+          0.125,
+          -0.125,
+          -0.125,
+          0.0
+        ],
+        "mean_loss": -0.03125
+      },
+      "1900_early": {
+        "predictions": "BBBA",
+        "margins": [
+          -0.25,
+          -0.5,
+          -0.625,
+          -0.25
+        ],
+        "loss": [
+          0.375,
+          0.625,
+          0.375,
+          0.25
+        ],
+        "mean_loss": 0.40625
+      },
+      "1900_late": {
+        "predictions": "DDBD",
+        "margins": [
+          0.125,
+          0.0,
+          -0.25,
+          0.125
+        ],
+        "loss": [
+          0.0,
+          0.125,
+          0.0,
+          -0.125
+        ],
+        "mean_loss": 0.0
+      },
+      "1900_repeat": {
+        "predictions": "BBBA",
+        "margins": [
+          -0.25,
+          -0.5,
+          -0.625,
+          -0.375
+        ],
+        "loss": [
+          0.375,
+          0.625,
+          0.375,
+          0.375
+        ],
+        "mean_loss": 0.4375
+      },
+      "1900_all": {
+        "predictions": "ABBA",
+        "margins": [
+          -0.125,
+          -0.375,
+          -0.375,
+          -0.375
+        ],
+        "loss": [
+          0.25,
+          0.5,
+          0.125,
+          0.375
+        ],
+        "mean_loss": 0.3125
+      },
+      "1900_other_team": {
+        "predictions": "DDDD",
+        "margins": [
+          0.25,
+          0.375,
+          0.125,
+          0.125
+        ],
+        "loss": [
+          -0.125,
+          -0.25,
+          -0.375,
+          -0.125
+        ],
+        "mean_loss": -0.21875
+      },
+      "1900_half_only": {
+        "predictions": "DDBD",
+        "margins": [
+          0.125,
+          0.25,
+          -0.25,
+          0.0
+        ],
+        "loss": [
+          0.0,
+          -0.125,
+          0.0,
+          0.0
+        ],
+        "mean_loss": -0.03125
+      },
+      "1900_half_restore": {
+        "predictions": "DDBD",
+        "margins": [
+          0.25,
+          0.125,
+          -0.25,
+          0.0
+        ],
+        "loss": [
+          -0.125,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "mean_loss": -0.03125
+      },
+      "1900_all_restore": {
+        "predictions": "BBBA",
+        "margins": [
+          -0.25,
+          -0.375,
+          -0.5,
+          -0.25
+        ],
+        "loss": [
+          0.375,
+          0.5,
+          0.25,
+          0.25
+        ],
+        "mean_loss": 0.34375
+      },
+      "3800_base": {
+        "predictions": "AABA",
+        "margins": [
+          -1.0,
+          -0.75,
+          -1.125,
+          -1.125
+        ],
+        "loss": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "mean_loss": 0.0
+      },
+      "3800_sham": {
+        "predictions": "AABA",
+        "margins": [
+          -1.0,
+          -0.75,
+          -1.125,
+          -1.125
+        ],
+        "loss": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "mean_loss": 0.0
+      },
+      "3800_half": {
+        "predictions": "AABA",
+        "margins": [
+          -1.125,
+          -0.75,
+          -1.125,
+          -1.0
+        ],
+        "loss": [
+          0.125,
+          0.0,
+          0.0,
+          -0.125
+        ],
+        "mean_loss": 0.0
+      },
+      "3800_early": {
+        "predictions": "AABA",
+        "margins": [
+          -1.0,
+          -0.75,
+          -1.125,
+          -1.0
+        ],
+        "loss": [
+          0.0,
+          0.0,
+          0.0,
+          -0.125
+        ],
+        "mean_loss": -0.03125
+      },
+      "3800_late": {
+        "predictions": "AABA",
+        "margins": [
+          -1.125,
+          -0.75,
+          -1.125,
+          -1.125
+        ],
+        "loss": [
+          0.125,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "mean_loss": 0.03125
+      },
+      "3800_repeat": {
+        "predictions": "AABA",
+        "margins": [
+          -1.0,
+          -0.75,
+          -1.125,
+          -1.125
+        ],
+        "loss": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "mean_loss": 0.0
+      },
+      "3800_all": {
+        "predictions": "BBBA",
+        "margins": [
+          -1.0,
+          -0.75,
+          -1.125,
+          -0.875
+        ],
+        "loss": [
+          0.0,
+          0.0,
+          0.0,
+          -0.25
+        ],
+        "mean_loss": -0.0625
+      },
+      "3800_other_team": {
+        "predictions": "BBBA",
+        "margins": [
+          -0.625,
+          -0.25,
+          -0.625,
+          -0.5
+        ],
+        "loss": [
+          -0.375,
+          -0.5,
+          -0.5,
+          -0.625
+        ],
+        "mean_loss": -0.5
+      },
+      "3800_half_only": {
+        "predictions": "AABA",
+        "margins": [
+          -1.125,
+          -0.875,
+          -1.25,
+          -1.25
+        ],
+        "loss": [
+          0.125,
+          0.125,
+          0.125,
+          0.125
+        ],
+        "mean_loss": 0.125
+      },
+      "3800_half_restore": {
+        "predictions": "AABA",
+        "margins": [
+          -1.0,
+          -0.75,
+          -1.125,
+          -1.0
+        ],
+        "loss": [
+          0.0,
+          0.0,
+          0.0,
+          -0.125
+        ],
+        "mean_loss": -0.03125
+      },
+      "3800_all_restore": {
+        "predictions": "ABBB",
+        "margins": [
+          -0.875,
+          -0.75,
+          -1.125,
+          -0.75
+        ],
+        "loss": [
+          -0.125,
+          0.0,
+          0.0,
+          -0.375
+        ],
+        "mean_loss": -0.125
+      }
+    },
+    "contrasts": {
+      "full": {
+        "interaction": [
+          0.125,
+          0.25,
+          -0.125,
+          0.0
+        ],
+        "vs_other_team": [
+          2.0,
+          2.25,
+          2.625,
+          2.5
+        ],
+        "half_rescue": [
+          0.0,
+          -0.125,
+          0.0,
+          0.0
+        ],
+        "all_rescue": [
+          -0.125,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "1900": {
+        "interaction": [
+          -0.25,
+          0.0,
+          -0.125,
+          0.0
+        ],
+        "vs_other_team": [
+          0.375,
+          0.75,
+          0.5,
+          0.5
+        ],
+        "half_rescue": [
+          0.25,
+          -0.125,
+          -0.125,
+          0.0
+        ],
+        "all_rescue": [
+          -0.125,
+          0.0,
+          -0.125,
+          0.125
+        ]
+      },
+      "3800": {
+        "interaction": [
+          -0.125,
+          0.0,
+          0.0,
+          -0.125
+        ],
+        "vs_other_team": [
+          0.375,
+          0.5,
+          0.5,
+          0.375
+        ],
+        "half_rescue": [
+          0.125,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "all_rescue": [
+          0.125,
+          0.0,
+          0.0,
+          0.125
+        ]
+      }
+    }
+  }
+}
