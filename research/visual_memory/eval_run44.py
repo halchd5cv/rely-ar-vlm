@@ -18,7 +18,7 @@ TARGETS = {"883-1": "2LDriAWltwM", "700-2": "1NYQf_OXDqI", "779-2": "1wzgMHrkrys
 AXES = {"orig": (), "T": (0,), "H": (1,), "W": (2,), "HW": (1, 2), "THW": (0, 1, 2)}
 RANDOM = RANDOM_ARMS
 MATCHED = [(f"region{i}", f"outside{i}") for i in range(5)]
-LOCALIZATION = ("e14", "e15")
+LOCALIZATION = ("e14", "e15", "e16")
 EVIDENCE = ("e11", "e11m", "e12", "e13", *LOCALIZATION)
 HISTORY = ROOT.parents[1] / "data/manifests/excluded_history_videos.jsonl"
 BLIND = ROOT / "blind_long_512f_run39/manifests/videomme_blind_long_512f_run39.jsonl"
@@ -170,8 +170,11 @@ def evaluate(items, model, processor, sub, stage, regions, option_ids, audit):
             for arm, (slots, values) in edits.items():
                 if stage in LOCALIZATION and arm not in temporal.ANCHORS:
                     continue
-                if stage == "e15":
+                if stage in ("e15", "e16"):
                     slots, values = temporal.restrict_to_parent(slots, values, hw)
+                    if stage == "e16":
+                        window = slots // (4 * hw[0] * hw[1]) == 36  # sampled frames 288–295
+                        slots, values = slots[window], values[window]
                 ids = torch.as_tensor(slots, device=merged.device, dtype=torch.long)
                 changed = merged.clone()
                 changed[ids] = torch.as_tensor(values, device=merged.device, dtype=merged.dtype)
@@ -220,8 +223,12 @@ def evaluate(items, model, processor, sub, stage, regions, option_ids, audit):
                 np.savez_compressed(audit, positions=raw, slots=slots, grid=grid.cpu().numpy(),
                                     **(details if stage in ("e13", *LOCALIZATION) else {}),
                                     **{k: np.sort(v[0]) for k, v in banks.items()})
-            inputs = (temporal.variants(banks, details, hw[0]*hw[1], fine=stage == "e15")
-                      if stage in LOCALIZATION else banks.items())
+            if stage == "e16":
+                inputs = temporal.subset_variants(banks, details)
+            elif stage in LOCALIZATION:
+                inputs = temporal.variants(banks, details, hw[0]*hw[1], fine=stage == "e15")
+            else:
+                inputs = banks.items()
             for name, (idx, features) in inputs:
                 keep = ~visual
                 keep[slots[idx]] = True
@@ -273,13 +280,15 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     regions = {}
     if stage in LOCALIZATION:
-        refs = temporal.FINE_REFERENCE if stage == "e15" else temporal.REFERENCES
+        refs = {"e14": temporal.REFERENCES, "e15": temporal.FINE_REFERENCE,
+                "e16": temporal.SLOT_REFERENCE}[stage]
         groups = {v: [x for x in items if x["question_id"] in refs]
                   for v, items in groups.items()}
         groups = {v: items for v, items in groups.items() if items}
         if len(groups) != len(refs) or any(len(items) != 1 for items in groups.values()):
             raise ValueError("Missing localization cases")
-        arms, pairs = temporal.ARMS, []
+        arms = temporal.SUBSET_ARMS if stage == "e16" else temporal.ARMS
+        pairs = []
     elif stage in ("e12", "e13"):
         groups = {v: items for v, items in groups.items() if v not in TARGETS.values()}
         if len(groups) != 29:
@@ -346,7 +355,7 @@ def main():
                 batch = list(evaluate(groups[vid], model, processor, sub, stage, regions, opts, path.with_suffix(".npz")))
             summarize(batch, [k for k in keys if k[0] == vid], arms=arms, comparisons=[])
             if stage in LOCALIZATION:
-                temporal.verify_anchors(batch, fine=stage == "e15")
+                temporal.verify_anchors(batch, fine=stage == "e15", subsets=stage == "e16")
             if stage == "e15":
                 with np.load(path.with_suffix(".npz")) as details:
                     temporal.export_review(groups[vid][0]["frame_paths"], details, out)
@@ -357,7 +366,9 @@ def main():
             rows.extend(batch)
             print(f"[{i}/{len(groups)}] {vid} {len(rows)}/{len(keys)*len(arms)*4}", flush=True)
     report = summarize(rows, keys, arms=arms, comparisons=pairs)
-    if stage in LOCALIZATION:
+    if stage == "e16":
+        report["subsets"] = temporal.subset_report(rows)
+    elif stage in LOCALIZATION:
         report["windows"] = temporal.localize(rows, fine=stage == "e15")
     if stage == "e13":
         report["replaceability"] = replaceability.effects(rows)

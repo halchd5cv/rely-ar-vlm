@@ -1,4 +1,4 @@
-"""E14 and E15: paired local replacement and rescue within the intact context."""
+"""E14–E16: paired local replacement and rescue within the intact context."""
 import hashlib
 import json
 
@@ -15,6 +15,10 @@ REFERENCES = {
 ANCHORS = ("3800", "rare", "matched")
 # E14 video_03: original and both only_4 arms, renamed as the E15 anchors.
 FINE_REFERENCE = {"646-3": "a0b67b29bd6a3bfd1db1a6da18ed531034837e1bbe2e76690ea7d9ef216ea2a9"}
+# E15 video_01, original plus rare_only_4 and matched_only_4.
+SLOT_REFERENCE = {"646-3": "a839042847bc1186e027618f5d793d16674fd9c75d18b2bcf2e7d9e0ff088677"}
+SLOTS = (8676, 8722, 8808, 8829)
+DONORS = (8665, 8721, 8762, 8820)
 ARMS = [*ANCHORS, *(f"{a}_{mode}_{i}" for a in ANCHORS[1:]
                     for mode in ("only", "restore") for i in range(8))]
 
@@ -36,12 +40,75 @@ def variants(banks, details, area, fine=False):
                 yield f"{arm}_{mode}_{i}", (kept, values)
 
 
-def verify_anchors(rows, fine=False):
+def verify_anchors(rows, fine=False, subsets=False):
     anchors = sorted((r["arm"], r["shift"], r["index_sha256"], r["position_sha256"], r["option_logits"])
                      for r in rows if r["arm"] in ANCHORS)
-    refs = FINE_REFERENCE if fine else REFERENCES
+    refs = SLOT_REFERENCE if subsets else FINE_REFERENCE if fine else REFERENCES
     if hashlib.sha256(json.dumps(anchors, sort_keys=True).encode()).hexdigest() != refs[rows[0]["question_id"]]:
         raise ValueError("Anchors differ from the preceding run; inspect logits and position/index hashes")
+
+
+def subset_name(arm, mask):
+    if mask == 0:
+        return "3800"
+    return arm if mask == 15 else f"{arm}_{mask:02d}"
+
+
+SUBSET_ARMS = ["3800", *(subset_name(a, m) for a in ANCHORS[1:] for m in range(1, 16))]
+
+
+def selected(mask):
+    return [slot for i, slot in enumerate(SLOTS) if mask & (1 << i)]
+
+
+def subset_variants(banks, details):
+    """Each subset starts from the original. Never cascade donor substitutions."""
+    donors = dict(zip(details["source"], details["donor"]))
+    if (any(tuple(details[a + "_slots"]) != SLOTS for a in ANCHORS[1:]) or
+            tuple(donors[s] for s in SLOTS) != DONORS):
+        raise ValueError("E16 target or donor differs from E15")
+    kept, original = banks["3800"]
+    yield "3800", banks["3800"]
+    for arm in ANCHORS[1:]:
+        for mask in range(1, 16):
+            slots = selected(mask)
+            values = original.clone()
+            values[slots] = banks[arm][1][slots]
+            yield subset_name(arm, mask), (kept, values)
+
+
+def subset_report(rows):
+    table = {(r["arm"], r["shift"]): r for r in rows}
+    report = {}
+    for arm in ANCHORS[1:]:
+        cells = []
+        for mask in range(16):
+            trials = [table[subset_name(arm, mask), s] for s in range(4)]
+            # Undo cyclic option shifts: C = lensing, D = dark energy detection.
+            cd = [[r["option_logits"]["ABCD"[(j+s) % 4]] for j in (2, 3)]
+                  for s, r in enumerate(trials)]
+            cells.append(dict(mask=mask, slots=selected(mask),
+                              predictions="".join(r["original_pred"] for r in trials),
+                              margins=[r["gt_margin"] for r in trials], cd_logits=cd))
+        margins = np.array([cell["margins"] for cell in cells])
+        effects, interactions = {}, {}
+        for i, slot in enumerate(SLOTS):
+            bit = 1 << i
+            backgrounds = np.array([m for m in range(16) if not m & bit])
+            # Positive = adding this replacement reduces the correct-answer margin.
+            loss = margins[backgrounds] - margins[backgrounds | bit]
+            effects[slot] = dict(backgrounds=backgrounds.tolist(), loss=loss.tolist(),
+                                 mean_loss=float(loss.mean()), alone=float(loss[0].mean()),
+                                 rescue=float(loss[-1].mean()))
+            for j in range(i+1, 4):
+                other = 1 << j
+                b = backgrounds[(backgrounds & other) == 0]
+                extra = (margins[b | other] - margins[b | other | bit]
+                         - margins[b] + margins[b | bit])
+                interactions[f"{slot}+{SLOTS[j]}"] = dict(
+                    backgrounds=b.tolist(), extra_loss=extra.tolist(), mean=float(extra.mean()))
+        report[arm] = dict(cells=cells, effects=effects, interactions=interactions)
+    return report
 
 
 def localize(rows, fine=False):
