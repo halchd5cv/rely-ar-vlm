@@ -34,6 +34,39 @@ def digest(array):
     return hashlib.sha256(np.asarray(array, dtype="<i8").tobytes()).hexdigest()
 
 
+# Run 43: 1/3 reproduce Run 42; E6 scans Full, E7 shares those endpoints.
+SCAN = {"p33": 33, "p41": 41, "p50": 50, "p66": 66, "p90": 90, "p122": 122}
+BUDGETS = {"A": None, "B": 1900, "C": 3800, "D": 7680}
+RUN43_ARMS = [b + a for b in BUDGETS for a in ("1", "3")]
+RUN43_ARMS += ["A" + a for a in SCAN] + [b + a for b in "AB" for a in ("text", "time2")]
+
+
+def scan_variants(pos, visual, keep, prefix):
+    """Fixed dev32 geometry. Reject drift instead of silently duplicating controls."""
+    start = np.flatnonzero(visual)[-1] + 1
+    t = pos[0, 0, visual & keep]
+    if (pos.shape != (3, 1, len(visual)) or start + 1 >= len(visual)
+            or not np.all(pos[:, 0, start] == 25) or (t.min(), t.max()) != (15, 57)):
+        raise ValueError("Unexpected Run 42 coordinates; check processor and sampling")
+    variants = {"1": pos}
+    for label, target in {"3": 58, **(SCAN if prefix == "A" else {})}.items():
+        shifted = pos.copy()
+        shifted[:, :, start:] += target - 25
+        variants[label] = shifted
+    if prefix in ("A", "B"):
+        # Hold vision_end fixed and shift only its suffix, including the answer prompt.
+        text = pos.copy()
+        text[:, :, start + 1:] += 33
+        variants["text"] = text
+        # Stretch time about its first coordinate, preserving spatial IDs and text.
+        spaced = pos.copy()
+        spaced[0, 0, visual] = 15 + 2 * (pos[0, 0, visual] - 15)
+        variants["time2"] = spaced
+    if len({digest(v[:, :, keep]) for v in variants.values()}) != len(variants):
+        raise ValueError("Duplicate effective position intervention")
+    return variants.items()
+
+
 def load_dev32(manifest):
     items = base.validate_manifest_items(
         [json.loads(s) for s in manifest.read_text(encoding="utf8").splitlines() if s.strip()],
@@ -60,7 +93,8 @@ def references():
     return refs
 
 
-def summarize(rows, keys):
+def summarize(rows, keys, run43=False):
+    arms = RUN43_ARMS if run43 else ARMS
     paired = defaultdict(dict)
     for x in rows:
         key = (x["video_id"], x["question_id"])
@@ -68,11 +102,11 @@ def summarize(rows, keys):
         if cell in paired[key]:
             raise ValueError(f"Duplicate result: {key}, {cell}")
         paired[key][cell] = x
-    cells = {(a, s) for a in ARMS for s in range(4)}
+    cells = {(a, s) for a in arms for s in range(4)}
     if set(paired) != set(keys) or any(set(v) != cells for v in paired.values()):
         raise ValueError("Incomplete paired run")
     result = {}
-    for arm in ARMS:
+    for arm in arms:
         per_video = defaultdict(list)
         stable = original = 0
         for key, table in paired.items():
@@ -85,19 +119,27 @@ def summarize(rows, keys):
     contrasts = {}
     vids = sorted({k[0] for k in keys})
     samples = np.random.default_rng(42).integers(len(vids), size=(2000, len(vids)))
-    for budget in "AB":
-        for left, right in ("21", "31", "41", "42", "43"):
-            a, b = budget + left, budget + right
-            diffs = defaultdict(list)
-            for key, table in paired.items():
-                diffs[key[0]].append(np.mean([table[a, s]["correct"] - table[b, s]["correct"] for s in range(4)]))
-            delta = np.array([np.mean(diffs[v]) for v in vids])
-            contrasts[f"{a}-{b}"] = dict(delta=float(delta.mean()),
-                video_bootstrap_95=np.quantile(delta[samples].mean(axis=1), [.025, .975]).tolist())
+    if run43:
+        comparisons = [(a, a[0] + "1") for a in arms if not a.endswith("1")]
+        comparisons.extend((b + "3", b + "text") for b in "AB")
+    else:
+        comparisons = [(b + l, b + r) for b in "AB" for l, r in ("21", "31", "41", "42", "43")]
+    effects = {}
+    for a, b in comparisons:
+        diffs = defaultdict(list)
+        for key, table in paired.items():
+            diffs[key[0]].append(np.mean([table[a, s]["correct"] - table[b, s]["correct"] for s in range(4)]))
+        effects[f"{a}-{b}"] = np.array([np.mean(diffs[v]) for v in vids])
+    if run43:
+        for b in "BCD":
+            effects[f"(A3-A1)-({b}3-{b}1)"] = effects["A3-A1"] - effects[f"{b}3-{b}1"]
+    for name, delta in effects.items():
+        contrasts[name] = dict(delta=float(delta.mean()),
+            video_bootstrap_95=np.quantile(delta[samples].mean(axis=1), [.025, .975]).tolist())
     return {"questions": len(paired), "videos": len(vids), "arms": result, "paired": contrasts}
 
 
-def evaluate_video(items, model, processor, sub, tid, option_ids, audit_path):
+def evaluate_video(items, model, processor, sub, tid, option_ids, audit_path, run43=False):
     import torch
     from PIL import Image
 
@@ -117,11 +159,15 @@ def evaluate_video(items, model, processor, sub, tid, option_ids, audit_path):
         device=model.device, dtype=torch.bfloat16)
     del px, encoded
     n = len(features)
-    indices, merged = base._run_candidate_selection_and_merge(
-        vis_feats=features, timestamps=base._build_timestamps_from_grid(n, grid),
-        spatial_hw=base._infer_post_merge_hw(n, grid), num_tgrids=int(grid[0, 0].item()), cap=1900)
-    if len(np.unique(indices)) != 1900:
-        raise ValueError("Unexpected candidate token count")
+    budgets = {"A": (np.arange(n), features)}
+    for prefix in ("BCD" if run43 else "B"):
+        cap = BUDGETS[prefix]
+        indices, merged = base._run_candidate_selection_and_merge(
+            vis_feats=features, timestamps=base._build_timestamps_from_grid(n, grid),
+            spatial_hw=base._infer_post_merge_hw(n, grid), num_tgrids=int(grid[0, 0].item()), cap=cap)
+        if len(indices) != cap or len(np.unique(indices)) != cap:
+            raise ValueError("Unexpected candidate token count")
+        budgets[prefix] = indices, merged
     for item in items:
         for perm in base.build_cyclic_option_permutations(item["options"], item["answer"]):
             shift = perm["shift"]
@@ -138,25 +184,31 @@ def evaluate_video(items, model, processor, sub, tid, option_ids, audit_path):
             slots = np.flatnonzero(visual)
             if len(slots) != n:
                 raise ValueError("Prompt and visual feature count differ")
+            if run43 and int(ids[0, slots[-1] + 1].item()) != processor.tokenizer.convert_tokens_to_ids("<|vision_end|>"):
+                raise ValueError("Missing vision_end at post-video boundary")
             if item is first and shift == 0:
                 np.savez_compressed(audit_path, original_positions=raw, video_slots=slots,
-                                    kept_indices=np.sort(indices), grid=grid.cpu().numpy())
-            for prefix, kept, feats in (("A", np.arange(n), features), ("B", indices, merged)):
+                                    kept_indices=np.sort(budgets["B"][0]), grid=grid.cpu().numpy(),
+                                    **{b: np.sort(budgets[b][0]) for b in ("CD" if run43 else "")})
+            for prefix, (kept, feats) in budgets.items():
                 keep = ~visual
                 keep[slots[kept]] = True
                 mask = torch.as_tensor(keep, device=ids.device)
-                for i, variant in position_variants(raw, visual, keep):
+                variants = (scan_variants(raw, visual, keep, prefix) if run43
+                            else position_variants(raw, visual, keep))
+                for i, variant in variants:
                     logits, ms = base._run_lm_prefill_with_vis_embeds(
                         submods=sub, input_ids=ids, video_tid=tid, vis_embeds=feats,
                         keep_mask=mask, position_ids=torch.as_tensor(variant, device=pos.device),
                         compact_pos=False, option_token_ids=option_ids)
                     arm = prefix + str(i)
                     t = variant[0, 0, visual & keep]
-                    row = base._score_logits_record(logits, perm["answer"], experiment="run42", arm=arm,
+                    row = base._score_logits_record(logits, perm["answer"], experiment="run43" if run43 else "run42", arm=arm,
                         item=item, extra=dict(shift=shift, original_answer=item["answer"], kept_vis=len(kept),
                         index_sha256=digest(np.sort(kept)), position_sha256=digest(variant[:, :, keep]),
                         time_range=[int(t.min()), int(t.max())], unique_time=len(np.unique(t)),
-                        post_start=variant[:, 0, slots[-1]+1].tolist(), prefill_ms=ms))
+                        post_start=variant[:, 0, slots[-1]+1].tolist(),
+                        suffix_start=variant[:, 0, slots[-1]+2].tolist(), prefill_ms=ms))
                     if row["non_finite_logits"]:
                         raise ValueError("Non-finite logits")
                     row["original_pred"] = LETTERS[(LETTERS.index(row["pred"]) - shift) % 4]
@@ -172,7 +224,9 @@ def main():
     parser.add_argument("--manifest", type=Path, required=True)
     parser.add_argument("--model-name", required=True)
     parser.add_argument("--out-dir", type=Path, required=True)
+    parser.add_argument("--run43", action="store_true")
     args = parser.parse_args()
+    arms = RUN43_ARMS if args.run43 else ARMS
     groups = load_dev32(args.manifest)
     refs = references()
     keys = {(v, x["question_id"]): x["answer"] for v, items in groups.items() for x in items}
@@ -189,6 +243,10 @@ def main():
                 manifest_sha256=hashlib.sha256(args.manifest.read_bytes()).hexdigest(),
                 transformers=str(transformers.__version__), torch=str(torch.__version__),
                 gpu=torch.cuda.get_device_name(), dtype="bfloat16", attention="sdpa")
+    if args.run43:
+        meta["arms"] = arms
+        if meta["manifest_sha256"] != "c2b2bedc4ae9e17e65db36066e99688f8af88ae3f87d5f84d83b543a3a4174cd":
+            raise ValueError("Run 43 needs the same dev32 manifest as Run 42")
     config = out / "run.json"
     if config.exists() and json.loads(config.read_text()) != meta:
         raise ValueError("Run configuration changed. Use a fresh OUT_DIR.")
@@ -207,15 +265,15 @@ def main():
                 batch = list(map(json.loads, path.read_text().splitlines()))
             else:
                 batch = list(evaluate_video(groups[vid], model, processor, sub, tid, options,
-                                            path.with_suffix(".npz")))
-            summarize(batch, [k for k in keys if k[0] == vid])
+                                            path.with_suffix(".npz"), args.run43))
+            summarize(batch, [k for k in keys if k[0] == vid], args.run43)
             if not path.exists():
                 temp = path.with_suffix(".tmp")
                 temp.write_text("".join(json.dumps(x) + "\n" for x in batch))
                 temp.replace(path)
             rows.extend(batch)
-            print(f"[{i}/32] {vid} | {len(rows)}/3072", flush=True)
-    report = summarize(rows, keys)
+            print(f"[{i}/32] {vid} | {len(rows)}/{len(keys)*4*len(arms)}", flush=True)
+    report = summarize(rows, keys, args.run43)
     report["reference_differences"] = []
     for x in rows:
         if x["shift"] == 0 and x["arm"] in refs:
@@ -225,7 +283,7 @@ def main():
                                                        old["pred"], x["pred"]])
     for g in sorted({x["quadrant"] for x in rows}):
         report[g] = {a: sum(x["correct"] for x in rows if x["quadrant"] == g and
-                            x["arm"] == a and x["shift"] == 0) for a in ARMS}
+                            x["arm"] == a and x["shift"] == 0) for a in arms}
     (out / "summary.json").write_text(json.dumps(report, indent=2))
     print(json.dumps(report, indent=2))
 
