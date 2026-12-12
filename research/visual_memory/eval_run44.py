@@ -10,12 +10,13 @@ import numpy as np
 from research.visual_memory.eval_position_controls import (
     ROOT, LETTERS, base, digest, encode_video, load_dev32, summarize,
 )
+from research.visual_memory.spatial_coverage import coverage_report, coverage_swaps, RANDOM_ARMS
 
 TARGETS = {"883-1": "2LDriAWltwM", "700-2": "1NYQf_OXDqI", "779-2": "1wzgMHrkrys"}
 AXES = {"orig": (), "T": (0,), "H": (1,), "W": (2,), "HW": (1, 2), "THW": (0, 1, 2)}
-RANDOM = [f"random{i}" for i in range(5)]
+RANDOM = RANDOM_ARMS
 MATCHED = [(f"region{i}", f"outside{i}") for i in range(5)]
-EVIDENCE = ("e11", "e11m")
+EVIDENCE = ("e11", "e11m", "e12")
 HISTORY = ROOT.parents[1] / "data/manifests/excluded_history_videos.jsonl"
 BLIND = ROOT / "blind_long_512f_run39/manifests/videomme_blind_long_512f_run39.jsonl"
 
@@ -156,15 +157,19 @@ def evaluate(items, model, processor, sub, stage, regions, option_ids, audit):
     if stage in EVIDENCE:
         if grids != 256 or hw is None:
             raise ValueError("Expected 512 sampled frames paired into 256 grids")
-        evidence = evidence_indices(regions[items[0]["question_id"]], hw)
-        if stage == "e11m":
+        if stage != "e12":
+            evidence = evidence_indices(regions[items[0]["question_id"]], hw)
+        if stage in ("e11m", "e12"):
             larger, merged_large = base._run_candidate_selection_and_merge(
                 vis_feats=feats, timestamps=base._build_timestamps_from_grid(n, grid),
                 spatial_hw=hw, num_tgrids=grids, cap=7680)
             if len(np.unique(larger)) != 7680:
                 raise ValueError("Budget mismatch")
             banks["7680"] = larger, merged_large
-            swaps = matched_replacements(kept, larger, evidence, hw[0]*hw[1])
+            if stage == "e12":
+                swaps = coverage_swaps(kept, larger, hw)
+            else:
+                swaps = matched_replacements(kept, larger, evidence, hw[0]*hw[1])
         else:
             banks["hard"] = (kept, feats)
             swaps = replacements(kept, evidence, n)
@@ -243,7 +248,13 @@ def main():
     groups = heldout(args.manifest) if stage == "e10" else load_dev32(args.manifest)
     out.mkdir(parents=True, exist_ok=True)
     regions = {}
-    if stage in ("preview", *EVIDENCE):
+    if stage == "e12":
+        groups = {v: items for v, items in groups.items() if v not in TARGETS.values()}
+        if len(groups) != 29:
+            raise ValueError("Expected 29 development videos after excluding E11")
+        arms = ["full", "3800", "7680", "coverage", *RANDOM]
+        pairs = []
+    elif stage in ("preview", *EVIDENCE):
         groups = {v: [x for x in groups[v] if x["question_id"] == q] for q, v in TARGETS.items()}
         if any(len(items) != 1 for items in groups.values()):
             raise ValueError("Missing E11 target")
@@ -278,6 +289,9 @@ def main():
     if stage != "e10" and meta["manifest_sha256"] != "c2b2bedc4ae9e17e65db36066e99688f8af88ae3f87d5f84d83b543a3a4174cd":
         raise ValueError("Expected Run 42 dev32 manifest")
     config = out / "run.json"
+    if stage == "e12":
+        meta["source_sha256"] = {p.name: hashlib.sha256(p.read_bytes()).hexdigest()
+                                 for p in (Path(__file__), Path(__file__).with_name("spatial_coverage.py"))}
     if config.exists() and json.loads(config.read_text()) != meta:
         raise ValueError("Changed configuration; use a fresh output directory")
     config.write_text(json.dumps(meta, indent=2))
@@ -302,6 +316,8 @@ def main():
             rows.extend(batch)
             print(f"[{i}/{len(groups)}] {vid} {len(rows)}/{len(keys)*len(arms)*4}", flush=True)
     report = summarize(rows, keys, arms=arms, comparisons=pairs)
+    if stage == "e12":
+        report["coverage"] = coverage_report(rows)
     if stage == "e11m":
         report["cases"] = matched_scores(rows)
     if stage == "e11":

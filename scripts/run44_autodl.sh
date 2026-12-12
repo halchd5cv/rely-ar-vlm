@@ -17,6 +17,10 @@ run_stage() {
 }
 stage="${1:-e9}"
 case "$stage" in
+  e12)
+    out="${OUT_DIR:-/root/autodl-tmp/outputs/run45}"
+    mkdir -p "$out"
+    run_stage e12 "$dev" e12 ;;
   e9|preview) run_stage "$stage" "$dev" "$stage" ;;
   e11|e11m)
     REGIONS="${REGIONS:-research/results/baselines_2026/cycle2_evidence_dev3_run44_e11/regions.json}"
@@ -47,5 +51,5 @@ PY
     for n in 256 384; do
       run_stage e10 "$data/run44_unseen_${n}f.jsonl" "e10_${n}f"
     done ;;
-  *) echo "Usage: bash scripts/run44_autodl.sh e9|e10|preview|e11|e11m" >&2; exit 2 ;;
+  *) echo "Usage: bash scripts/run44_autodl.sh e9|e10|preview|e11|e11m|e12" >&2; exit 2 ;;
 esac
