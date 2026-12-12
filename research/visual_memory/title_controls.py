@@ -31,7 +31,7 @@ def redraw(patch, text):
     return ordered.reshape(patch.shape)
 
 
-def make_controls(path, out, expected_hash):
+def make_controls(path, out, expected_hash, names=IMAGES):
     with Image.open(path) as src:
         original = np.array(src.convert("RGB"))
     if hashlib.sha256(original.tobytes()).hexdigest() != expected_hash:
@@ -47,6 +47,8 @@ def make_controls(path, out, expected_hash):
     for name, text in TITLES.items():
         variants[name] = redraw(patch, text)
     for name, pixels in variants.items():
+        if name not in names:
+            continue
         frame = original.copy()
         frame[region] = pixels
         Image.fromarray(frame).save(out / (name+".png"))

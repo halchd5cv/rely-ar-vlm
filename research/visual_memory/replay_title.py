@@ -81,15 +81,16 @@ def make_masks(paths, out):
 def occlude(items, model, processor, sub, kept, merged, encode, base, out, stage="e18"):
     import torch
     paths = items[0]["frame_paths"]
-    if stage == "e19":
-        title_controls.make_controls(paths[292], out, FRAME_HASH[292])
-        boxes = {name: BOXES["title"] for name in title_controls.IMAGES}
+    if stage in ("e19", "e20"):
+        names = title_controls.IMAGES if stage == "e19" else ("sham", "redraw", "mirror")
+        title_controls.make_controls(paths[292], out, FRAME_HASH[292], names)
+        boxes = {name: BOXES["title"] for name in names}
     else:
         make_masks(paths, out)
         boxes = {"sham": BOXES["title"], **BOXES}
     ids = torch.as_tensor(kept, device=merged.device, dtype=torch.long)
     banks = {"3800": (kept, merged)}
-    recorded = boxes if stage == "e19" else BOXES
+    recorded = BOXES if stage == "e18" else boxes
     audit = {"relative_slots": kept, "boxes": np.array([[f, *rect] for f, rect in recorded.values()]),
              "mask_names": list(recorded)}
     for name, (frame, _) in boxes.items():
@@ -105,7 +106,7 @@ def occlude(items, model, processor, sub, kept, merged, encode, base, out, stage
         original = merged[ids].float()
         audit[name+"_relative"] = ((changed[ids].float()-original).norm(dim=1) /
                                     original.norm(dim=1)).cpu().numpy()
-    if stage == "e19":
+    if stage in ("e19", "e20"):
         return banks, audit
     # Rescue and transplant only the merged 8808 row, with all other rows fixed.
     title = banks["title"][1]
