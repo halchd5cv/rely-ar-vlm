@@ -1,0 +1,42 @@
+{
+  "stage": "e17r",
+  "commit": "057f7ad",
+  "model": "/root/autodl-tmp/hf_cache/Qwen2.5-VL-7B-Instruct",
+  "manifest_sha256": "c2b2bedc4ae9e17e65db36066e99688f8af88ae3f87d5f84d83b543a3a4174cd",
+  "transformers": "5.24.1",
+  "torch": "2.12.1+cu130",
+  "gpu": "NVIDIA RTX 6000D",
+  "regions": {},
+  "arms": [
+    "3800",
+    "full16",
+    "full17",
+    "equal16",
+    "equal17",
+    "3800_repeat",
+    "full16_repeat",
+    "full17_repeat",
+    "equal16_repeat",
+    "equal17_repeat"
+  ],
+  "command": [
+    "/root/autodl-tmp/rely-ar-vlm/research/visual_memory/eval_run44.py",
+    "e17r",
+    "--manifest",
+    "/root/autodl-tmp/datasets/videomme_unseen_long32_512f.jsonl",
+    "--model-name",
+    "/root/autodl-tmp/hf_cache/Qwen2.5-VL-7B-Instruct",
+    "--out-dir",
+    "/root/autodl-tmp/outputs/run51/e17r"
+  ],
+  "numpy": "2.5.5",
+  "source_sha256": {
+    "eval_run44.py": "48aaddc26d4a2d351a560ff8ae19cbe5af1d657206da4b6d59329afc427ad716",
+    "replay_title.py": "a995295b15d4a5fa27003dcf9cad647fb55436d96f0756518881df13cc962387",
+    "replaceability.py": "433994fd485cc6e003548671e3bafab4b55a21a478ffd71ab682835672066fc2",
+    "donor_controls.py": "2af3b8784af6a5be55672327db6cc1588975892017b23dc0935d930f3f08384a",
+    "eval_position_controls.py": "2b6ab23351ad2031df87b84e777f284396cc7fcc042c55213a5db45e7ea4e4b8",
+    "eval_flip_interventions.py": "e3986ac052df0924a2549c4c9825cebd28ae4ce7e46d3320eda84542942faed9",
+    "eval_native_videos.py": "276af36d8a4b66e3fcd052cc5cbde348786271501e02580a039c8278e502df84"
+  }
+}

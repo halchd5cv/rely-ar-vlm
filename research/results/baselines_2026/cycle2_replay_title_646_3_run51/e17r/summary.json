@@ -1,0 +1,104 @@
+{
+  "questions": 1,
+  "videos": 1,
+  "arms": {
+    "3800": {
+      "original_correct": 1,
+      "stable_questions": 1,
+      "mean_accuracy": 1.0
+    },
+    "full16": {
+      "original_correct": 1,
+      "stable_questions": 0,
+      "mean_accuracy": 0.25
+    },
+    "full17": {
+      "original_correct": 1,
+      "stable_questions": 0,
+      "mean_accuracy": 0.25
+    },
+    "equal16": {
+      "original_correct": 1,
+      "stable_questions": 0,
+      "mean_accuracy": 0.25
+    },
+    "equal17": {
+      "original_correct": 1,
+      "stable_questions": 0,
+      "mean_accuracy": 0.25
+    },
+    "3800_repeat": {
+      "original_correct": 1,
+      "stable_questions": 1,
+      "mean_accuracy": 1.0
+    },
+    "full16_repeat": {
+      "original_correct": 1,
+      "stable_questions": 0,
+      "mean_accuracy": 0.25
+    },
+    "full17_repeat": {
+      "original_correct": 1,
+      "stable_questions": 0,
+      "mean_accuracy": 0.25
+    },
+    "equal16_repeat": {
+      "original_correct": 1,
+      "stable_questions": 0,
+      "mean_accuracy": 0.25
+    },
+    "equal17_repeat": {
+      "original_correct": 1,
+      "stable_questions": 0,
+      "mean_accuracy": 0.25
+    }
+  },
+  "paired": {},
+  "e17r": {
+    "exact": {
+      "3800": true,
+      "full16": true,
+      "full17": true,
+      "equal16": true,
+      "equal17": true
+    },
+    "stable": {
+      "3800": true,
+      "full16": true,
+      "full17": true,
+      "equal16": true,
+      "equal17": true
+    },
+    "vector_differences": {
+      "full_before": {
+        "changed": 0,
+        "max_abs": 0.0
+      },
+      "full_after": {
+        "changed": 0,
+        "max_abs": 0.0
+      },
+      "equal_before": {
+        "changed": 3409,
+        "max_abs": 1.2218952178955078e-06
+      },
+      "equal_after": {
+        "changed": 4,
+        "max_abs": 0.0009765625
+      }
+    },
+    "hashes": {
+      "3800": "f30b64384083d2951d51bf0b0f3df417f3f016ab8ee6d95ced7b047525b296e9",
+      "full16": "5c7956ef2594b4363c466dceff38e1c8f4b83f1dfe318b07c5b02de57d7b1dbb",
+      "full17": "5c7956ef2594b4363c466dceff38e1c8f4b83f1dfe318b07c5b02de57d7b1dbb",
+      "equal16": "2e6fc018fa6a8dfac6fc997b4fe4d6f7327aab15f9bd00b2af687c34db65a5df",
+      "equal17": "42b6f6105aa9649525876631627387167a802a600ac6b7f65f805caae67dd6eb",
+      "3800_repeat": "f30b64384083d2951d51bf0b0f3df417f3f016ab8ee6d95ced7b047525b296e9",
+      "full16_repeat": "5c7956ef2594b4363c466dceff38e1c8f4b83f1dfe318b07c5b02de57d7b1dbb",
+      "full17_repeat": "5c7956ef2594b4363c466dceff38e1c8f4b83f1dfe318b07c5b02de57d7b1dbb",
+      "equal16_repeat": "2e6fc018fa6a8dfac6fc997b4fe4d6f7327aab15f9bd00b2af687c34db65a5df",
+      "equal17_repeat": "42b6f6105aa9649525876631627387167a802a600ac6b7f65f805caae67dd6eb"
+    },
+    "ready": true
+  }
+}

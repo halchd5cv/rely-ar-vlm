@@ -1,0 +1,343 @@
+{
+  "questions": 1,
+  "videos": 1,
+  "arms": {
+    "3800": {
+      "original_correct": 1,
+      "stable_questions": 1,
+      "mean_accuracy": 1.0
+    },
+    "sham": {
+      "original_correct": 1,
+      "stable_questions": 1,
+      "mean_accuracy": 1.0
+    },
+    "title": {
+      "original_correct": 0,
+      "stable_questions": 1,
+      "mean_accuracy": 0.0
+    },
+    "background": {
+      "original_correct": 1,
+      "stable_questions": 1,
+      "mean_accuracy": 1.0
+    },
+    "adjacent": {
+      "original_correct": 1,
+      "stable_questions": 1,
+      "mean_accuracy": 1.0
+    },
+    "ending": {
+      "original_correct": 1,
+      "stable_questions": 0,
+      "mean_accuracy": 0.25
+    },
+    "ending_bg": {
+      "original_correct": 1,
+      "stable_questions": 1,
+      "mean_accuracy": 1.0
+    },
+    "ending_adj": {
+      "original_correct": 1,
+      "stable_questions": 1,
+      "mean_accuracy": 1.0
+    },
+    "title_restore8808": {
+      "original_correct": 1,
+      "stable_questions": 1,
+      "mean_accuracy": 1.0
+    },
+    "title_only8808": {
+      "original_correct": 1,
+      "stable_questions": 0,
+      "mean_accuracy": 0.25
+    }
+  },
+  "paired": {},
+  "e18": {
+    "baseline_exact": true,
+    "sham_exact": true,
+    "cells": {
+      "3800": {
+        "predictions": "DDDD",
+        "loss": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "mean_loss": 0.0,
+        "cd": [
+          [
+            22.375,
+            26.0
+          ],
+          [
+            24.5,
+            25.375
+          ],
+          [
+            22.5,
+            24.5
+          ],
+          [
+            23.0,
+            25.375
+          ]
+        ]
+      },
+      "sham": {
+        "predictions": "DDDD",
+        "loss": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "mean_loss": 0.0,
+        "cd": [
+          [
+            22.375,
+            26.0
+          ],
+          [
+            24.5,
+            25.375
+          ],
+          [
+            22.5,
+            24.5
+          ],
+          [
+            23.0,
+            25.375
+          ]
+        ]
+      },
+      "title": {
+        "predictions": "CCCC",
+        "loss": [
+          3.625,
+          2.75,
+          3.25,
+          3.875
+        ],
+        "mean_loss": 3.375,
+        "cd": [
+          [
+            25.125,
+            25.125
+          ],
+          [
+            26.25,
+            24.375
+          ],
+          [
+            26.375,
+            25.125
+          ],
+          [
+            25.625,
+            24.125
+          ]
+        ]
+      },
+      "background": {
+        "predictions": "DDDD",
+        "loss": [
+          0.25,
+          0.0,
+          0.125,
+          0.25
+        ],
+        "mean_loss": 0.15625,
+        "cd": [
+          [
+            22.5,
+            25.875
+          ],
+          [
+            24.5,
+            25.375
+          ],
+          [
+            22.625,
+            24.5
+          ],
+          [
+            23.25,
+            25.375
+          ]
+        ]
+      },
+      "adjacent": {
+        "predictions": "DDDD",
+        "loss": [
+          -0.625,
+          -1.0,
+          -0.625,
+          -0.75
+        ],
+        "mean_loss": -0.75,
+        "cd": [
+          [
+            21.75,
+            26.0
+          ],
+          [
+            24.0,
+            25.875
+          ],
+          [
+            22.0,
+            24.625
+          ],
+          [
+            22.375,
+            25.5
+          ]
+        ]
+      },
+      "ending": {
+        "predictions": "DCCC",
+        "loss": [
+          3.375,
+          2.75,
+          3.125,
+          3.75
+        ],
+        "mean_loss": 3.25,
+        "cd": [
+          [
+            24.875,
+            25.125
+          ],
+          [
+            26.25,
+            24.375
+          ],
+          [
+            26.125,
+            25.0
+          ],
+          [
+            25.5,
+            24.125
+          ]
+        ]
+      },
+      "ending_bg": {
+        "predictions": "DDDD",
+        "loss": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "mean_loss": 0.0,
+        "cd": [
+          [
+            22.375,
+            26.0
+          ],
+          [
+            24.5,
+            25.375
+          ],
+          [
+            22.5,
+            24.5
+          ],
+          [
+            23.0,
+            25.375
+          ]
+        ]
+      },
+      "ending_adj": {
+        "predictions": "DDDD",
+        "loss": [
+          -0.375,
+          -0.75,
+          -0.375,
+          -0.5
+        ],
+        "mean_loss": -0.5,
+        "cd": [
+          [
+            22.0,
+            26.0
+          ],
+          [
+            24.25,
+            25.875
+          ],
+          [
+            22.25,
+            24.625
+          ],
+          [
+            22.75,
+            25.625
+          ]
+        ]
+      },
+      "title_restore8808": {
+        "predictions": "DDDD",
+        "loss": [
+          0.875,
+          0.5,
+          0.625,
+          0.875
+        ],
+        "mean_loss": 0.71875,
+        "cd": [
+          [
+            23.0,
+            25.75
+          ],
+          [
+            24.75,
+            25.125
+          ],
+          [
+            23.125,
+            24.5
+          ],
+          [
+            23.5,
+            25.0
+          ]
+        ]
+      },
+      "title_only8808": {
+        "predictions": "DCCC",
+        "loss": [
+          3.375,
+          2.625,
+          3.0,
+          3.75
+        ],
+        "mean_loss": 3.1875,
+        "cd": [
+          [
+            24.875,
+            25.125
+          ],
+          [
+            26.125,
+            24.375
+          ],
+          [
+            26.0,
+            25.0
+          ],
+          [
+            25.375,
+            24.0
+          ]
+        ]
+      }
+    }
+  }
+}
