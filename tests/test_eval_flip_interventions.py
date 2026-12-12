@@ -11,6 +11,8 @@ import pytest
 from research.visual_memory.cloud_vlm import build_mcqa_prompt
 from research.visual_memory.eval_flip_interventions import (
     DEFAULT_SUBSET_JSON,
+    _compute_video_rope_position_ids,
+    _video_type_ids,
     build_cyclic_option_permutations,
     build_progressive_distractor_indices,
     build_temporal_segment_indices,
@@ -19,6 +21,20 @@ from research.visual_memory.eval_flip_interventions import (
     main,
     select_matched_k_random_indices,
 )
+
+
+def test_rebuilt_prompt_passes_required_rope_types():
+    def rope(input_ids, mm_token_type_ids):
+        assert mm_token_type_ids.shape == input_ids.shape
+        return mm_token_type_ids, None
+
+    for tokens in ([10, 99, 99, 11], [10, 99, 99, 12, 13]):
+        ids = np.array([tokens])
+        result = _compute_video_rope_position_ids(
+            rope, input_ids=ids, attention_mask=np.ones_like(ids),
+            video_grid_thw=None, mm_token_type_ids=_video_type_ids(ids, 99),
+        )
+        assert result.tolist() == [[0, 2, 2] + [0] * (len(tokens) - 3)]
 
 
 def test_build_cyclic_option_permutations_strips_prefixes():
