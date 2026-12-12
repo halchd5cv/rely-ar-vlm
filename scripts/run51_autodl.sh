@@ -7,7 +7,7 @@ dev="${MANIFEST_512F:-/root/autodl-tmp/datasets/videomme_unseen_long32_512f.json
 model="${MODEL_PATH:-/root/autodl-tmp/hf_cache/Qwen2.5-VL-7B-Instruct}"
 mkdir -p "$out"
 run_stage() {
-  python -u -m research.visual_memory.eval_run44 "$1" --manifest "$dev" +    --model-name "$model" --out-dir "$out/$1"
+  python -u -m research.visual_memory.eval_run44 "$1" --manifest "$dev" --model-name "$model" --out-dir "$out/$1"
   tar -czf "$out/$1.tar.gz" -C "$out" "$1"
   echo "$out/$1.tar.gz"
 }
