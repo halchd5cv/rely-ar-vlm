@@ -1,0 +1,25 @@
+{
+  "stage": "e12",
+  "commit": "057f7ad",
+  "model": "/root/autodl-tmp/hf_cache/Qwen2.5-VL-7B-Instruct",
+  "manifest_sha256": "c2b2bedc4ae9e17e65db36066e99688f8af88ae3f87d5f84d83b543a3a4174cd",
+  "transformers": "5.24.1",
+  "torch": "2.12.1+cu130",
+  "gpu": "NVIDIA RTX 6000D",
+  "regions": {},
+  "arms": [
+    "full",
+    "3800",
+    "7680",
+    "coverage",
+    "random0",
+    "random1",
+    "random2",
+    "random3",
+    "random4"
+  ],
+  "source_sha256": {
+    "eval_run44.py": "57140265295b78595cbe60112e46567d0618b276ee74a32ed82b1f3a8bd10a16",
+    "spatial_coverage.py": "20ba4bc87b9eb09d1449747bc1a2f3223eab5cca6fbaf570afe2775a162fcf1b"
+  }
+}
