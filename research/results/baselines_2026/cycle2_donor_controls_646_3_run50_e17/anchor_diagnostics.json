@@ -1,0 +1,482 @@
+[
+  {
+    "experiment": "e17",
+    "arm": "3800",
+    "video_id": "5iA7wZfxglE",
+    "question_id": "646-3",
+    "quadrant": "unknown",
+    "subgroup_128_512": "unknown",
+    "task_type": "Object Recognition",
+    "answer": "D",
+    "pred": "D",
+    "correct": 1,
+    "non_finite_logits": false,
+    "option_logits": {
+      "A": 21.125,
+      "B": 21.375,
+      "C": 22.375,
+      "D": 26.0
+    },
+    "option_entropy": 0.1549051252241636,
+    "gt_margin": 3.625,
+    "top12_gap": 3.625,
+    "shift": 0,
+    "original_answer": "D",
+    "kept_vis": 3800,
+    "index_sha256": "630221249ee4d26a4df4d3ea98364627ad63d7ad8d95cbae616569da85f4f7c2",
+    "position_sha256": "7ccbd912ef045312c6cb11e90e75415fad9503a45df0413e501ddb30dc776708",
+    "time_max": 57,
+    "marker": [
+      25,
+      25,
+      25
+    ],
+    "suffix": [
+      26,
+      26,
+      26
+    ],
+    "prefill_ms": 410.2863781154156,
+    "original_pred": "D"
+  },
+  {
+    "experiment": "e17",
+    "arm": "full_8808_8762",
+    "video_id": "5iA7wZfxglE",
+    "question_id": "646-3",
+    "quadrant": "unknown",
+    "subgroup_128_512": "unknown",
+    "task_type": "Object Recognition",
+    "answer": "D",
+    "pred": "D",
+    "correct": 1,
+    "non_finite_logits": false,
+    "option_logits": {
+      "A": 21.0,
+      "B": 21.375,
+      "C": 24.875,
+      "D": 25.25
+    },
+    "option_entropy": 0.5591908046388726,
+    "gt_margin": 0.375,
+    "top12_gap": 0.375,
+    "shift": 0,
+    "original_answer": "D",
+    "kept_vis": 3800,
+    "index_sha256": "630221249ee4d26a4df4d3ea98364627ad63d7ad8d95cbae616569da85f4f7c2",
+    "position_sha256": "7ccbd912ef045312c6cb11e90e75415fad9503a45df0413e501ddb30dc776708",
+    "time_max": 57,
+    "marker": [
+      25,
+      25,
+      25
+    ],
+    "suffix": [
+      26,
+      26,
+      26
+    ],
+    "prefill_ms": 407.59430825710297,
+    "original_pred": "D"
+  },
+  {
+    "experiment": "e17",
+    "arm": "equal_8808_8762",
+    "video_id": "5iA7wZfxglE",
+    "question_id": "646-3",
+    "quadrant": "unknown",
+    "subgroup_128_512": "unknown",
+    "task_type": "Object Recognition",
+    "answer": "D",
+    "pred": "D",
+    "correct": 1,
+    "non_finite_logits": false,
+    "option_logits": {
+      "A": 21.0,
+      "B": 21.5,
+      "C": 25.0,
+      "D": 25.25
+    },
+    "option_entropy": 0.5670199417169274,
+    "gt_margin": 0.25,
+    "top12_gap": 0.25,
+    "shift": 0,
+    "original_answer": "D",
+    "kept_vis": 3800,
+    "index_sha256": "630221249ee4d26a4df4d3ea98364627ad63d7ad8d95cbae616569da85f4f7c2",
+    "position_sha256": "7ccbd912ef045312c6cb11e90e75415fad9503a45df0413e501ddb30dc776708",
+    "time_max": 57,
+    "marker": [
+      25,
+      25,
+      25
+    ],
+    "suffix": [
+      26,
+      26,
+      26
+    ],
+    "prefill_ms": 408.1982709467411,
+    "original_pred": "D"
+  },
+  {
+    "experiment": "e17",
+    "arm": "3800",
+    "video_id": "5iA7wZfxglE",
+    "question_id": "646-3",
+    "quadrant": "unknown",
+    "subgroup_128_512": "unknown",
+    "task_type": "Object Recognition",
+    "answer": "A",
+    "pred": "A",
+    "correct": 1,
+    "non_finite_logits": false,
+    "option_logits": {
+      "A": 25.375,
+      "B": 22.25,
+      "C": 22.5,
+      "D": 24.5
+    },
+    "option_entropy": 0.6165267547022069,
+    "gt_margin": 0.875,
+    "top12_gap": 0.875,
+    "shift": 1,
+    "original_answer": "D",
+    "kept_vis": 3800,
+    "index_sha256": "630221249ee4d26a4df4d3ea98364627ad63d7ad8d95cbae616569da85f4f7c2",
+    "position_sha256": "7ccbd912ef045312c6cb11e90e75415fad9503a45df0413e501ddb30dc776708",
+    "time_max": 57,
+    "marker": [
+      25,
+      25,
+      25
+    ],
+    "suffix": [
+      26,
+      26,
+      26
+    ],
+    "prefill_ms": 408.96989963948727,
+    "original_pred": "D"
+  },
+  {
+    "experiment": "e17",
+    "arm": "full_8808_8762",
+    "video_id": "5iA7wZfxglE",
+    "question_id": "646-3",
+    "quadrant": "unknown",
+    "subgroup_128_512": "unknown",
+    "task_type": "Object Recognition",
+    "answer": "A",
+    "pred": "D",
+    "correct": 0,
+    "non_finite_logits": false,
+    "option_logits": {
+      "A": 24.25,
+      "B": 21.125,
+      "C": 21.375,
+      "D": 26.0
+    },
+    "option_entropy": 0.3603647693696703,
+    "gt_margin": -1.75,
+    "top12_gap": 1.75,
+    "shift": 1,
+    "original_answer": "D",
+    "kept_vis": 3800,
+    "index_sha256": "630221249ee4d26a4df4d3ea98364627ad63d7ad8d95cbae616569da85f4f7c2",
+    "position_sha256": "7ccbd912ef045312c6cb11e90e75415fad9503a45df0413e501ddb30dc776708",
+    "time_max": 57,
+    "marker": [
+      25,
+      25,
+      25
+    ],
+    "suffix": [
+      26,
+      26,
+      26
+    ],
+    "prefill_ms": 408.400883898139,
+    "original_pred": "C"
+  },
+  {
+    "experiment": "e17",
+    "arm": "equal_8808_8762",
+    "video_id": "5iA7wZfxglE",
+    "question_id": "646-3",
+    "quadrant": "unknown",
+    "subgroup_128_512": "unknown",
+    "task_type": "Object Recognition",
+    "answer": "A",
+    "pred": "D",
+    "correct": 0,
+    "non_finite_logits": false,
+    "option_logits": {
+      "A": 24.375,
+      "B": 21.25,
+      "C": 21.5,
+      "D": 26.125
+    },
+    "option_entropy": 0.3603647693696703,
+    "gt_margin": -1.75,
+    "top12_gap": 1.75,
+    "shift": 1,
+    "original_answer": "D",
+    "kept_vis": 3800,
+    "index_sha256": "630221249ee4d26a4df4d3ea98364627ad63d7ad8d95cbae616569da85f4f7c2",
+    "position_sha256": "7ccbd912ef045312c6cb11e90e75415fad9503a45df0413e501ddb30dc776708",
+    "time_max": 57,
+    "marker": [
+      25,
+      25,
+      25
+    ],
+    "suffix": [
+      26,
+      26,
+      26
+    ],
+    "prefill_ms": 408.0486577004194,
+    "original_pred": "C"
+  },
+  {
+    "experiment": "e17",
+    "arm": "3800",
+    "video_id": "5iA7wZfxglE",
+    "question_id": "646-3",
+    "quadrant": "unknown",
+    "subgroup_128_512": "unknown",
+    "task_type": "Object Recognition",
+    "answer": "B",
+    "pred": "B",
+    "correct": 1,
+    "non_finite_logits": false,
+    "option_logits": {
+      "A": 22.5,
+      "B": 24.5,
+      "C": 21.25,
+      "D": 22.0
+    },
+    "option_entropy": 0.5101599403630258,
+    "gt_margin": 2.0,
+    "top12_gap": 2.0,
+    "shift": 2,
+    "original_answer": "D",
+    "kept_vis": 3800,
+    "index_sha256": "630221249ee4d26a4df4d3ea98364627ad63d7ad8d95cbae616569da85f4f7c2",
+    "position_sha256": "7ccbd912ef045312c6cb11e90e75415fad9503a45df0413e501ddb30dc776708",
+    "time_max": 57,
+    "marker": [
+      25,
+      25,
+      25
+    ],
+    "suffix": [
+      26,
+      26,
+      26
+    ],
+    "prefill_ms": 407.8688994050026,
+    "original_pred": "D"
+  },
+  {
+    "experiment": "e17",
+    "arm": "full_8808_8762",
+    "video_id": "5iA7wZfxglE",
+    "question_id": "646-3",
+    "quadrant": "unknown",
+    "subgroup_128_512": "unknown",
+    "task_type": "Object Recognition",
+    "answer": "B",
+    "pred": "A",
+    "correct": 0,
+    "non_finite_logits": false,
+    "option_logits": {
+      "A": 26.0,
+      "B": 25.0,
+      "C": 22.375,
+      "D": 22.875
+    },
+    "option_entropy": 0.564042689250463,
+    "gt_margin": -1.0,
+    "top12_gap": 1.0,
+    "shift": 2,
+    "original_answer": "D",
+    "kept_vis": 3800,
+    "index_sha256": "630221249ee4d26a4df4d3ea98364627ad63d7ad8d95cbae616569da85f4f7c2",
+    "position_sha256": "7ccbd912ef045312c6cb11e90e75415fad9503a45df0413e501ddb30dc776708",
+    "time_max": 57,
+    "marker": [
+      25,
+      25,
+      25
+    ],
+    "suffix": [
+      26,
+      26,
+      26
+    ],
+    "prefill_ms": 408.4003996104002,
+    "original_pred": "C"
+  },
+  {
+    "experiment": "e17",
+    "arm": "equal_8808_8762",
+    "video_id": "5iA7wZfxglE",
+    "question_id": "646-3",
+    "quadrant": "unknown",
+    "subgroup_128_512": "unknown",
+    "task_type": "Object Recognition",
+    "answer": "B",
+    "pred": "A",
+    "correct": 0,
+    "non_finite_logits": false,
+    "option_logits": {
+      "A": 26.0,
+      "B": 25.0,
+      "C": 22.375,
+      "D": 22.875
+    },
+    "option_entropy": 0.564042689250463,
+    "gt_margin": -1.0,
+    "top12_gap": 1.0,
+    "shift": 2,
+    "original_answer": "D",
+    "kept_vis": 3800,
+    "index_sha256": "630221249ee4d26a4df4d3ea98364627ad63d7ad8d95cbae616569da85f4f7c2",
+    "position_sha256": "7ccbd912ef045312c6cb11e90e75415fad9503a45df0413e501ddb30dc776708",
+    "time_max": 57,
+    "marker": [
+      25,
+      25,
+      25
+    ],
+    "suffix": [
+      26,
+      26,
+      26
+    ],
+    "prefill_ms": 408.22815895080566,
+    "original_pred": "C"
+  },
+  {
+    "experiment": "e17",
+    "arm": "3800",
+    "video_id": "5iA7wZfxglE",
+    "question_id": "646-3",
+    "quadrant": "unknown",
+    "subgroup_128_512": "unknown",
+    "task_type": "Object Recognition",
+    "answer": "C",
+    "pred": "C",
+    "correct": 1,
+    "non_finite_logits": false,
+    "option_logits": {
+      "A": 21.375,
+      "B": 23.0,
+      "C": 25.375,
+      "D": 21.375
+    },
+    "option_entropy": 0.3225645105292965,
+    "gt_margin": 2.375,
+    "top12_gap": 2.375,
+    "shift": 3,
+    "original_answer": "D",
+    "kept_vis": 3800,
+    "index_sha256": "630221249ee4d26a4df4d3ea98364627ad63d7ad8d95cbae616569da85f4f7c2",
+    "position_sha256": "7ccbd912ef045312c6cb11e90e75415fad9503a45df0413e501ddb30dc776708",
+    "time_max": 57,
+    "marker": [
+      25,
+      25,
+      25
+    ],
+    "suffix": [
+      26,
+      26,
+      26
+    ],
+    "prefill_ms": 407.37111680209637,
+    "original_pred": "D"
+  },
+  {
+    "experiment": "e17",
+    "arm": "full_8808_8762",
+    "video_id": "5iA7wZfxglE",
+    "question_id": "646-3",
+    "quadrant": "unknown",
+    "subgroup_128_512": "unknown",
+    "task_type": "Object Recognition",
+    "answer": "C",
+    "pred": "B",
+    "correct": 0,
+    "non_finite_logits": false,
+    "option_logits": {
+      "A": 20.5,
+      "B": 25.375,
+      "C": 24.125,
+      "D": 20.5
+    },
+    "option_entropy": 0.42994013745691717,
+    "gt_margin": -1.25,
+    "top12_gap": 1.25,
+    "shift": 3,
+    "original_answer": "D",
+    "kept_vis": 3800,
+    "index_sha256": "630221249ee4d26a4df4d3ea98364627ad63d7ad8d95cbae616569da85f4f7c2",
+    "position_sha256": "7ccbd912ef045312c6cb11e90e75415fad9503a45df0413e501ddb30dc776708",
+    "time_max": 57,
+    "marker": [
+      25,
+      25,
+      25
+    ],
+    "suffix": [
+      26,
+      26,
+      26
+    ],
+    "prefill_ms": 407.38215669989586,
+    "original_pred": "C"
+  },
+  {
+    "experiment": "e17",
+    "arm": "equal_8808_8762",
+    "video_id": "5iA7wZfxglE",
+    "question_id": "646-3",
+    "quadrant": "unknown",
+    "subgroup_128_512": "unknown",
+    "task_type": "Object Recognition",
+    "answer": "C",
+    "pred": "B",
+    "correct": 0,
+    "non_finite_logits": false,
+    "option_logits": {
+      "A": 20.375,
+      "B": 25.25,
+      "C": 24.0,
+      "D": 20.375
+    },
+    "option_entropy": 0.42994013745691717,
+    "gt_margin": -1.25,
+    "top12_gap": 1.25,
+    "shift": 3,
+    "original_answer": "D",
+    "kept_vis": 3800,
+    "index_sha256": "630221249ee4d26a4df4d3ea98364627ad63d7ad8d95cbae616569da85f4f7c2",
+    "position_sha256": "7ccbd912ef045312c6cb11e90e75415fad9503a45df0413e501ddb30dc776708",
+    "time_max": 57,
+    "marker": [
+      25,
+      25,
+      25
+    ],
+    "suffix": [
+      26,
+      26,
+      26
+    ],
+    "prefill_ms": 408.4586873650551,
+    "original_pred": "C"
+  }
+]
