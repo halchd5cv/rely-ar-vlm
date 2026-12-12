@@ -1,0 +1,26 @@
+﻿video_id,question_id,quadrant,task_type,best_plus_0_correct_of_1,best_plus_1_correct_of_1,best_plus_3_correct_of_1,best_plus_7_correct_of_1,best_seg_compact_correct_of_1,cap_1900_correct_of_1,cap_3800_correct_of_1,cap_480_correct_of_1,cap_7680_correct_of_1,cap_950_correct_of_1,cap_full_correct_of_1,fixed_plus_0_correct_of_1,fixed_plus_1_correct_of_1,fixed_plus_3_correct_of_1,fixed_plus_7_correct_of_1,full512_ref_correct_of_1,grid_stride_1_correct_of_1,grid_stride_2_correct_of_1,grid_stride_4_correct_of_1,grid_stride_8_correct_of_1,matched_k_random_correct_of_5,matched_k_random_merge_correct_of_5,mismatched_video_correct_of_1,mrope_compact_cap1900_correct_of_1,mrope_sparse_cap1900_correct_of_1,opt_perm_cand1900_correct_of_4,opt_perm_full512_correct_of_4,pad_other_video_correct_of_1,pad_static_repeat_correct_of_1,random_plus_0_correct_of_1,random_plus_1_correct_of_1,random_plus_3_correct_of_1,random_plus_7_correct_of_1,seg_0_correct_of_1,seg_1_correct_of_1,seg_2_correct_of_1,seg_3_correct_of_1,seg_4_correct_of_1,seg_5_correct_of_1,seg_6_correct_of_1,seg_7_correct_of_1,text_only_correct_of_1
+0bwyCF0HteE,792-2,f0_c1,Action Reasoning,1,1,1,1,1,1,1,1,1,1,0,1,1,1,1,0,0,1,1,1,5,5,1,1,1,4,2,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1
+0iED5BojTMI,780-2,f0_c1,Object Recognition,1,1,1,1,1,1,1,0,1,0,0,0,0,0,1,0,0,0,1,1,2,2,0,1,1,4,1,1,1,0,0,0,1,0,0,0,0,1,0,0,0,0
+0iED5BojTMI,780-3,f1_c0,Information Synopsis,1,1,0,1,1,0,0,0,1,0,1,0,0,0,1,1,1,1,1,0,2,0,0,0,0,2,3,1,0,0,1,1,1,0,0,0,0,1,0,0,0,0
+0kRsiSdDFYg,884-1,f1_c0,Counting Problem,0,0,0,0,0,0,0,0,1,0,1,0,0,0,0,1,1,1,0,0,0,0,0,0,0,0,4,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0
+1NH5dJ9VRvU,730-1,f0_c1,Object Recognition,1,1,1,1,1,1,0,1,0,1,0,0,1,1,1,0,0,0,0,0,0,2,0,1,1,1,0,0,0,1,0,1,1,0,0,0,1,1,1,1,1,0
+1NH5dJ9VRvU,730-2,f0_c1,Information Synopsis,1,1,1,1,1,1,1,1,1,1,0,1,1,1,1,0,0,1,1,1,5,5,1,1,1,4,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0
+1O1TfTrEnss,895-2,f0_c1,Object Reasoning,1,1,1,1,1,1,1,1,1,1,0,1,1,1,1,0,0,1,1,1,5,5,0,1,1,4,2,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1
+1wzgMHrkrys,779-3,f0_c1,Information Synopsis,1,1,1,1,1,1,1,1,1,1,0,1,1,1,1,0,0,1,1,1,5,5,1,1,1,4,3,0,1,1,1,1,1,1,1,1,1,1,1,1,1,0
+2LDriAWltwM,883-1,f1_c0,Action Reasoning,1,1,1,1,1,0,0,0,1,0,1,1,1,1,1,1,1,1,0,0,1,0,1,0,0,0,4,1,1,1,1,1,1,1,0,1,1,0,0,1,1,0
+3HEYqZgC4ko,856-1,f0_c1,Action Recognition,1,1,1,1,1,1,1,0,1,0,0,0,0,0,1,0,0,0,0,0,1,2,0,1,1,3,2,0,1,0,0,0,1,0,0,1,0,0,0,0,0,0
+3HEYqZgC4ko,856-2,f1_c0,Action Recognition,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,1,1,0,0,0,0,0,0,0,0,0,4,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0
+3HEYqZgC4ko,856-3,f1_c0,Temporal Reasoning,1,0,0,1,1,0,1,0,1,0,1,0,0,1,1,1,1,1,1,1,0,0,0,0,0,2,4,0,0,1,0,0,1,0,1,0,0,0,0,0,0,0
+3MJNKd10kxM,822-1,f1_c0,Temporal Reasoning,0,1,0,1,0,0,0,0,0,0,1,0,1,0,1,1,1,0,0,0,0,0,0,0,0,1,3,1,0,0,0,0,1,0,0,0,0,0,0,0,0,0
+4IenX7OHumk,875-2,f0_c1,Action Reasoning,1,1,1,1,1,1,1,1,1,1,0,0,1,1,1,0,0,1,1,1,4,5,1,1,1,4,3,1,0,1,1,1,1,0,1,0,1,1,1,1,1,1
+5KlS-p5eYH8,900-3,f0_c1,Information Synopsis,1,1,1,1,1,1,1,1,1,1,0,0,1,1,1,0,0,0,0,0,1,2,0,1,1,4,1,0,0,1,1,1,1,0,1,0,1,0,1,0,1,1
+5LU_XY0z2ZY,621-1,f0_c1,Information Synopsis,1,1,1,1,1,1,1,0,0,1,0,1,1,1,1,0,0,0,1,1,5,5,0,1,1,1,3,0,0,0,0,1,1,1,0,0,1,1,1,1,1,0
+5LU_XY0z2ZY,621-3,f0_c1,Object Reasoning,1,1,1,1,1,1,1,1,1,1,0,0,0,1,1,0,0,1,1,1,5,5,0,1,1,4,2,1,1,0,0,1,1,0,0,0,1,1,1,1,0,0
+5WIdIs3A9Ok,877-1,f0_c1,Action Reasoning,1,1,1,1,1,1,1,1,1,1,0,1,1,1,1,0,0,0,1,1,5,5,1,1,1,4,0,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1
+5Z2_uRf7ckY,850-2,f0_c1,Object Recognition,1,1,1,1,1,1,1,1,1,1,0,1,1,1,1,0,0,0,1,1,5,5,1,1,1,4,0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,1
+74TEQfw6L60,657-1,f1_c0,Action Recognition,1,1,0,0,1,0,0,0,0,0,1,1,1,0,0,1,1,0,0,0,0,0,1,0,0,0,4,1,1,0,0,0,0,1,1,0,1,1,1,0,0,1
+74TEQfw6L60,657-3,f1_c0,Object Reasoning,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,1,1,0,0,0,0,0,0,0,0,0,2,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0
+7D-gxaie6UI,603-2,f0_c1,Object Recognition,1,1,1,1,1,1,1,1,0,1,0,1,1,1,1,0,0,0,1,1,5,5,0,1,1,4,0,0,0,1,1,1,1,1,1,1,1,1,1,0,0,0
+7MFKy7DJsCY,660-2,f1_c0,Object Reasoning,0,0,0,1,0,0,0,0,0,0,1,0,0,0,1,1,1,1,0,0,0,0,0,0,0,0,4,1,1,0,0,0,1,0,0,0,0,0,0,0,0,0
+7MFKy7DJsCY,660-3,f0_c1,Object Reasoning,1,1,1,1,1,1,1,1,1,1,0,1,1,1,1,0,0,1,1,1,5,5,1,1,1,4,0,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1
+7tLtu3QT2OI,776-3,f0_c1,OCR Problems,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,3,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
