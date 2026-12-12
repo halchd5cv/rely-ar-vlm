@@ -14,7 +14,7 @@ from research.visual_memory.spatial_coverage import coverage_report, coverage_sw
 from research.visual_memory import replaceability
 from research.visual_memory import donor_controls
 from research.visual_memory import temporal_localization as temporal
-from research.visual_memory import replay_title
+from research.visual_memory import replay_title, title_controls
 
 TARGETS = {"883-1": "2LDriAWltwM", "700-2": "1NYQf_OXDqI", "779-2": "1wzgMHrkrys"}
 AXES = {"orig": (), "T": (0,), "H": (1,), "W": (2,), "HW": (1, 2), "THW": (0, 1, 2)}
@@ -171,7 +171,7 @@ def evaluate(items, model, processor, sub, stage, regions, option_ids, audit):
                 banks, details = replay_title.replay(kept, merged)
             else:
                 banks, details = replay_title.occlude(items, model, processor, sub, kept, merged,
-                                                      encode_video, base, audit.parent)
+                                                      encode_video, base, audit.parent, stage)
             swaps = {}
         elif stage == "e17":
             del banks["full"]
@@ -238,7 +238,9 @@ def evaluate(items, model, processor, sub, stage, regions, option_ids, audit):
                 np.savez_compressed(audit, positions=raw, slots=slots, grid=grid.cpu().numpy(),
                                     **(details if stage in ("e13", *LOCALIZATION, *replay_title.STAGES) else {}),
                                     **{k: np.sort(v[0]) for k, v in banks.items()})
-            if stage == "e17":
+            if stage == "e19":
+                inputs = title_controls.variants(banks)
+            elif stage == "e17":
                 inputs = donor_controls.variants(kept, merged, edits)
             elif stage == "e16":
                 inputs = temporal.subset_variants(banks, details)

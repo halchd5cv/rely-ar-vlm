@@ -6,7 +6,7 @@ import sys
 
 import numpy as np
 
-from research.visual_memory import donor_controls as dc, replaceability
+from research.visual_memory import donor_controls as dc, replaceability, title_controls
 
 
 # E16 and E17 per-arm SHA256 over shift, retained indices, positions and logits.
@@ -22,12 +22,12 @@ FRAME_HASH = {292: "8b35e5bb2e1b6c140490683b3017f3b8084c3801e01bfa8701a6799372f8
 BOXES = {"title": (292, (27, 121, 253, 140)), "background": (292, (27, 19, 253, 38)),
          "adjacent": (293, (27, 121, 253, 140)), "ending": (292, (224, 121, 252, 140)),
          "ending_bg": (292, (224, 19, 252, 38)), "ending_adj": (293, (224, 121, 252, 140))}
-STAGES = {"e17r": [*REF, *(a+"_repeat" for a in REF)],
+STAGES = {"e19": title_controls.ARMS, "e17r": [*REF, *(a+"_repeat" for a in REF)],
           "e18": ["3800", "sham", *BOXES, "title_restore8808", "title_only8808"]}
 
 
 def provenance():
-    files = ("eval_run44.py", "replay_title.py", "replaceability.py", "donor_controls.py",
+    files = ("eval_run44.py", "replay_title.py", "title_controls.py", "replaceability.py", "donor_controls.py",
              "eval_position_controls.py", "eval_flip_interventions.py", "eval_native_videos.py")
     return dict(command=sys.argv, numpy=np.__version__, source_sha256={
         name: hashlib.sha256(Path(__file__).with_name(name).read_bytes()).hexdigest() for name in files})
@@ -78,16 +78,21 @@ def make_masks(paths, out):
         im.save(out / (name+".png"))
 
 
-def occlude(items, model, processor, sub, kept, merged, encode, base, out):
+def occlude(items, model, processor, sub, kept, merged, encode, base, out, stage="e18"):
     import torch
     paths = items[0]["frame_paths"]
-    make_masks(paths, out)
+    if stage == "e19":
+        title_controls.make_controls(paths[292], out, FRAME_HASH[292])
+        boxes = {name: BOXES["title"] for name in title_controls.IMAGES}
+    else:
+        make_masks(paths, out)
+        boxes = {"sham": BOXES["title"], **BOXES}
     ids = torch.as_tensor(kept, device=merged.device, dtype=torch.long)
     banks = {"3800": (kept, merged)}
-    audit = {"relative_slots": kept, "boxes": np.array([[f, *rect] for f, rect in BOXES.values()]),
-             "mask_names": list(BOXES)}
-    for name in ("sham", *BOXES):
-        frame = 292 if name == "sham" else BOXES[name][0]
+    recorded = boxes if stage == "e19" else BOXES
+    audit = {"relative_slots": kept, "boxes": np.array([[f, *rect] for f, rect in recorded.values()]),
+             "mask_names": list(recorded)}
+    for name, (frame, _) in boxes.items():
         masked = list(paths)
         masked[frame] = str(out / (name+".png"))
         feats, grid, _ = encode([dict(items[0], frame_paths=masked)], model, processor, sub)
@@ -100,6 +105,8 @@ def occlude(items, model, processor, sub, kept, merged, encode, base, out):
         original = merged[ids].float()
         audit[name+"_relative"] = ((changed[ids].float()-original).norm(dim=1) /
                                     original.norm(dim=1)).cpu().numpy()
+    if stage == "e19":
+        return banks, audit
     # Rescue and transplant only the merged 8808 row, with all other rows fixed.
     title = banks["title"][1]
     for name, start, donor in (("title_restore8808", title, merged), ("title_only8808", merged, title)):
@@ -118,7 +125,7 @@ def analyze(rows, stage, path):
     groups = {a: sorted([r for r in rows if r["arm"] == a], key=lambda r: r["shift"])
               for a in STAGES[stage]}
     hashes = {a: fingerprint(trials) for a, trials in groups.items()}
-    if stage == "e18":
+    if stage in ("e18", "e19"):
         baseline = np.array([r["gt_margin"] for r in groups["3800"]])
         cells = {}
         for a, trials in groups.items():
@@ -127,7 +134,12 @@ def analyze(rows, stage, path):
                             loss=loss.tolist(), mean_loss=float(loss.mean()),
                             cd=[[r["option_logits"]["ABCD"[(j+s) % 4]] for j in (2, 3)]
                                 for s, r in enumerate(trials)])
-        return dict(baseline_exact=hashes["3800"] == BASE, sham_exact=hashes["sham"] == BASE, cells=cells)
+        report = dict(baseline_exact=hashes["3800"] == BASE, sham_exact=hashes["sham"] == BASE, cells=cells)
+        if stage == "e19":
+            report.update(title_exact=hashes["title"] == title_controls.TITLE_HASH,
+                          restore_exact=hashes["restore_8808"] == title_controls.RESTORE_HASH,
+                          **title_controls.compare(cells))
+        return report
     exact = {a: hashes[a] == h for a, h in REF.items()}
     stable = {a: hashes[a] == hashes[a+"_repeat"] for a in REF}
     diffs = {}
