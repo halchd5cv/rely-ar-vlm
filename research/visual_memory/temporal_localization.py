@@ -1,4 +1,4 @@
-"""E14: paired local replacement and rescue within the intact E13 context."""
+"""E14 and E15: paired local replacement and rescue within the intact context."""
 import hashlib
 import json
 
@@ -13,12 +13,14 @@ REFERENCES = {
     "857-3": "8d5d5d64a74506e0912fa8c63d052d84679fa952c5230332e1da14f075ccc512",
 }
 ANCHORS = ("3800", "rare", "matched")
+# E14 video_03: original and both only_4 arms, renamed as the E15 anchors.
+FINE_REFERENCE = {"646-3": "a0b67b29bd6a3bfd1db1a6da18ed531034837e1bbe2e76690ea7d9ef216ea2a9"}
 ARMS = [*ANCHORS, *(f"{a}_{mode}_{i}" for a in ANCHORS[1:]
                     for mode in ("only", "restore") for i in range(8))]
 
 
-def variants(banks, details, area):
-    """Yield one dense tensor at a time. Each segment spans 32 two-frame grids."""
+def variants(banks, details, area, fine=False):
+    """Yield one dense tensor at a time. Fine banks already restrict edits to grids 128–159."""
     for name in ANCHORS:
         yield name, banks[name]
     kept, original = banks["3800"]
@@ -26,23 +28,25 @@ def variants(banks, details, area):
         changed = banks[arm][1]
         slots = details[arm + "_slots"]
         for i in range(8):
-            local = slots[slots // (32 * area) == i]
+            segment = (slots // area - 128) // 4 if fine else slots // (32 * area)
+            local = slots[segment == i]
             for mode, start, donor in (("only", original, changed), ("restore", changed, original)):
                 values = start.clone()
                 values[local.tolist()] = donor[local.tolist()]
                 yield f"{arm}_{mode}_{i}", (kept, values)
 
 
-def verify_anchors(rows):
+def verify_anchors(rows, fine=False):
     anchors = sorted((r["arm"], r["shift"], r["index_sha256"], r["position_sha256"], r["option_logits"])
                      for r in rows if r["arm"] in ANCHORS)
-    if hashlib.sha256(json.dumps(anchors, sort_keys=True).encode()).hexdigest() != REFERENCES[rows[0]["question_id"]]:
-        raise ValueError("E14 anchors differ from E13; inspect logits and position/index hashes")
+    refs = FINE_REFERENCE if fine else REFERENCES
+    if hashlib.sha256(json.dumps(anchors, sort_keys=True).encode()).hexdigest() != refs[rows[0]["question_id"]]:
+        raise ValueError("Anchors differ from the preceding run; inspect logits and position/index hashes")
 
 
-def localize(rows):
+def localize(rows, fine=False):
     result = {}
-    for q in REFERENCES:
+    for q in (FINE_REFERENCE if fine else REFERENCES):
         case = {(r["arm"], r["shift"]): r["gt_margin"] for r in rows if r["question_id"] == q}
         def margins(arm):
             return np.array([case[arm, s] for s in range(4)])
@@ -50,7 +54,7 @@ def localize(rows):
         original = margins("3800")
         result[q] = []
         for i in range(8):
-            entry = {"sampled_frames": [64*i, 64*i+63]}
+            entry = {"sampled_frames": [256+8*i, 263+8*i] if fine else [64*i, 64*i+63]}
             for arm in ANCHORS[1:]:
                 # Positive means replacement hurts. Reverse the sign for beneficial cases.
                 only = original - margins(f"{arm}_only_{i}")
@@ -65,3 +69,50 @@ def localize(rows):
                                   and entry["rare"]["total"] * entry["matched"]["total"] > 0)
             result[q].append(entry)
     return result
+
+
+def restrict_to_parent(slots, values, hw):
+    if tuple(hw) != (6, 10):
+        raise ValueError("Expected the E14 6x10 grid")
+    mask = slots // (32 * 60) == 4
+    return slots[mask], values[mask]
+
+
+def review_pairs(details):
+    slots = details["rare_slots"]
+    donors = dict(zip(details["source"], details["donor"]))
+    pairs = np.array([(s, donors[s]) for s in slots], dtype="<i8")
+    if (not np.array_equal(slots, details["matched_slots"]) or
+            hashlib.sha256(pairs.tobytes()).hexdigest() !=
+            "eacafb3874e7dc87eb421177796352cf2201b0b8daafd223f7419d65e45d825a"):
+        raise ValueError("Target or donor differs from E14 video_03")
+    return {int(s // 60): (int(s), int(d)) for s, d in pairs}
+
+
+def export_review(frame_paths, details, out):
+    """One sheet per child window. Both sampled frames share the same merged grid."""
+    from PIL import Image, ImageDraw
+    pairs = review_pairs(details)
+    with Image.open(frame_paths[256]) as im:
+        w, h = im.size
+    for first in range(256, 320, 8):
+        sheet = Image.new("RGB", (2*w+8, 8*(h+24)), "#111827")
+        draw = ImageDraw.Draw(sheet)
+        for frame in range(first, first+8):
+            y = (frame-first)*(h+24)
+            with Image.open(frame_paths[frame]) as im:
+                if im.size != (w, h):
+                    raise ValueError("Inconsistent frame sizes")
+                sheet.paste(im, (0, y+22))
+                sheet.paste(im, (w+8, y+22))
+            draw.text((4, y+3), f"Frame {frame}   Original", fill="white")
+            if frame//2 not in pairs:
+                draw.text((w+12, y+3), "No replacement", fill="white")
+                continue
+            for slot, label, color, offset in zip(pairs[frame//2], ("Target", "Donor"),
+                                                   ("#ff7043", "#25e6ff"), (0, w//2)):
+                row, col = divmod(slot % 60, 10)
+                draw.text((w+12+offset, y+3), f"{label} {slot}", fill=color)
+                draw.rectangle((w+8+col*w//10, y+22+row*h//6,
+                                w+7+(col+1)*w//10, y+21+(row+1)*h//6), outline=color, width=2)
+        sheet.save(out / f"frames_{first}_{first+7}.png")

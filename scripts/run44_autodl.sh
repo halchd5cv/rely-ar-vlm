@@ -17,6 +17,10 @@ run_stage() {
 }
 stage="${1:-e9}"
 case "$stage" in
+  e15)
+    out="${OUT_DIR:-/root/autodl-tmp/outputs/run48}"
+    mkdir -p "$out"
+    run_stage e15 "$dev" e15 ;;
   e14)
     out="${OUT_DIR:-/root/autodl-tmp/outputs/run47}"
     mkdir -p "$out"
@@ -59,5 +63,5 @@ PY
     for n in 256 384; do
       run_stage e10 "$data/run44_unseen_${n}f.jsonl" "e10_${n}f"
     done ;;
-  *) echo "Usage: bash scripts/run44_autodl.sh e9|e10|preview|e11|e11m|e12|e13|e14" >&2; exit 2 ;;
+  *) echo "Usage: bash scripts/run44_autodl.sh e9|e10|preview|e11|e11m|e12|e13|e14|e15" >&2; exit 2 ;;
 esac

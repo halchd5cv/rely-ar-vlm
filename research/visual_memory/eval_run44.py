@@ -18,7 +18,8 @@ TARGETS = {"883-1": "2LDriAWltwM", "700-2": "1NYQf_OXDqI", "779-2": "1wzgMHrkrys
 AXES = {"orig": (), "T": (0,), "H": (1,), "W": (2,), "HW": (1, 2), "THW": (0, 1, 2)}
 RANDOM = RANDOM_ARMS
 MATCHED = [(f"region{i}", f"outside{i}") for i in range(5)]
-EVIDENCE = ("e11", "e11m", "e12", "e13", "e14")
+LOCALIZATION = ("e14", "e15")
+EVIDENCE = ("e11", "e11m", "e12", "e13", *LOCALIZATION)
 HISTORY = ROOT.parents[1] / "data/manifests/excluded_history_videos.jsonl"
 BLIND = ROOT / "blind_long_512f_run39/manifests/videomme_blind_long_512f_run39.jsonl"
 
@@ -161,14 +162,16 @@ def evaluate(items, model, processor, sub, stage, regions, option_ids, audit):
             raise ValueError("Expected 512 sampled frames paired into 256 grids")
         if stage in ("e11", "e11m"):
             evidence = evidence_indices(regions[items[0]["question_id"]], hw)
-        if stage in ("e13", "e14"):
+        if stage in ("e13", *LOCALIZATION):
             del banks["full"]
             idx = torch.as_tensor(kept, device=merged.device, dtype=torch.long)
             edits, details = replaceability.interventions(
                 kept, merged[idx].float().cpu().numpy(), hw[0]*hw[1])
             for arm, (slots, values) in edits.items():
-                if stage == "e14" and arm not in temporal.ANCHORS:
+                if stage in LOCALIZATION and arm not in temporal.ANCHORS:
                     continue
+                if stage == "e15":
+                    slots, values = temporal.restrict_to_parent(slots, values, hw)
                 ids = torch.as_tensor(slots, device=merged.device, dtype=torch.long)
                 changed = merged.clone()
                 changed[ids] = torch.as_tensor(values, device=merged.device, dtype=merged.dtype)
@@ -215,9 +218,10 @@ def evaluate(items, model, processor, sub, stage, regions, option_ids, audit):
             variants = positions(raw, visual, stage)
             if item is items[0] and perm["shift"] == 0:
                 np.savez_compressed(audit, positions=raw, slots=slots, grid=grid.cpu().numpy(),
-                                    **(details if stage in ("e13", "e14") else {}),
+                                    **(details if stage in ("e13", *LOCALIZATION) else {}),
                                     **{k: np.sort(v[0]) for k, v in banks.items()})
-            inputs = temporal.variants(banks, details, hw[0]*hw[1]) if stage == "e14" else banks.items()
+            inputs = (temporal.variants(banks, details, hw[0]*hw[1], fine=stage == "e15")
+                      if stage in LOCALIZATION else banks.items())
             for name, (idx, features) in inputs:
                 keep = ~visual
                 keep[slots[idx]] = True
@@ -268,12 +272,13 @@ def main():
     groups = heldout(args.manifest) if stage == "e10" else load_dev32(args.manifest)
     out.mkdir(parents=True, exist_ok=True)
     regions = {}
-    if stage == "e14":
-        groups = {v: [x for x in items if x["question_id"] in temporal.REFERENCES]
+    if stage in LOCALIZATION:
+        refs = temporal.FINE_REFERENCE if stage == "e15" else temporal.REFERENCES
+        groups = {v: [x for x in items if x["question_id"] in refs]
                   for v, items in groups.items()}
         groups = {v: items for v, items in groups.items() if items}
-        if len(groups) != 4 or any(len(items) != 1 for items in groups.values()):
-            raise ValueError("Expected the four E13 cases")
+        if len(groups) != len(refs) or any(len(items) != 1 for items in groups.values()):
+            raise ValueError("Missing localization cases")
         arms, pairs = temporal.ARMS, []
     elif stage in ("e12", "e13"):
         groups = {v: items for v, items in groups.items() if v not in TARGETS.values()}
@@ -316,11 +321,11 @@ def main():
     if stage != "e10" and meta["manifest_sha256"] != "c2b2bedc4ae9e17e65db36066e99688f8af88ae3f87d5f84d83b543a3a4174cd":
         raise ValueError("Expected Run 42 dev32 manifest")
     config = out / "run.json"
-    if stage in ("e12", "e13", "e14"):
+    if stage in ("e12", "e13", *LOCALIZATION):
         helper = "spatial_coverage.py" if stage == "e12" else "replaceability.py"
         meta["source_sha256"] = {p.name: hashlib.sha256(p.read_bytes()).hexdigest()
                                  for p in (Path(__file__), Path(__file__).with_name(helper))}
-        if stage == "e14":
+        if stage in LOCALIZATION:
             p = Path(temporal.__file__)
             meta["source_sha256"][p.name] = hashlib.sha256(p.read_bytes()).hexdigest()
     if config.exists() and json.loads(config.read_text()) != meta:
@@ -340,8 +345,11 @@ def main():
             else:
                 batch = list(evaluate(groups[vid], model, processor, sub, stage, regions, opts, path.with_suffix(".npz")))
             summarize(batch, [k for k in keys if k[0] == vid], arms=arms, comparisons=[])
-            if stage == "e14":
-                temporal.verify_anchors(batch)
+            if stage in LOCALIZATION:
+                temporal.verify_anchors(batch, fine=stage == "e15")
+            if stage == "e15":
+                with np.load(path.with_suffix(".npz")) as details:
+                    temporal.export_review(groups[vid][0]["frame_paths"], details, out)
             if not path.exists():
                 tmp = path.with_suffix(".tmp")
                 tmp.write_text("".join(json.dumps(x)+"\n" for x in batch))
@@ -349,8 +357,8 @@ def main():
             rows.extend(batch)
             print(f"[{i}/{len(groups)}] {vid} {len(rows)}/{len(keys)*len(arms)*4}", flush=True)
     report = summarize(rows, keys, arms=arms, comparisons=pairs)
-    if stage == "e14":
-        report["windows"] = temporal.localize(rows)
+    if stage in LOCALIZATION:
+        report["windows"] = temporal.localize(rows, fine=stage == "e15")
     if stage == "e13":
         report["replaceability"] = replaceability.effects(rows)
     if stage == "e12":
