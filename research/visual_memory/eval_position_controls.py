@@ -93,8 +93,9 @@ def references():
     return refs
 
 
-def summarize(rows, keys, run43=False):
-    arms = RUN43_ARMS if run43 else ARMS
+def summarize(rows, keys, run43=False, *, arms=None, comparisons=None):
+    if arms is None:
+        arms = RUN43_ARMS if run43 else ARMS
     paired = defaultdict(dict)
     for x in rows:
         key = (x["video_id"], x["question_id"])
@@ -122,7 +123,7 @@ def summarize(rows, keys, run43=False):
     if run43:
         comparisons = [(a, a[0] + "1") for a in arms if not a.endswith("1")]
         comparisons.extend((b + "3", b + "text") for b in "AB")
-    else:
+    elif comparisons is None:
         comparisons = [(b + l, b + r) for b in "AB" for l, r in ("21", "31", "41", "42", "43")]
     effects = {}
     for a, b in comparisons:
@@ -139,7 +140,7 @@ def summarize(rows, keys, run43=False):
     return {"questions": len(paired), "videos": len(vids), "arms": result, "paired": contrasts}
 
 
-def evaluate_video(items, model, processor, sub, tid, option_ids, audit_path, run43=False):
+def encode_video(items, model, processor, sub):
     import torch
     from PIL import Image
 
@@ -158,6 +159,14 @@ def evaluate_video(items, model, processor, sub, tid, option_ids, audit_path, ru
     features = base._unwrap_visual_features(encoded).to(
         device=model.device, dtype=torch.bfloat16)
     del px, encoded
+    return features, grid, inputs.get("second_per_grid_ts")
+
+
+def evaluate_video(items, model, processor, sub, tid, option_ids, audit_path, run43=False):
+    import torch
+
+    first = items[0]
+    features, grid, seconds = encode_video(items, model, processor, sub)
     n = len(features)
     budgets = {"A": (np.arange(n), features)}
     for prefix in ("BCD" if run43 else "B"):
@@ -177,7 +186,7 @@ def evaluate_video(items, model, processor, sub, tid, option_ids, audit_path, ru
                 total_vis=n, device=model.device)
             pos = base._compute_video_rope_position_ids(
                 sub["get_rope_index"], input_ids=ids, attention_mask=torch.ones_like(ids),
-                video_grid_thw=grid, second_per_grid_ts=inputs.get("second_per_grid_ts"),
+                video_grid_thw=grid, second_per_grid_ts=seconds,
                 mm_token_type_ids=base._video_type_ids(ids, tid))
             raw = pos.detach().cpu().numpy()
             visual = (ids[0] == tid).cpu().numpy()
