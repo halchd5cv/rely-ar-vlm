@@ -1,0 +1,305 @@
+{
+  "questions": 96,
+  "videos": 32,
+  "arms": {
+    "A1": {
+      "original_correct": 45,
+      "stable_questions": 60,
+      "mean_accuracy": 0.5208333333333333
+    },
+    "A3": {
+      "original_correct": 62,
+      "stable_questions": 69,
+      "mean_accuracy": 0.609375
+    },
+    "B1": {
+      "original_correct": 52,
+      "stable_questions": 65,
+      "mean_accuracy": 0.5494791666666666
+    },
+    "B3": {
+      "original_correct": 52,
+      "stable_questions": 64,
+      "mean_accuracy": 0.5520833333333334
+    },
+    "C1": {
+      "original_correct": 52,
+      "stable_questions": 73,
+      "mean_accuracy": 0.5729166666666666
+    },
+    "C3": {
+      "original_correct": 54,
+      "stable_questions": 63,
+      "mean_accuracy": 0.5520833333333333
+    },
+    "D1": {
+      "original_correct": 53,
+      "stable_questions": 68,
+      "mean_accuracy": 0.5755208333333333
+    },
+    "D3": {
+      "original_correct": 57,
+      "stable_questions": 69,
+      "mean_accuracy": 0.6015625
+    },
+    "Ap33": {
+      "original_correct": 57,
+      "stable_questions": 74,
+      "mean_accuracy": 0.5833333333333333
+    },
+    "Ap41": {
+      "original_correct": 61,
+      "stable_questions": 77,
+      "mean_accuracy": 0.6197916666666666
+    },
+    "Ap50": {
+      "original_correct": 61,
+      "stable_questions": 71,
+      "mean_accuracy": 0.6197916666666666
+    },
+    "Ap66": {
+      "original_correct": 62,
+      "stable_questions": 68,
+      "mean_accuracy": 0.6145833333333333
+    },
+    "Ap90": {
+      "original_correct": 61,
+      "stable_questions": 69,
+      "mean_accuracy": 0.6067708333333333
+    },
+    "Ap122": {
+      "original_correct": 60,
+      "stable_questions": 67,
+      "mean_accuracy": 0.5989583333333334
+    },
+    "Atext": {
+      "original_correct": 62,
+      "stable_questions": 69,
+      "mean_accuracy": 0.6119791666666667
+    },
+    "Atime2": {
+      "original_correct": 54,
+      "stable_questions": 65,
+      "mean_accuracy": 0.5677083333333333
+    },
+    "Btext": {
+      "original_correct": 53,
+      "stable_questions": 66,
+      "mean_accuracy": 0.5494791666666666
+    },
+    "Btime2": {
+      "original_correct": 52,
+      "stable_questions": 65,
+      "mean_accuracy": 0.5416666666666667
+    }
+  },
+  "paired": {
+    "A3-A1": {
+      "delta": 0.08854166666666666,
+      "video_bootstrap_95": [
+        0.00774739583333333,
+        0.17447916666666666
+      ]
+    },
+    "B3-B1": {
+      "delta": 0.0026041666666666665,
+      "video_bootstrap_95": [
+        -0.018229166666666668,
+        0.0234375
+      ]
+    },
+    "C3-C1": {
+      "delta": -0.020833333333333336,
+      "video_bootstrap_95": [
+        -0.04947916666666666,
+        0.0026041666666666674
+      ]
+    },
+    "D3-D1": {
+      "delta": 0.026041666666666664,
+      "video_bootstrap_95": [
+        -0.02083333333333333,
+        0.0703125
+      ]
+    },
+    "Ap33-A1": {
+      "delta": 0.0625,
+      "video_bootstrap_95": [
+        0.0026041666666666696,
+        0.12239583333333331
+      ]
+    },
+    "Ap50-A1": {
+      "delta": 0.09895833333333334,
+      "video_bootstrap_95": [
+        0.0181640625,
+        0.18489583333333331
+      ]
+    },
+    "Ap66-A1": {
+      "delta": 0.09375,
+      "video_bootstrap_95": [
+        0.012955729166666666,
+        0.18229166666666666
+      ]
+    },
+    "Ap90-A1": {
+      "delta": 0.0859375,
+      "video_bootstrap_95": [
+        0.0026041666666666644,
+        0.171875
+      ]
+    },
+    "Ap122-A1": {
+      "delta": 0.07812499999999999,
+      "video_bootstrap_95": [
+        -0.005208333333333336,
+        0.1640625
+      ]
+    },
+    "Atext-A1": {
+      "delta": 0.09114583333333334,
+      "video_bootstrap_95": [
+        0.005208333333333343,
+        0.17708333333333331
+      ]
+    },
+    "Atime2-A1": {
+      "delta": 0.046875,
+      "video_bootstrap_95": [
+        -0.005208333333333334,
+        0.09635416666666666
+      ]
+    },
+    "Btext-B1": {
+      "delta": 8.673617379884035e-19,
+      "video_bootstrap_95": [
+        -0.020833333333333332,
+        0.018229166666666664
+      ]
+    },
+    "Btime2-B1": {
+      "delta": -0.007812499999999998,
+      "video_bootstrap_95": [
+        -0.033854166666666664,
+        0.015625
+      ]
+    },
+    "A3-Atext": {
+      "delta": -0.0026041666666666665,
+      "video_bootstrap_95": [
+        -0.010416666666666666,
+        0.005208333333333333
+      ]
+    },
+    "B3-Btext": {
+      "delta": 0.0026041666666666665,
+      "video_bootstrap_95": [
+        -0.013020833333333332,
+        0.015625
+      ]
+    },
+    "(A3-A1)-(B3-B1)": {
+      "delta": 0.0859375,
+      "video_bootstrap_95": [
+        0.007812499999999995,
+        0.16666666666666666
+      ]
+    },
+    "(A3-A1)-(C3-C1)": {
+      "delta": 0.109375,
+      "video_bootstrap_95": [
+        0.03645833333333333,
+        0.18489583333333331
+      ]
+    },
+    "(A3-A1)-(D3-D1)": {
+      "delta": 0.0625,
+      "video_bootstrap_95": [
+        0.002604166666666668,
+        0.11979166666666667
+      ]
+    }
+  },
+  "reference_differences": [],
+  "f0_c0": {
+    "A1": 0,
+    "A3": 7,
+    "B1": 0,
+    "B3": 2,
+    "C1": 1,
+    "C3": 2,
+    "D1": 2,
+    "D3": 3,
+    "Ap33": 3,
+    "Ap41": 4,
+    "Ap50": 5,
+    "Ap66": 6,
+    "Ap90": 7,
+    "Ap122": 6,
+    "Atext": 8,
+    "Atime2": 3,
+    "Btext": 2,
+    "Btime2": 1
+  },
+  "f0_c1": {
+    "A1": 0,
+    "A3": 15,
+    "B1": 16,
+    "B3": 16,
+    "C1": 14,
+    "C3": 15,
+    "D1": 12,
+    "D3": 15,
+    "Ap33": 12,
+    "Ap41": 16,
+    "Ap50": 15,
+    "Ap66": 15,
+    "Ap90": 13,
+    "Ap122": 13,
+    "Atext": 15,
+    "Atime2": 8,
+    "Btext": 16,
+    "Btime2": 16
+  },
+  "f1_c0": {
+    "A1": 9,
+    "A3": 5,
+    "B1": 0,
+    "B3": 0,
+    "C1": 1,
+    "C3": 2,
+    "D1": 4,
+    "D3": 3,
+    "Ap33": 6,
+    "Ap41": 5,
+    "Ap50": 5,
+    "Ap66": 5,
+    "Ap90": 5,
+    "Ap122": 5,
+    "Atext": 5,
+    "Atime2": 7,
+    "Btext": 0,
+    "Btime2": 1
+  },
+  "f1_c1": {
+    "A1": 36,
+    "A3": 35,
+    "B1": 36,
+    "B3": 34,
+    "C1": 36,
+    "C3": 35,
+    "D1": 35,
+    "D3": 36,
+    "Ap33": 36,
+    "Ap41": 36,
+    "Ap50": 36,
+    "Ap66": 36,
+    "Ap90": 36,
+    "Ap122": 36,
+    "Atext": 34,
+    "Atime2": 36,
+    "Btext": 35,
+    "Btime2": 34
+  }
+}
