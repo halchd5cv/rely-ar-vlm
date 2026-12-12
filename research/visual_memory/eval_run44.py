@@ -12,13 +12,14 @@ from research.visual_memory.eval_position_controls import (
 )
 from research.visual_memory.spatial_coverage import coverage_report, coverage_swaps, RANDOM_ARMS
 from research.visual_memory import replaceability
+from research.visual_memory import donor_controls
 from research.visual_memory import temporal_localization as temporal
 
 TARGETS = {"883-1": "2LDriAWltwM", "700-2": "1NYQf_OXDqI", "779-2": "1wzgMHrkrys"}
 AXES = {"orig": (), "T": (0,), "H": (1,), "W": (2,), "HW": (1, 2), "THW": (0, 1, 2)}
 RANDOM = RANDOM_ARMS
 MATCHED = [(f"region{i}", f"outside{i}") for i in range(5)]
-LOCALIZATION = ("e14", "e15", "e16")
+LOCALIZATION = ("e14", "e15", "e16", "e17")
 EVIDENCE = ("e11", "e11m", "e12", "e13", *LOCALIZATION)
 HISTORY = ROOT.parents[1] / "data/manifests/excluded_history_videos.jsonl"
 BLIND = ROOT / "blind_long_512f_run39/manifests/videomme_blind_long_512f_run39.jsonl"
@@ -162,7 +163,11 @@ def evaluate(items, model, processor, sub, stage, regions, option_ids, audit):
             raise ValueError("Expected 512 sampled frames paired into 256 grids")
         if stage in ("e11", "e11m"):
             evidence = evidence_indices(regions[items[0]["question_id"]], hw)
-        if stage in ("e13", *LOCALIZATION):
+        if stage == "e17":
+            del banks["full"]
+            edits, details = donor_controls.prepare(kept, merged, hw)
+            swaps = {}
+        elif stage in ("e13", *LOCALIZATION):
             del banks["full"]
             idx = torch.as_tensor(kept, device=merged.device, dtype=torch.long)
             edits, details = replaceability.interventions(
@@ -223,7 +228,9 @@ def evaluate(items, model, processor, sub, stage, regions, option_ids, audit):
                 np.savez_compressed(audit, positions=raw, slots=slots, grid=grid.cpu().numpy(),
                                     **(details if stage in ("e13", *LOCALIZATION) else {}),
                                     **{k: np.sort(v[0]) for k, v in banks.items()})
-            if stage == "e16":
+            if stage == "e17":
+                inputs = donor_controls.variants(kept, merged, edits)
+            elif stage == "e16":
                 inputs = temporal.subset_variants(banks, details)
             elif stage in LOCALIZATION:
                 inputs = temporal.variants(banks, details, hw[0]*hw[1], fine=stage == "e15")
@@ -281,13 +288,13 @@ def main():
     regions = {}
     if stage in LOCALIZATION:
         refs = {"e14": temporal.REFERENCES, "e15": temporal.FINE_REFERENCE,
-                "e16": temporal.SLOT_REFERENCE}[stage]
+                "e16": temporal.SLOT_REFERENCE, "e17": {"646-3"}}[stage]
         groups = {v: [x for x in items if x["question_id"] in refs]
                   for v, items in groups.items()}
         groups = {v: items for v, items in groups.items() if items}
         if len(groups) != len(refs) or any(len(items) != 1 for items in groups.values()):
             raise ValueError("Missing localization cases")
-        arms = temporal.SUBSET_ARMS if stage == "e16" else temporal.ARMS
+        arms = {"e16": temporal.SUBSET_ARMS, "e17": donor_controls.ARMS}.get(stage, temporal.ARMS)
         pairs = []
     elif stage in ("e12", "e13"):
         groups = {v: items for v, items in groups.items() if v not in TARGETS.values()}
@@ -335,7 +342,7 @@ def main():
         meta["source_sha256"] = {p.name: hashlib.sha256(p.read_bytes()).hexdigest()
                                  for p in (Path(__file__), Path(__file__).with_name(helper))}
         if stage in LOCALIZATION:
-            p = Path(temporal.__file__)
+            p = Path(donor_controls.__file__ if stage == "e17" else temporal.__file__)
             meta["source_sha256"][p.name] = hashlib.sha256(p.read_bytes()).hexdigest()
     if config.exists() and json.loads(config.read_text()) != meta:
         raise ValueError("Changed configuration; use a fresh output directory")
@@ -354,7 +361,9 @@ def main():
             else:
                 batch = list(evaluate(groups[vid], model, processor, sub, stage, regions, opts, path.with_suffix(".npz")))
             summarize(batch, [k for k in keys if k[0] == vid], arms=arms, comparisons=[])
-            if stage in LOCALIZATION:
+            if stage == "e17":
+                donor_controls.verify(batch)
+            elif stage in LOCALIZATION:
                 temporal.verify_anchors(batch, fine=stage == "e15", subsets=stage == "e16")
             if stage == "e15":
                 with np.load(path.with_suffix(".npz")) as details:
@@ -366,7 +375,9 @@ def main():
             rows.extend(batch)
             print(f"[{i}/{len(groups)}] {vid} {len(rows)}/{len(keys)*len(arms)*4}", flush=True)
     report = summarize(rows, keys, arms=arms, comparisons=pairs)
-    if stage == "e16":
+    if stage == "e17":
+        report["donor_controls"] = donor_controls.report(rows)
+    elif stage == "e16":
         report["subsets"] = temporal.subset_report(rows)
     elif stage in LOCALIZATION:
         report["windows"] = temporal.localize(rows, fine=stage == "e15")
