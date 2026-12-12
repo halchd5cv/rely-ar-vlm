@@ -1,0 +1,159 @@
+{
+  "questions": 96,
+  "videos": 32,
+  "arms": {
+    "A1": {
+      "original_correct": 45,
+      "stable_questions": 60,
+      "mean_accuracy": 0.5208333333333333
+    },
+    "A2": {
+      "original_correct": 45,
+      "stable_questions": 60,
+      "mean_accuracy": 0.5208333333333333
+    },
+    "A3": {
+      "original_correct": 62,
+      "stable_questions": 69,
+      "mean_accuracy": 0.609375
+    },
+    "A4": {
+      "original_correct": 62,
+      "stable_questions": 69,
+      "mean_accuracy": 0.609375
+    },
+    "B1": {
+      "original_correct": 52,
+      "stable_questions": 65,
+      "mean_accuracy": 0.5494791666666666
+    },
+    "B2": {
+      "original_correct": 52,
+      "stable_questions": 65,
+      "mean_accuracy": 0.5494791666666666
+    },
+    "B3": {
+      "original_correct": 52,
+      "stable_questions": 64,
+      "mean_accuracy": 0.5520833333333334
+    },
+    "B4": {
+      "original_correct": 52,
+      "stable_questions": 64,
+      "mean_accuracy": 0.5520833333333334
+    }
+  },
+  "paired": {
+    "A2-A1": {
+      "delta": 0.0,
+      "video_bootstrap_95": [
+        0.0,
+        0.0
+      ]
+    },
+    "A3-A1": {
+      "delta": 0.08854166666666666,
+      "video_bootstrap_95": [
+        0.00774739583333333,
+        0.17447916666666666
+      ]
+    },
+    "A4-A1": {
+      "delta": 0.08854166666666666,
+      "video_bootstrap_95": [
+        0.00774739583333333,
+        0.17447916666666666
+      ]
+    },
+    "A4-A2": {
+      "delta": 0.08854166666666666,
+      "video_bootstrap_95": [
+        0.00774739583333333,
+        0.17447916666666666
+      ]
+    },
+    "A4-A3": {
+      "delta": 0.0,
+      "video_bootstrap_95": [
+        0.0,
+        0.0
+      ]
+    },
+    "B2-B1": {
+      "delta": 0.0,
+      "video_bootstrap_95": [
+        0.0,
+        0.0
+      ]
+    },
+    "B3-B1": {
+      "delta": 0.0026041666666666665,
+      "video_bootstrap_95": [
+        -0.018229166666666668,
+        0.0234375
+      ]
+    },
+    "B4-B1": {
+      "delta": 0.0026041666666666665,
+      "video_bootstrap_95": [
+        -0.018229166666666668,
+        0.0234375
+      ]
+    },
+    "B4-B2": {
+      "delta": 0.0026041666666666665,
+      "video_bootstrap_95": [
+        -0.018229166666666668,
+        0.0234375
+      ]
+    },
+    "B4-B3": {
+      "delta": 0.0,
+      "video_bootstrap_95": [
+        0.0,
+        0.0
+      ]
+    }
+  },
+  "reference_differences": [],
+  "f0_c0": {
+    "A1": 0,
+    "A2": 0,
+    "A3": 7,
+    "A4": 7,
+    "B1": 0,
+    "B2": 0,
+    "B3": 2,
+    "B4": 2
+  },
+  "f0_c1": {
+    "A1": 0,
+    "A2": 0,
+    "A3": 15,
+    "A4": 15,
+    "B1": 16,
+    "B2": 16,
+    "B3": 16,
+    "B4": 16
+  },
+  "f1_c0": {
+    "A1": 9,
+    "A2": 9,
+    "A3": 5,
+    "A4": 5,
+    "B1": 0,
+    "B2": 0,
+    "B3": 0,
+    "B4": 0
+  },
+  "f1_c1": {
+    "A1": 36,
+    "A2": 36,
+    "A3": 35,
+    "A4": 35,
+    "B1": 36,
+    "B2": 36,
+    "B3": 34,
+    "B4": 34
+  }
+}
