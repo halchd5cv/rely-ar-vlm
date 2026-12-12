@@ -1,0 +1,94 @@
+{
+  "questions": 87,
+  "videos": 29,
+  "arms": {
+    "3800": {
+      "original_correct": 48,
+      "stable_questions": 67,
+      "mean_accuracy": 0.5919540229885057
+    },
+    "rare": {
+      "original_correct": 48,
+      "stable_questions": 67,
+      "mean_accuracy": 0.5862068965517241
+    },
+    "similar": {
+      "original_correct": 48,
+      "stable_questions": 66,
+      "mean_accuracy": 0.5919540229885057
+    },
+    "random": {
+      "original_correct": 47,
+      "stable_questions": 65,
+      "mean_accuracy": 0.5833333333333334
+    },
+    "matched": {
+      "original_correct": 48,
+      "stable_questions": 67,
+      "mean_accuracy": 0.5862068965517243
+    }
+  },
+  "paired": {},
+  "replaceability": {
+    "correct": {
+      "similar-rare": {
+        "delta": 0.0057471264367816004,
+        "video_bootstrap_95": [
+          -0.014367816091954033,
+          0.02873563218390804
+        ]
+      },
+      "3800-rare": {
+        "delta": 0.005747126436781604,
+        "video_bootstrap_95": [
+          -0.011494252873563223,
+          0.02586206896551724
+        ]
+      },
+      "random-rare": {
+        "delta": -0.002873563218390806,
+        "video_bootstrap_95": [
+          -0.02011494252873564,
+          0.02011494252873563
+        ]
+      },
+      "similar-matched": {
+        "delta": 0.005747126436781602,
+        "video_bootstrap_95": [
+          -0.014367816091954026,
+          0.028735632183908035
+        ]
+      }
+    },
+    "gt_margin": {
+      "similar-rare": {
+        "delta": 0.009339080459770105,
+        "video_bootstrap_95": [
+          -0.05495689655172415,
+          0.09339080459770112
+        ]
+      },
+      "3800-rare": {
+        "delta": 0.015445402298850566,
+        "video_bootstrap_95": [
+          -0.04346264367816091,
+          0.09339080459770113
+        ]
+      },
+      "random-rare": {
+        "delta": -0.011135057471264375,
+        "video_bootstrap_95": [
+          -0.08153735632183902,
+          0.07112068965517239
+        ]
+      },
+      "similar-matched": {
+        "delta": 0.01400862068965515,
+        "video_bootstrap_95": [
+          -0.04813218390804601,
+          0.09446839080459767
+        ]
+      }
+    }
+  }
+}
