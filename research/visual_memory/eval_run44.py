@@ -14,6 +14,8 @@ from research.visual_memory.eval_position_controls import (
 TARGETS = {"883-1": "2LDriAWltwM", "700-2": "1NYQf_OXDqI", "779-2": "1wzgMHrkrys"}
 AXES = {"orig": (), "T": (0,), "H": (1,), "W": (2,), "HW": (1, 2), "THW": (0, 1, 2)}
 RANDOM = [f"random{i}" for i in range(5)]
+MATCHED = [(f"region{i}", f"outside{i}") for i in range(5)]
+EVIDENCE = ("e11", "e11m")
 HISTORY = ROOT.parents[1] / "data/manifests/excluded_history_videos.jsonl"
 BLIND = ROOT / "blind_long_512f_run39/manifests/videomme_blind_long_512f_run39.jsonl"
 
@@ -23,7 +25,7 @@ def positions(pos, visual, stage):
     end = np.flatnonzero(visual)[-1] + 1
     if pos.shape != (3, 1, len(visual)) or end + 1 >= len(visual):
         raise ValueError("Unexpected mRoPE geometry")
-    if stage == "e11":
+    if stage in EVIDENCE:
         return {"orig": pos}
     adaptive = int(pos[0, 0, visual].max()) + 1 - int(pos[0, 0, end])
     if stage == "e10" and adaptive in (0, 33):
@@ -90,6 +92,31 @@ def replacements(kept, evidence, n):
     return result
 
 
+def matched_replacements(kept, larger, evidence, area):
+    """Pair D-only cells inside/outside the annotation within each temporal grid."""
+    available = np.setdiff1d(larger, kept)
+    inside = np.intersect1d(available, evidence)
+    outside = np.setdiff1d(available, evidence)
+    groups = []
+    for t in np.unique(inside // area):
+        a, b = inside[inside // area == t], outside[outside // area == t]
+        count = min(len(a), len(b))
+        if count:
+            groups.append((a, b, count))
+    total = sum(k for _, _, k in groups)
+    pool = np.setdiff1d(kept, np.union1d(larger, evidence))
+    if not 0 < total <= len(pool):
+        raise ValueError(f"Infeasible matched replacement count: {total}")
+    common = np.setdiff1d(kept, np.random.default_rng(42).choice(pool, total, replace=False))
+    result = {}
+    for seed, pair in enumerate(MATCHED):
+        rng = np.random.default_rng(seed)
+        for side, arm in enumerate(pair):
+            extra = np.concatenate([rng.choice(g[side], g[2], replace=False) for g in groups])
+            result[arm] = np.union1d(common, extra)
+    return result
+
+
 def prepare_annotations(groups, out):
     from PIL import Image, ImageDraw
     template = {}
@@ -119,19 +146,29 @@ def evaluate(items, model, processor, sub, stage, regions, option_ids, audit):
     hw = base._infer_post_merge_hw(n, grid)
     banks = {"full": (np.arange(n), feats)}
     if stage != "e10":
-        cap = 3800 if stage == "e11" else 7680
+        cap = 3800 if stage in EVIDENCE else 7680
         kept, merged = base._run_candidate_selection_and_merge(
             vis_feats=feats, timestamps=base._build_timestamps_from_grid(n, grid),
             spatial_hw=hw, num_tgrids=grids, cap=cap)
         if len(np.unique(kept)) != cap:
             raise ValueError("Budget mismatch")
         banks[str(cap)] = (kept, merged)
-    if stage == "e11":
+    if stage in EVIDENCE:
         if grids != 256 or hw is None:
             raise ValueError("Expected 512 sampled frames paired into 256 grids")
         evidence = evidence_indices(regions[items[0]["question_id"]], hw)
-        banks["hard"] = (kept, feats)
-        for arm, idx in replacements(kept, evidence, n).items():
+        if stage == "e11m":
+            larger, merged_large = base._run_candidate_selection_and_merge(
+                vis_feats=feats, timestamps=base._build_timestamps_from_grid(n, grid),
+                spatial_hw=hw, num_tgrids=grids, cap=7680)
+            if len(np.unique(larger)) != 7680:
+                raise ValueError("Budget mismatch")
+            banks["7680"] = larger, merged_large
+            swaps = matched_replacements(kept, larger, evidence, hw[0]*hw[1])
+        else:
+            banks["hard"] = (kept, feats)
+            swaps = replacements(kept, evidence, n)
+        for arm, idx in swaps.items():
             kt = torch.as_tensor(idx, device=feats.device, dtype=torch.long)
             pooled, _, _ = base.merge_dropped_into_kept_intra_tgrid_torch(feats, kt, grids, merge_threshold=0.5)
             restored = feats.clone()
@@ -165,7 +202,7 @@ def evaluate(items, model, processor, sub, stage, regions, option_ids, audit):
                         submods=sub, input_ids=ids, video_tid=tid, vis_embeds=features, keep_mask=mask,
                         position_ids=torch.as_tensor(pos, device=ids.device), compact_pos=False,
                         option_token_ids=option_ids)
-                    arm = name if stage == "e11" else name + "_" + label
+                    arm = name if stage in EVIDENCE else name + "_" + label
                     row = base._score_logits_record(logits, perm["answer"], experiment=stage, arm=arm, item=item,
                         extra=dict(shift=perm["shift"], original_answer=item["answer"], kept_vis=len(idx),
                                    index_sha256=digest(np.sort(idx)), position_sha256=digest(pos[:, :, keep]),
@@ -177,9 +214,26 @@ def evaluate(items, model, processor, sub, stage, regions, option_ids, audit):
                     yield row
 
 
+def matched_scores(rows):
+    cases = {}
+    for q in TARGETS:
+        case = [x for x in rows if x["question_id"] == q]
+        scores = {}
+        for metric in ("correct", "gt_margin"):
+            means = {arm: float(np.mean([x[metric] for x in case if x["arm"] == arm]))
+                     for arm in sorted({x["arm"] for x in case})}
+            means["region"] = float(np.mean([means[a] for a, _ in MATCHED]))
+            means["outside"] = float(np.mean([means[b] for _, b in MATCHED]))
+            means["region_minus_outside"] = means["region"] - means["outside"]
+            means["region_minus_3800"] = means["region"] - means["3800"]
+            scores[metric] = means
+        cases[q] = scores
+    return cases
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("stage", choices=["e9", "e10", "preview", "e11"])
+    parser.add_argument("stage", choices=["e9", "e10", "preview", *EVIDENCE])
     parser.add_argument("--manifest", type=Path, required=True)
     parser.add_argument("--out-dir", type=Path, required=True)
     parser.add_argument("--model-name", required=True)
@@ -189,7 +243,7 @@ def main():
     groups = heldout(args.manifest) if stage == "e10" else load_dev32(args.manifest)
     out.mkdir(parents=True, exist_ok=True)
     regions = {}
-    if stage in ("preview", "e11"):
+    if stage in ("preview", *EVIDENCE):
         groups = {v: [x for x in groups[v] if x["question_id"] == q] for q, v in TARGETS.items()}
         if any(len(items) != 1 for items in groups.values()):
             raise ValueError("Missing E11 target")
@@ -199,8 +253,12 @@ def main():
         regions = json.loads(args.regions.read_text(encoding="utf-8-sig"))
         for qid in TARGETS:
             evidence_indices(regions[qid], (1, 1))
-        arms = ["full", "3800", "hard", "restore", *RANDOM]
-        pairs = [(a, "3800") for a in arms if a != "3800"]
+        if stage == "e11m":
+            arms = ["full", "3800", "7680", *(a for pair in MATCHED for a in pair)]
+            pairs = []
+        else:
+            arms = ["full", "3800", "hard", "restore", *RANDOM]
+            pairs = [(a, "3800") for a in arms if a != "3800"]
     elif stage == "e9":
         arms = [b + "_" + label for b in ("full", "7680") for label in AXES]
         pairs = [(a, a.split("_")[0]+"_orig") for a in arms if not a.endswith("_orig")]
@@ -244,6 +302,8 @@ def main():
             rows.extend(batch)
             print(f"[{i}/{len(groups)}] {vid} {len(rows)}/{len(keys)*len(arms)*4}", flush=True)
     report = summarize(rows, keys, arms=arms, comparisons=pairs)
+    if stage == "e11m":
+        report["cases"] = matched_scores(rows)
     if stage == "e11":
         report["case_accuracy"] = {}
         for _, q in keys:
