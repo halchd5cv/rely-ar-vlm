@@ -1,0 +1,580 @@
+{
+  "questions": [
+    {
+      "video_id": "068rdc75mHM",
+      "question_id": "717-1",
+      "quadrant": "f1_c1",
+      "subgroup_128_512": "stable_both_right"
+    },
+    {
+      "video_id": "068rdc75mHM",
+      "question_id": "717-2",
+      "quadrant": "f1_c1",
+      "subgroup_128_512": "stable_both_right"
+    },
+    {
+      "video_id": "068rdc75mHM",
+      "question_id": "717-3",
+      "quadrant": "f1_c1",
+      "subgroup_128_512": "stable_both_right"
+    },
+    {
+      "video_id": "0bwyCF0HteE",
+      "question_id": "792-1",
+      "quadrant": "f0_c0",
+      "subgroup_128_512": "stable_both_wrong"
+    },
+    {
+      "video_id": "0bwyCF0HteE",
+      "question_id": "792-2",
+      "quadrant": "f0_c1",
+      "subgroup_128_512": "long_context_recovery_candidate"
+    },
+    {
+      "video_id": "0bwyCF0HteE",
+      "question_id": "792-3",
+      "quadrant": "f1_c1",
+      "subgroup_128_512": "stable_both_right"
+    },
+    {
+      "video_id": "0eJvnKwGThw",
+      "question_id": "847-1",
+      "quadrant": "f1_c1",
+      "subgroup_128_512": "stable_both_right"
+    },
+    {
+      "video_id": "0eJvnKwGThw",
+      "question_id": "847-2",
+      "quadrant": "f1_c1",
+      "subgroup_128_512": "stable_both_right"
+    },
+    {
+      "video_id": "0eJvnKwGThw",
+      "question_id": "847-3",
+      "quadrant": "f0_c0",
+      "subgroup_128_512": "stable_both_wrong"
+    },
+    {
+      "video_id": "0iED5BojTMI",
+      "question_id": "780-1",
+      "quadrant": "f0_c0",
+      "subgroup_128_512": "stable_both_wrong"
+    },
+    {
+      "video_id": "0iED5BojTMI",
+      "question_id": "780-2",
+      "quadrant": "f0_c1",
+      "subgroup_128_512": "long_context_recovery_candidate"
+    },
+    {
+      "video_id": "0iED5BojTMI",
+      "question_id": "780-3",
+      "quadrant": "f1_c0",
+      "subgroup_128_512": "both_full_right_compressed_wrong"
+    },
+    {
+      "video_id": "0k2ey_okQ4E",
+      "question_id": "754-1",
+      "quadrant": "f1_c1",
+      "subgroup_128_512": "stable_both_right"
+    },
+    {
+      "video_id": "0k2ey_okQ4E",
+      "question_id": "754-2",
+      "quadrant": "f1_c1",
+      "subgroup_128_512": "stable_both_right"
+    },
+    {
+      "video_id": "0k2ey_okQ4E",
+      "question_id": "754-3",
+      "quadrant": "f0_c0",
+      "subgroup_128_512": "stable_both_wrong"
+    },
+    {
+      "video_id": "0kRsiSdDFYg",
+      "question_id": "884-1",
+      "quadrant": "f1_c0",
+      "subgroup_128_512": "only_512f_full_right_compressed_wrong"
+    },
+    {
+      "video_id": "0kRsiSdDFYg",
+      "question_id": "884-2",
+      "quadrant": "f0_c0",
+      "subgroup_128_512": "stable_both_wrong"
+    },
+    {
+      "video_id": "0kRsiSdDFYg",
+      "question_id": "884-3",
+      "quadrant": "f1_c1",
+      "subgroup_128_512": "stable_both_right"
+    },
+    {
+      "video_id": "1NH5dJ9VRvU",
+      "question_id": "730-1",
+      "quadrant": "f0_c1",
+      "subgroup_128_512": "both_full_wrong_compressed_right"
+    },
+    {
+      "video_id": "1NH5dJ9VRvU",
+      "question_id": "730-2",
+      "quadrant": "f0_c1",
+      "subgroup_128_512": "long_context_recovery_candidate"
+    },
+    {
+      "video_id": "1NH5dJ9VRvU",
+      "question_id": "730-3",
+      "quadrant": "f0_c0",
+      "subgroup_128_512": "stable_both_wrong"
+    },
+    {
+      "video_id": "1NYQf_OXDqI",
+      "question_id": "700-1",
+      "quadrant": "f0_c0",
+      "subgroup_128_512": "stable_both_wrong"
+    },
+    {
+      "video_id": "1NYQf_OXDqI",
+      "question_id": "700-2",
+      "quadrant": "f0_c0",
+      "subgroup_128_512": "stable_both_wrong"
+    },
+    {
+      "video_id": "1NYQf_OXDqI",
+      "question_id": "700-3",
+      "quadrant": "f0_c0",
+      "subgroup_128_512": "stable_both_wrong"
+    },
+    {
+      "video_id": "1O1TfTrEnss",
+      "question_id": "895-1",
+      "quadrant": "f0_c0",
+      "subgroup_128_512": "stable_both_wrong"
+    },
+    {
+      "video_id": "1O1TfTrEnss",
+      "question_id": "895-2",
+      "quadrant": "f0_c1",
+      "subgroup_128_512": "long_context_recovery_candidate"
+    },
+    {
+      "video_id": "1O1TfTrEnss",
+      "question_id": "895-3",
+      "quadrant": "f0_c0",
+      "subgroup_128_512": "stable_both_wrong"
+    },
+    {
+      "video_id": "1evyOuQz-jM",
+      "question_id": "845-1",
+      "quadrant": "f0_c0",
+      "subgroup_128_512": "stable_both_wrong"
+    },
+    {
+      "video_id": "1evyOuQz-jM",
+      "question_id": "845-2",
+      "quadrant": "f1_c1",
+      "subgroup_128_512": "stable_both_right"
+    },
+    {
+      "video_id": "1evyOuQz-jM",
+      "question_id": "845-3",
+      "quadrant": "f1_c1",
+      "subgroup_128_512": "stable_both_right"
+    },
+    {
+      "video_id": "1wzgMHrkrys",
+      "question_id": "779-1",
+      "quadrant": "f0_c0",
+      "subgroup_128_512": "stable_both_wrong"
+    },
+    {
+      "video_id": "1wzgMHrkrys",
+      "question_id": "779-2",
+      "quadrant": "f1_c1",
+      "subgroup_128_512": "stable_both_right"
+    },
+    {
+      "video_id": "1wzgMHrkrys",
+      "question_id": "779-3",
+      "quadrant": "f0_c1",
+      "subgroup_128_512": "long_context_recovery_candidate"
+    },
+    {
+      "video_id": "25Pt1AZO9EM",
+      "question_id": "857-1",
+      "quadrant": "f1_c1",
+      "subgroup_128_512": "stable_both_right"
+    },
+    {
+      "video_id": "25Pt1AZO9EM",
+      "question_id": "857-2",
+      "quadrant": "f0_c0",
+      "subgroup_128_512": "stable_both_wrong"
+    },
+    {
+      "video_id": "25Pt1AZO9EM",
+      "question_id": "857-3",
+      "quadrant": "f0_c0",
+      "subgroup_128_512": "stable_both_wrong"
+    },
+    {
+      "video_id": "2LDriAWltwM",
+      "question_id": "883-1",
+      "quadrant": "f1_c0",
+      "subgroup_128_512": "only_512f_full_right_compressed_wrong"
+    },
+    {
+      "video_id": "2LDriAWltwM",
+      "question_id": "883-2",
+      "quadrant": "f1_c1",
+      "subgroup_128_512": "stable_both_right"
+    },
+    {
+      "video_id": "2LDriAWltwM",
+      "question_id": "883-3",
+      "quadrant": "f0_c0",
+      "subgroup_128_512": "stable_both_wrong"
+    },
+    {
+      "video_id": "3HEYqZgC4ko",
+      "question_id": "856-1",
+      "quadrant": "f0_c1",
+      "subgroup_128_512": "long_context_recovery_candidate"
+    },
+    {
+      "video_id": "3HEYqZgC4ko",
+      "question_id": "856-2",
+      "quadrant": "f1_c0",
+      "subgroup_128_512": "only_512f_full_right_compressed_wrong"
+    },
+    {
+      "video_id": "3HEYqZgC4ko",
+      "question_id": "856-3",
+      "quadrant": "f1_c0",
+      "subgroup_128_512": "only_512f_full_right_compressed_wrong"
+    },
+    {
+      "video_id": "3MJNKd10kxM",
+      "question_id": "822-1",
+      "quadrant": "f1_c0",
+      "subgroup_128_512": "only_512f_full_right_compressed_wrong"
+    },
+    {
+      "video_id": "3MJNKd10kxM",
+      "question_id": "822-2",
+      "quadrant": "f1_c1",
+      "subgroup_128_512": "stable_both_right"
+    },
+    {
+      "video_id": "3MJNKd10kxM",
+      "question_id": "822-3",
+      "quadrant": "f1_c1",
+      "subgroup_128_512": "stable_both_right"
+    },
+    {
+      "video_id": "4IenX7OHumk",
+      "question_id": "875-1",
+      "quadrant": "f1_c1",
+      "subgroup_128_512": "stable_both_right"
+    },
+    {
+      "video_id": "4IenX7OHumk",
+      "question_id": "875-2",
+      "quadrant": "f0_c1",
+      "subgroup_128_512": "both_full_wrong_compressed_right"
+    },
+    {
+      "video_id": "4IenX7OHumk",
+      "question_id": "875-3",
+      "quadrant": "f0_c0",
+      "subgroup_128_512": "stable_both_wrong"
+    },
+    {
+      "video_id": "4iC9Qi3y9q8",
+      "question_id": "648-1",
+      "quadrant": "f1_c1",
+      "subgroup_128_512": "stable_both_right"
+    },
+    {
+      "video_id": "4iC9Qi3y9q8",
+      "question_id": "648-2",
+      "quadrant": "f1_c1",
+      "subgroup_128_512": "stable_both_right"
+    },
+    {
+      "video_id": "4iC9Qi3y9q8",
+      "question_id": "648-3",
+      "quadrant": "f0_c0",
+      "subgroup_128_512": "stable_both_wrong"
+    },
+    {
+      "video_id": "5KlS-p5eYH8",
+      "question_id": "900-1",
+      "quadrant": "f1_c1",
+      "subgroup_128_512": "stable_both_right"
+    },
+    {
+      "video_id": "5KlS-p5eYH8",
+      "question_id": "900-2",
+      "quadrant": "f0_c0",
+      "subgroup_128_512": "stable_both_wrong"
+    },
+    {
+      "video_id": "5KlS-p5eYH8",
+      "question_id": "900-3",
+      "quadrant": "f0_c1",
+      "subgroup_128_512": "long_context_recovery_candidate"
+    },
+    {
+      "video_id": "5LU_XY0z2ZY",
+      "question_id": "621-1",
+      "quadrant": "f0_c1",
+      "subgroup_128_512": "long_context_recovery_candidate"
+    },
+    {
+      "video_id": "5LU_XY0z2ZY",
+      "question_id": "621-2",
+      "quadrant": "f1_c1",
+      "subgroup_128_512": "stable_both_right"
+    },
+    {
+      "video_id": "5LU_XY0z2ZY",
+      "question_id": "621-3",
+      "quadrant": "f0_c1",
+      "subgroup_128_512": "long_context_recovery_candidate"
+    },
+    {
+      "video_id": "5WIdIs3A9Ok",
+      "question_id": "877-1",
+      "quadrant": "f0_c1",
+      "subgroup_128_512": "long_context_recovery_candidate"
+    },
+    {
+      "video_id": "5WIdIs3A9Ok",
+      "question_id": "877-2",
+      "quadrant": "f0_c0",
+      "subgroup_128_512": "stable_both_wrong"
+    },
+    {
+      "video_id": "5WIdIs3A9Ok",
+      "question_id": "877-3",
+      "quadrant": "f1_c1",
+      "subgroup_128_512": "stable_both_right"
+    },
+    {
+      "video_id": "5Z2_uRf7ckY",
+      "question_id": "850-1",
+      "quadrant": "f0_c0",
+      "subgroup_128_512": "stable_both_wrong"
+    },
+    {
+      "video_id": "5Z2_uRf7ckY",
+      "question_id": "850-2",
+      "quadrant": "f0_c1",
+      "subgroup_128_512": "long_context_recovery_candidate"
+    },
+    {
+      "video_id": "5Z2_uRf7ckY",
+      "question_id": "850-3",
+      "quadrant": "f0_c0",
+      "subgroup_128_512": "stable_both_wrong"
+    },
+    {
+      "video_id": "5i5Be73ESUc",
+      "question_id": "858-1",
+      "quadrant": "f1_c1",
+      "subgroup_128_512": "stable_both_right"
+    },
+    {
+      "video_id": "5i5Be73ESUc",
+      "question_id": "858-2",
+      "quadrant": "f0_c0",
+      "subgroup_128_512": "stable_both_wrong"
+    },
+    {
+      "video_id": "5i5Be73ESUc",
+      "question_id": "858-3",
+      "quadrant": "f1_c1",
+      "subgroup_128_512": "stable_both_right"
+    },
+    {
+      "video_id": "5iA7wZfxglE",
+      "question_id": "646-1",
+      "quadrant": "f1_c1",
+      "subgroup_128_512": "stable_both_right"
+    },
+    {
+      "video_id": "5iA7wZfxglE",
+      "question_id": "646-2",
+      "quadrant": "f1_c1",
+      "subgroup_128_512": "stable_both_right"
+    },
+    {
+      "video_id": "5iA7wZfxglE",
+      "question_id": "646-3",
+      "quadrant": "f1_c1",
+      "subgroup_128_512": "stable_both_right"
+    },
+    {
+      "video_id": "5y5_VyEwZhc",
+      "question_id": "813-1",
+      "quadrant": "f0_c0",
+      "subgroup_128_512": "stable_both_wrong"
+    },
+    {
+      "video_id": "5y5_VyEwZhc",
+      "question_id": "813-2",
+      "quadrant": "f1_c1",
+      "subgroup_128_512": "stable_both_right"
+    },
+    {
+      "video_id": "5y5_VyEwZhc",
+      "question_id": "813-3",
+      "quadrant": "f0_c0",
+      "subgroup_128_512": "stable_both_wrong"
+    },
+    {
+      "video_id": "6Pt3-NDxzRk",
+      "question_id": "831-1",
+      "quadrant": "f0_c0",
+      "subgroup_128_512": "stable_both_wrong"
+    },
+    {
+      "video_id": "6Pt3-NDxzRk",
+      "question_id": "831-2",
+      "quadrant": "f0_c0",
+      "subgroup_128_512": "stable_both_wrong"
+    },
+    {
+      "video_id": "6Pt3-NDxzRk",
+      "question_id": "831-3",
+      "quadrant": "f0_c0",
+      "subgroup_128_512": "stable_both_wrong"
+    },
+    {
+      "video_id": "6dmTmP4Dsw8",
+      "question_id": "788-1",
+      "quadrant": "f1_c1",
+      "subgroup_128_512": "stable_both_right"
+    },
+    {
+      "video_id": "6dmTmP4Dsw8",
+      "question_id": "788-2",
+      "quadrant": "f0_c0",
+      "subgroup_128_512": "stable_both_wrong"
+    },
+    {
+      "video_id": "6dmTmP4Dsw8",
+      "question_id": "788-3",
+      "quadrant": "f1_c1",
+      "subgroup_128_512": "stable_both_right"
+    },
+    {
+      "video_id": "74TEQfw6L60",
+      "question_id": "657-1",
+      "quadrant": "f1_c0",
+      "subgroup_128_512": "only_512f_full_right_compressed_wrong"
+    },
+    {
+      "video_id": "74TEQfw6L60",
+      "question_id": "657-2",
+      "quadrant": "f0_c0",
+      "subgroup_128_512": "stable_both_wrong"
+    },
+    {
+      "video_id": "74TEQfw6L60",
+      "question_id": "657-3",
+      "quadrant": "f1_c0",
+      "subgroup_128_512": "only_512f_full_right_compressed_wrong"
+    },
+    {
+      "video_id": "7D-gxaie6UI",
+      "question_id": "603-1",
+      "quadrant": "f1_c1",
+      "subgroup_128_512": "stable_both_right"
+    },
+    {
+      "video_id": "7D-gxaie6UI",
+      "question_id": "603-2",
+      "quadrant": "f0_c1",
+      "subgroup_128_512": "long_context_recovery_candidate"
+    },
+    {
+      "video_id": "7D-gxaie6UI",
+      "question_id": "603-3",
+      "quadrant": "f0_c0",
+      "subgroup_128_512": "stable_both_wrong"
+    },
+    {
+      "video_id": "7MFKy7DJsCY",
+      "question_id": "660-1",
+      "quadrant": "f0_c0",
+      "subgroup_128_512": "stable_both_wrong"
+    },
+    {
+      "video_id": "7MFKy7DJsCY",
+      "question_id": "660-2",
+      "quadrant": "f1_c0",
+      "subgroup_128_512": "only_512f_full_right_compressed_wrong"
+    },
+    {
+      "video_id": "7MFKy7DJsCY",
+      "question_id": "660-3",
+      "quadrant": "f0_c1",
+      "subgroup_128_512": "long_context_recovery_candidate"
+    },
+    {
+      "video_id": "7TydWUguPRU",
+      "question_id": "815-1",
+      "quadrant": "f1_c1",
+      "subgroup_128_512": "stable_both_right"
+    },
+    {
+      "video_id": "7TydWUguPRU",
+      "question_id": "815-2",
+      "quadrant": "f0_c0",
+      "subgroup_128_512": "stable_both_wrong"
+    },
+    {
+      "video_id": "7TydWUguPRU",
+      "question_id": "815-3",
+      "quadrant": "f0_c0",
+      "subgroup_128_512": "stable_both_wrong"
+    },
+    {
+      "video_id": "7tLtu3QT2OI",
+      "question_id": "776-1",
+      "quadrant": "f1_c1",
+      "subgroup_128_512": "stable_both_right"
+    },
+    {
+      "video_id": "7tLtu3QT2OI",
+      "question_id": "776-2",
+      "quadrant": "f1_c1",
+      "subgroup_128_512": "stable_both_right"
+    },
+    {
+      "video_id": "7tLtu3QT2OI",
+      "question_id": "776-3",
+      "quadrant": "f0_c1",
+      "subgroup_128_512": "both_full_wrong_compressed_right"
+    },
+    {
+      "video_id": "8IZvEF4Ui10",
+      "question_id": "686-1",
+      "quadrant": "f0_c0",
+      "subgroup_128_512": "stable_both_wrong"
+    },
+    {
+      "video_id": "8IZvEF4Ui10",
+      "question_id": "686-2",
+      "quadrant": "f1_c1",
+      "subgroup_128_512": "stable_both_right"
+    },
+    {
+      "video_id": "8IZvEF4Ui10",
+      "question_id": "686-3",
+      "quadrant": "f1_c1",
+      "subgroup_128_512": "stable_both_right"
+    }
+  ]
+}

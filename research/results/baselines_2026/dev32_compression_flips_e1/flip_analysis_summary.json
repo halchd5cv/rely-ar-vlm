@@ -142,6 +142,48 @@
       "net_delta": -2
     }
   },
+  "paired_groups": [
+    {
+      "full128": 1,
+      "full512": 0,
+      "n": 15,
+      "cand_merge": 13,
+      "uniform512": 11,
+      "stc": 11,
+      "vmc": 5,
+      "flux": 9
+    },
+    {
+      "full128": 0,
+      "full512": 1,
+      "n": 13,
+      "cand_merge": 5,
+      "uniform512": 4,
+      "stc": 6,
+      "vmc": 5,
+      "flux": 6
+    },
+    {
+      "full128": 1,
+      "full512": 1,
+      "n": 32,
+      "cand_merge": 31,
+      "uniform512": 30,
+      "stc": 29,
+      "vmc": 28,
+      "flux": 30
+    },
+    {
+      "full128": 0,
+      "full512": 0,
+      "n": 36,
+      "cand_merge": 3,
+      "uniform512": 3,
+      "stc": 2,
+      "vmc": 2,
+      "flux": 2
+    }
+  ],
   "consensus_among_main4": {
     "full512_wrong_right_counts_among_4": {
       "0": 33,

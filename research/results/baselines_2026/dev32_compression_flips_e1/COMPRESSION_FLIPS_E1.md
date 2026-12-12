@@ -22,6 +22,15 @@
 | `128f Full (47/96) -> Uniform 0.25 (42/96)` | `42` | `5` | `0` | `49` | `0/96 (0.0%)` | `-5` |
 | `128f Full (47/96) -> 512f Full (45/96)` | `32` | `15` | `13` | `36` | `13/96 (13.5%)` | `-2` |
 
+### Correct counts grouped by Full128 and Full512 correctness
+
+| Full128 | Full512 | N | Candidate | Uniform | STC | VMC | Flux |
+|---|---|---:|---:|---:|---:|---:|---:|
+| 1 | 0 | 15 | 13 | 11 | 11 | 5 | 9 |
+| 0 | 1 | 13 | 5 | 4 | 6 | 5 | 6 |
+| 1 | 1 | 32 | 31 | 30 | 29 | 28 | 30 |
+| 0 | 0 | 36 | 3 | 3 | 2 | 2 | 2 |
+
 ## 2. Cross-Method Consensus & Logit Margins (`Candidate merge_only` vs `Full512`)
 
 - `Full512 = 0` (`51q`) corrected by `[0, 1, 2, 3, 4]` of `{Cand, STC, VMC, Flux}`: `0/4: 33`, `1/4: 5`, `2/4: 3`, `3/4: 4`, `4/4: 6`
