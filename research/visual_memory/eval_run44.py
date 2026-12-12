@@ -14,14 +14,15 @@ from research.visual_memory.spatial_coverage import coverage_report, coverage_sw
 from research.visual_memory import replaceability
 from research.visual_memory import donor_controls
 from research.visual_memory import temporal_localization as temporal
-from research.visual_memory import replay_title, title_controls, run53
+from research.visual_memory import replay_title, title_controls, run53, run54
 
 TARGETS = {"883-1": "2LDriAWltwM", "700-2": "1NYQf_OXDqI", "779-2": "1wzgMHrkrys"}
 AXES = {"orig": (), "T": (0,), "H": (1,), "W": (2,), "HW": (1, 2), "THW": (0, 1, 2)}
 RANDOM = RANDOM_ARMS
 MATCHED = [(f"region{i}", f"outside{i}") for i in range(5)]
 LOCALIZATION = ("e14", "e15", "e16", "e17")
-EVIDENCE = ("e11", "e11m", "e12", "e13", *LOCALIZATION, *replay_title.STAGES, *run53.CASES)
+RUNS = {stage: module for module in (run53, run54) for stage in module.CASES}
+EVIDENCE = ("e11", "e11m", "e12", "e13", *LOCALIZATION, *replay_title.STAGES, *RUNS)
 HISTORY = ROOT.parents[1] / "data/manifests/excluded_history_videos.jsonl"
 BLIND = ROOT / "blind_long_512f_run39/manifests/videomme_blind_long_512f_run39.jsonl"
 
@@ -164,19 +165,19 @@ def evaluate(items, model, processor, sub, stage, regions, option_ids, audit):
             raise ValueError("Expected 512 sampled frames paired into 256 grids")
         if stage in ("e11", "e11m"):
             evidence = evidence_indices(regions[items[0]["question_id"]], hw)
-        if stage == "e21":
+        if stage in ("e21", "e23"):
             if tuple(hw) != (5, 10):
                 raise ValueError("Expected 776-3 grid")
-            banks, details = run53.score_banks(items, model, processor, sub, banks, grid, encode_video, base, audit.parent)
+            banks, details = RUNS[stage].score_banks(items, model, processor, sub, banks, grid, encode_video, base, audit.parent)
             swaps = {}
-        elif stage in replay_title.STAGES or stage == "e20":
+        elif stage in replay_title.STAGES or stage in ("e20", "e22"):
             if tuple(hw) != (6, 10):
                 raise ValueError("Expected 646-3 grid")
             if stage == "e17r":
                 banks, details = replay_title.replay(kept, merged)
             else:
                 banks, details = replay_title.occlude(items, model, processor, sub, kept, merged,
-                                                      encode_video, base, audit.parent, stage)
+                                                      encode_video, base, audit.parent, "e20" if stage == "e22" else stage)
             swaps = {}
         elif stage == "e17":
             del banks["full"]
@@ -241,10 +242,10 @@ def evaluate(items, model, processor, sub, stage, regions, option_ids, audit):
             variants = positions(raw, visual, stage)
             if item is items[0] and perm["shift"] == 0:
                 np.savez_compressed(audit, positions=raw, slots=slots, grid=grid.cpu().numpy(),
-                                    **(details if stage in ("e13", *LOCALIZATION, *replay_title.STAGES, *run53.CASES) else {}),
+                                    **(details if stage in ("e13", *LOCALIZATION, *replay_title.STAGES, *RUNS) else {}),
                                     **{k: np.sort(v[0]) for k, v in banks.items()})
-            if stage == "e20":
-                inputs = run53.title_variants(banks)
+            if stage in ("e20", "e22"):
+                inputs = RUNS[stage].title_variants(banks)
             elif stage == "e19":
                 inputs = title_controls.variants(banks)
             elif stage == "e17":
@@ -305,13 +306,13 @@ def main():
     groups = heldout(args.manifest) if stage == "e10" else load_dev32(args.manifest)
     out.mkdir(parents=True, exist_ok=True)
     regions = {}
-    if stage in replay_title.STAGES or stage in run53.CASES:
-        video, question = run53.CASES.get(stage, ("5iA7wZfxglE", "646-3"))
+    if stage in replay_title.STAGES or stage in RUNS:
+        video, question = RUNS[stage].CASES[stage] if stage in RUNS else ("5iA7wZfxglE", "646-3")
         case = [x for x in groups[video] if x["question_id"] == question]
         if len(case) != 1:
             raise ValueError(f"Missing {question}")
         groups = {video: case}
-        arms = run53.ARMS[stage] if stage in run53.CASES else replay_title.STAGES[stage]
+        arms = RUNS[stage].ARMS[stage] if stage in RUNS else replay_title.STAGES[stage]
         pairs = []
     elif stage in LOCALIZATION:
         refs = {"e14": temporal.REFERENCES, "e15": temporal.FINE_REFERENCE,
@@ -364,10 +365,13 @@ def main():
     if stage != "e10" and meta["manifest_sha256"] != "c2b2bedc4ae9e17e65db36066e99688f8af88ae3f87d5f84d83b543a3a4174cd":
         raise ValueError("Expected Run 42 dev32 manifest")
     config = out / "run.json"
-    if stage in replay_title.STAGES or stage in run53.CASES:
+    if stage in replay_title.STAGES or stage in RUNS:
         meta.update(replay_title.provenance())
-        if stage in run53.CASES:
+        if stage in RUNS:
             meta["source_sha256"]["run53.py"] = hashlib.sha256(Path(run53.__file__).read_bytes()).hexdigest()
+        if stage in run54.CASES:
+            for name in ("run54.py", "run_probes.py"):
+                meta["source_sha256"][name] = hashlib.sha256(Path(__file__).with_name(name).read_bytes()).hexdigest()
     if stage in ("e12", "e13", *LOCALIZATION):
         helper = "spatial_coverage.py" if stage == "e12" else "replaceability.py"
         meta["source_sha256"] = {p.name: hashlib.sha256(p.read_bytes()).hexdigest()
@@ -406,8 +410,8 @@ def main():
             rows.extend(batch)
             print(f"[{i}/{len(groups)}] {vid} {len(rows)}/{len(keys)*len(arms)*4}", flush=True)
     report = summarize(rows, keys, arms=arms, comparisons=pairs)
-    if stage in run53.CASES:
-        report[stage] = run53.analyze(rows, stage)
+    if stage in RUNS:
+        report[stage] = RUNS[stage].analyze(rows, stage)
     if stage in replay_title.STAGES:
         report[stage] = replay_title.analyze(rows, stage, out / "video_01.npz")
     if stage == "e17":

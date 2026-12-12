@@ -56,7 +56,7 @@ def score_box(frame, other=False):
     return 44, y, 53, y+6
 
 
-def masked_paths(paths, name, tmp):
+def masked_paths(paths, name, tmp, *, other=False):
     result = list(paths)
     changed = []
     for frame in MASKS[name]:
@@ -64,7 +64,7 @@ def masked_paths(paths, name, tmp):
             im = src.convert("RGB")
         if im.size != (280, 149):
             raise ValueError("Unexpected 776-3 dimensions")
-        box = score_box(frame, name == "other_team")
+        box = score_box(frame, other or name == "other_team")
         changed.append(int(np.any(np.asarray(im.crop(box)) != 0, axis=2).sum()) if name != "sham" else 0)
         if name != "sham":
             im.paste((0, 0, 0), box)

@@ -285,12 +285,19 @@ def merge_dropped_into_kept_intra_tgrid_torch(
     num_tgrids: int,
     *,
     merge_threshold: float = 0.5,
+    routing_feats: Any = None,
+    destinations: Any = None,
 ) -> tuple[Any, Any, int]:
     """PyTorch device-native version of ``merge_dropped_into_kept_intra_tgrid_np``."""
     import torch.nn.functional as F  # type: ignore[import-not-found]
 
     feats_f = vis_feats.float()
+    # E23 can freeze assignment on clean features while pooling edited values.
+    routing = feats_f if routing_feats is None else routing_feats.float()
     kept = torch.unique(kept_idx.long(), sorted=True)
+    if destinations is not None:
+        destinations.fill_(-1)
+        destinations[kept] = kept
     total_vis = int(feats_f.shape[0])
     k_len = int(kept.numel())
     if (
@@ -322,14 +329,16 @@ def merge_dropped_into_kept_intra_tgrid_torch(
 
         k_vecs = feats_f.index_select(0, kept[kept_pos])
         d_vecs = feats_f.index_select(0, start + dropped_local)
-        k_norm = F.normalize(k_vecs, p=2, dim=-1)
-        d_norm = F.normalize(d_vecs, p=2, dim=-1)
+        k_norm = F.normalize(k_vecs if routing_feats is None else routing[kept[kept_pos]], p=2, dim=-1)
+        d_norm = F.normalize(d_vecs if routing_feats is None else routing[start + dropped_local], p=2, dim=-1)
         sim = d_norm @ k_norm.transpose(0, 1)
         best_sim, best_col = sim.max(dim=1)
         valid_mask = best_sim >= float(merge_threshold)
         if bool(valid_mask.any()):
             merged_count_t = merged_count_t + valid_mask.sum()
             sel_cols = best_col[valid_mask]
+            if destinations is not None:
+                destinations[start + dropped_local[valid_mask]] = kept[kept_pos[sel_cols]]
             sel_vecs = d_vecs[valid_mask]
             sum_vecs = torch.zeros_like(k_vecs)
             cnt_adds = torch.zeros((kept_pos.numel(),), device=vis_feats.device, dtype=torch.float32)
