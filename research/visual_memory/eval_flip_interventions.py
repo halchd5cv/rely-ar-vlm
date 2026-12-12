@@ -335,6 +335,11 @@ def _dry_run_logits_for_arm(item: dict[str, Any], arm: str, kept_vis: int, total
     return {OPTION_LETTERS[i]: float(base[i]) for i in range(4)}
 
 
+def _video_type_ids(input_ids, video_tid):
+    """Qwen2.5-VL video-only prompts use 0 for text and 2 for video patches."""
+    return (input_ids == video_tid) * 2
+
+
 def _build_prompt_ids_from_video_meta(
     *,
     processor: Any,
@@ -697,6 +702,8 @@ def run_flip_interventions(
                 grid_thw = base_inputs["video_grid_thw"]
                 sec_per_grid = base_inputs.get("second_per_grid_ts")
                 mm_type_ids = base_inputs.get("mm_token_type_ids")
+                if mm_type_ids is None:
+                    mm_type_ids = _video_type_ids(base_inputs["input_ids"], video_tid)
                 if hasattr(model, "get_video_features"):
                     vis_out = model.get_video_features(px_videos, grid_thw)
                 else:
@@ -762,7 +769,7 @@ def run_flip_interventions(
                         attention_mask=q_attn,
                         video_grid_thw=grid_thw,
                         second_per_grid_ts=sec_per_grid,
-                        mm_token_type_ids=None,
+                        mm_token_type_ids=_video_type_ids(q_input_ids, video_tid),
                     )
                     vis_positions = torch.nonzero(q_input_ids[0] == video_tid, as_tuple=True)[0]
                     vis_mask_q = q_input_ids[0] == video_tid
@@ -847,9 +854,6 @@ def run_flip_interventions(
                         del txt_out, txt_in
 
                         # 2. option_perm (4 cyclic shifts on Full512 & Cand1900)
-                        k_full_np = np.arange(total_vis, dtype=np.int64)
-                        km_full = _make_keep_mask(k_full_np)
-                        km_c1900 = _make_keep_mask(kept1900_np)
                         for perm in build_cyclic_option_permutations(it["options"], ans):
                             p_txt = build_mcqa_prompt(it["question"], perm["options"])
                             p_ids = _build_prompt_ids_from_video_meta(
@@ -867,17 +871,19 @@ def run_flip_interventions(
                                 attention_mask=p_attn,
                                 video_grid_thw=grid_thw,
                                 second_per_grid_ts=sec_per_grid,
-                                mm_token_type_ids=None,
+                                mm_token_type_ids=_video_type_ids(p_ids, video_tid),
                             )
                             lg_f, _ = _run_lm_prefill_with_vis_embeds(
                                 submods=submods, input_ids=p_ids, video_tid=video_tid, vis_embeds=vis_feats,
-                                keep_mask=km_full, position_ids=p_pos, compact_pos=False, option_token_ids=option_token_ids,
+                                keep_mask=torch.ones_like(p_ids[0], dtype=torch.bool), position_ids=p_pos, compact_pos=False, option_token_ids=option_token_ids,
                             )
                             e3_controls.append(_score_logits_record(lg_f, perm["answer"], experiment="e3", arm="opt_perm_full512", item=it, extra={"shift": perm["shift"]}))
 
+                            p_keep = p_ids[0] != video_tid
+                            p_keep[torch.where(~p_keep)[0][kept1900_t]] = True
                             lg_c, _ = _run_lm_prefill_with_vis_embeds(
                                 submods=submods, input_ids=p_ids, video_tid=video_tid, vis_embeds=merged1900_vis,
-                                keep_mask=km_c1900, position_ids=p_pos, compact_pos=False, option_token_ids=option_token_ids,
+                                keep_mask=p_keep, position_ids=p_pos, compact_pos=False, option_token_ids=option_token_ids,
                             )
                             e3_controls.append(_score_logits_record(lg_c, perm["answer"], experiment="e3", arm="opt_perm_cand1900", item=it, extra={"shift": perm["shift"]}))
 
