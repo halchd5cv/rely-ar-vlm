@@ -1,0 +1,505 @@
+{
+  "questions": 1,
+  "videos": 1,
+  "arms": {
+    "3800": {
+      "original_correct": 1,
+      "stable_questions": 1,
+      "mean_accuracy": 1.0
+    },
+    "anchor": {
+      "original_correct": 1,
+      "stable_questions": 0,
+      "mean_accuracy": 0.25
+    },
+    "single_8762": {
+      "original_correct": 1,
+      "stable_questions": 1,
+      "mean_accuracy": 1.0
+    },
+    "pair_8762": {
+      "original_correct": 0,
+      "stable_questions": 1,
+      "mean_accuracy": 0.0
+    },
+    "single_8764": {
+      "original_correct": 1,
+      "stable_questions": 1,
+      "mean_accuracy": 1.0
+    },
+    "pair_8764": {
+      "original_correct": 1,
+      "stable_questions": 0,
+      "mean_accuracy": 0.25
+    },
+    "single_8766": {
+      "original_correct": 1,
+      "stable_questions": 1,
+      "mean_accuracy": 1.0
+    },
+    "pair_8766": {
+      "original_correct": 1,
+      "stable_questions": 0,
+      "mean_accuracy": 0.25
+    },
+    "single_8771": {
+      "original_correct": 1,
+      "stable_questions": 1,
+      "mean_accuracy": 1.0
+    },
+    "pair_8771": {
+      "original_correct": 1,
+      "stable_questions": 0,
+      "mean_accuracy": 0.25
+    },
+    "single_8779": {
+      "original_correct": 1,
+      "stable_questions": 1,
+      "mean_accuracy": 1.0
+    },
+    "pair_8779": {
+      "original_correct": 1,
+      "stable_questions": 0,
+      "mean_accuracy": 0.25
+    },
+    "single_8780": {
+      "original_correct": 1,
+      "stable_questions": 1,
+      "mean_accuracy": 1.0
+    },
+    "pair_8780": {
+      "original_correct": 1,
+      "stable_questions": 0,
+      "mean_accuracy": 0.25
+    },
+    "single_8784": {
+      "original_correct": 1,
+      "stable_questions": 1,
+      "mean_accuracy": 1.0
+    },
+    "pair_8784": {
+      "original_correct": 1,
+      "stable_questions": 0,
+      "mean_accuracy": 0.25
+    },
+    "single_8787": {
+      "original_correct": 1,
+      "stable_questions": 1,
+      "mean_accuracy": 1.0
+    },
+    "pair_8787": {
+      "original_correct": 1,
+      "stable_questions": 0,
+      "mean_accuracy": 0.25
+    },
+    "single_8792": {
+      "original_correct": 1,
+      "stable_questions": 1,
+      "mean_accuracy": 1.0
+    },
+    "pair_8792": {
+      "original_correct": 1,
+      "stable_questions": 0,
+      "mean_accuracy": 0.25
+    },
+    "single_8798": {
+      "original_correct": 1,
+      "stable_questions": 1,
+      "mean_accuracy": 1.0
+    },
+    "pair_8798": {
+      "original_correct": 1,
+      "stable_questions": 0,
+      "mean_accuracy": 0.25
+    },
+    "single_8801": {
+      "original_correct": 1,
+      "stable_questions": 1,
+      "mean_accuracy": 1.0
+    },
+    "pair_8801": {
+      "original_correct": 0,
+      "stable_questions": 1,
+      "mean_accuracy": 0.0
+    },
+    "single_8813": {
+      "original_correct": 1,
+      "stable_questions": 1,
+      "mean_accuracy": 1.0
+    },
+    "pair_8813": {
+      "original_correct": 1,
+      "stable_questions": 0,
+      "mean_accuracy": 0.25
+    },
+    "single_8814": {
+      "original_correct": 1,
+      "stable_questions": 1,
+      "mean_accuracy": 1.0
+    },
+    "pair_8814": {
+      "original_correct": 1,
+      "stable_questions": 0,
+      "mean_accuracy": 0.25
+    },
+    "single_8816": {
+      "original_correct": 1,
+      "stable_questions": 1,
+      "mean_accuracy": 1.0
+    },
+    "pair_8816": {
+      "original_correct": 1,
+      "stable_questions": 0,
+      "mean_accuracy": 0.25
+    }
+  },
+  "paired": {},
+  "e24": {
+    "exact": {
+      "run43": true
+    },
+    "cases": {
+      "646-3": {
+        "video": "5iA7wZfxglE",
+        "margins": {
+          "3800": [
+            3.625,
+            0.875,
+            2.0,
+            2.375
+          ],
+          "anchor": [
+            0.125,
+            -1.875,
+            -1.125,
+            -1.375
+          ],
+          "single_8762": [
+            3.125,
+            0.625,
+            1.625,
+            2.0
+          ],
+          "pair_8762": [
+            0.0,
+            -2.0,
+            -1.375,
+            -1.5
+          ],
+          "single_8764": [
+            3.5,
+            1.125,
+            2.0,
+            2.375
+          ],
+          "pair_8764": [
+            0.125,
+            -1.875,
+            -1.125,
+            -1.375
+          ],
+          "single_8766": [
+            3.5,
+            1.125,
+            2.0,
+            2.25
+          ],
+          "pair_8766": [
+            0.25,
+            -1.75,
+            -1.125,
+            -1.5
+          ],
+          "single_8771": [
+            3.5,
+            1.125,
+            2.0,
+            2.25
+          ],
+          "pair_8771": [
+            0.25,
+            -1.875,
+            -1.125,
+            -1.375
+          ],
+          "single_8779": [
+            3.625,
+            1.0,
+            2.0,
+            2.25
+          ],
+          "pair_8779": [
+            0.125,
+            -1.875,
+            -1.125,
+            -1.375
+          ],
+          "single_8780": [
+            3.625,
+            1.0,
+            2.125,
+            2.375
+          ],
+          "pair_8780": [
+            0.125,
+            -1.75,
+            -1.125,
+            -1.25
+          ],
+          "single_8784": [
+            3.5,
+            1.0,
+            1.875,
+            2.5
+          ],
+          "pair_8784": [
+            0.125,
+            -1.75,
+            -1.125,
+            -1.25
+          ],
+          "single_8787": [
+            3.5,
+            1.125,
+            2.0,
+            2.5
+          ],
+          "pair_8787": [
+            0.125,
+            -1.75,
+            -1.125,
+            -1.375
+          ],
+          "single_8792": [
+            3.625,
+            1.0,
+            2.0,
+            2.5
+          ],
+          "pair_8792": [
+            0.125,
+            -1.875,
+            -1.125,
+            -1.375
+          ],
+          "single_8798": [
+            3.5,
+            1.0,
+            2.0,
+            2.375
+          ],
+          "pair_8798": [
+            0.125,
+            -1.875,
+            -1.125,
+            -1.5
+          ],
+          "single_8801": [
+            3.25,
+            0.75,
+            1.875,
+            2.0
+          ],
+          "pair_8801": [
+            0.0,
+            -2.0,
+            -1.25,
+            -1.5
+          ],
+          "single_8813": [
+            3.5,
+            1.0,
+            2.0,
+            2.375
+          ],
+          "pair_8813": [
+            0.125,
+            -1.875,
+            -1.25,
+            -1.375
+          ],
+          "single_8814": [
+            3.5,
+            1.125,
+            2.125,
+            2.375
+          ],
+          "pair_8814": [
+            0.25,
+            -1.875,
+            -1.125,
+            -1.25
+          ],
+          "single_8816": [
+            3.5,
+            1.125,
+            2.125,
+            2.375
+          ],
+          "pair_8816": [
+            0.25,
+            -1.75,
+            -1.125,
+            -1.375
+          ]
+        },
+        "pairs": {
+          "8762": {
+            "excess": [
+              -0.375,
+              -0.125,
+              -0.125,
+              -0.25
+            ],
+            "mean": -0.21875,
+            "strict_flips": 0,
+            "positive": 0
+          },
+          "8764": {
+            "excess": [
+              -0.125,
+              0.25,
+              0.0,
+              0.0
+            ],
+            "mean": 0.03125,
+            "strict_flips": 0,
+            "positive": 1
+          },
+          "8766": {
+            "excess": [
+              -0.25,
+              0.125,
+              0.0,
+              0.0
+            ],
+            "mean": -0.03125,
+            "strict_flips": 0,
+            "positive": 1
+          },
+          "8771": {
+            "excess": [
+              -0.25,
+              0.25,
+              0.0,
+              -0.125
+            ],
+            "mean": -0.03125,
+            "strict_flips": 0,
+            "positive": 1
+          },
+          "8779": {
+            "excess": [
+              0.0,
+              0.125,
+              0.0,
+              -0.125
+            ],
+            "mean": 0.0,
+            "strict_flips": 0,
+            "positive": 1
+          },
+          "8780": {
+            "excess": [
+              0.0,
+              0.0,
+              0.125,
+              -0.125
+            ],
+            "mean": 0.0,
+            "strict_flips": 0,
+            "positive": 1
+          },
+          "8784": {
+            "excess": [
+              -0.125,
+              0.0,
+              -0.125,
+              0.0
+            ],
+            "mean": -0.0625,
+            "strict_flips": 0,
+            "positive": 0
+          },
+          "8787": {
+            "excess": [
+              -0.125,
+              0.125,
+              0.0,
+              0.125
+            ],
+            "mean": 0.03125,
+            "strict_flips": 0,
+            "positive": 2
+          },
+          "8792": {
+            "excess": [
+              0.0,
+              0.125,
+              0.0,
+              0.125
+            ],
+            "mean": 0.0625,
+            "strict_flips": 0,
+            "positive": 2
+          },
+          "8798": {
+            "excess": [
+              -0.125,
+              0.125,
+              0.0,
+              0.125
+            ],
+            "mean": 0.03125,
+            "strict_flips": 0,
+            "positive": 2
+          },
+          "8801": {
+            "excess": [
+              -0.25,
+              0.0,
+              0.0,
+              -0.25
+            ],
+            "mean": -0.125,
+            "strict_flips": 0,
+            "positive": 0
+          },
+          "8813": {
+            "excess": [
+              -0.125,
+              0.125,
+              0.125,
+              0.0
+            ],
+            "mean": 0.03125,
+            "strict_flips": 0,
+            "positive": 2
+          },
+          "8814": {
+            "excess": [
+              -0.25,
+              0.25,
+              0.125,
+              -0.125
+            ],
+            "mean": 0.0,
+            "strict_flips": 0,
+            "positive": 2
+          },
+          "8816": {
+            "excess": [
+              -0.25,
+              0.125,
+              0.125,
+              0.0
+            ],
+            "mean": 0.0,
+            "strict_flips": 0,
+            "positive": 2
+          }
+        }
+      }
+    }
+  }
+}
