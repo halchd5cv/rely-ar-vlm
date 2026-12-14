@@ -1,5 +1,7 @@
 # 方向三云端实测实验记录（Video-MME + Qwen2.5-VL-7B）
 
+[2026-12-14 · Cycle 2 修复版复验清单](#cycle2-fixed-rerun) · [纠错记录 115–122](../../纠错记录.md#cycle2-retrieval-audit)
+
 研究主线：预算约束下的去混杂视觉记忆压缩与按需回查（Direction 3）  
 设计文档：[2026-12-03-visual-memory-compression-plan.md](2026-12-03-visual-memory-compression-plan.md)  
 云端硬件：`NVIDIA RTX PRO 6000 Blackwell Server Edition (97887 MiB)`，`PyTorch 2.12.1+cu130`，`Transformers 5.24.1`  
@@ -1412,3 +1414,48 @@ Run 44 用于判断同预算压缩能否受益。单独改变位置不能证明�
 E11m 在每个两帧网格内取 D 保留而 C 缺失的格子中标注内外数量的较小值，两侧各无放回抽取这么多格（种子 0–4）。从 C 中既不在 D 又不在标注内的格子统一移除等量（种子 42），重新合并。逐对保持 3800 总量、时间直方图和移除项相同。空间位置、特征和合并结果仍会变化。883-1 对照侧只有一种可选集合，种子与排列都不能计为独立视频。
 
 逐题查看 summary.json 的 cases。先平均四排列，再平均五种子。主看正确答案分差（正确选项 logit 减最高错误选项 logit）的 region_minus_outside 和 region_minus_3800，同时报告准确率。仅胜过外侧可能是对照受损。两项均改善且准确率也恢复才支持进一步检查区域信息。无改善只约束本次局部替换，尤其 883-1 仅覆盖 16/60。三题均使用答案辅助标注，不能据此宣称可部署或泛化。尚无 E11/E11m GPU 结果。
+
+<a id="cycle2-fixed-rerun"></a>
+## 2026-12-14｜Cycle 2 纠错后的云端复验（待回收）
+
+**状态**　GitHub 分支 `codex/cycle2-gpu-rerun` 已核验为 [769e805](https://github.com/halchd5cv/rely-ar-vlm/commit/769e8053f78d88b16769d394edcb3449b6000f3b)。本地代码 `278a777`，报告勘误 `97a6d28`。此处登记计划，尚无修复版 GPU 成绩。旧结果的适用范围见[纠错记录 115–122](../../纠错记录.md#cycle2-retrieval-audit)。
+
+### 固定条件与顺序
+
+仅使用 Video-MME dev32、512 帧、Qwen2.5-VL-7B、每题 4 种循环排列。Run 39 与 204 个预留视频保持隔离。记录实际 GPU、Torch、Transformers、注意力后端、提交和清单哈希。以下命令从已切换至发布版的 AutoDL 仓库根目录执行，使用默认输出路径，勿复用旧版 OUT_DIR。
+
+```bash
+(
+  set -e
+  test "$(git rev-parse HEAD)" = 769e8053f78d88b16769d394edcb3449b6000f3b
+  unset OUT_DIR
+  for teacher in T33 orig; do
+    for precision in bf16 int4; do
+      TEACHER="$teacher" PRECISION="$precision" bash scripts/run_option_c_v2_autodl.sh
+    done
+  done
+  for teacher in orig T33; do
+    TEACHER="$teacher" bash scripts/run_oqm_autodl.sh
+  done
+)
+```
+
+默认输出在 `/root/autodl-tmp/outputs/`。每组保留目录和同名 `.tar.gz`，记录归档 SHA-256。下表预期条数按 32 视频 × 3 题 × 4 排列 × 实验臂数计算。
+
+| 输出目录 | 预期预测条数 | 复核状态 |
+|---|---:|---|
+| `fixed_optc_v2_bf16_T33` | 6,144 | 待回收 |
+| `fixed_optc_v2_int4_T33` | 6,144 | 待回收 |
+| `fixed_optc_v2_bf16_orig` | 6,144 | 待回收 |
+| `fixed_optc_v2_int4_orig` | 6,144 | 待回收 |
+| `fixed_oqm_kv_orig` | 2,304 | 待回收 |
+| `fixed_oqm_kv_T33` | 2,304 | 待回收 |
+
+### 验收顺序
+
+- [ ] 核对每组 run.json、summary.json、32 份 JSONL 和 32 份 NPZ。检查唯一键、四排列完整性、非有限 logits 和选项还原，独立复算原序、平均、全对与一致数。
+- [ ] 同位置下对齐 BF16 与 INT4 的题目编号、骨干和逐臂选段索引。若选段不同，先定位差异，不能把准确率差异全部归给量化。
+- [ ] 与同预算候选比较，再比较 L26 与均匀、中性、两道错配问题。先在题内平均四排列，两道错配分别报告并另算均值，按视频做配对区间。检查各臂救回和新增错误。
+- [ ] 分列历史库、骨干及索引、KV 与组键。v2 的 read_ms 已含定位、组装、回答，不重复相加。每视频一次的 neutral_ms 单列。缺失的峰值显存、编码和端到端延迟记为未测。
+- [ ] 确认 OQM 输出独立的 oqm_bf16_raw 与 oqm_4bit_raw，并核对实际 Token 数。保留适配版标识，官方配置复现仍需单独验收。
+- [ ] 将实测值、差异解释及归档位置追加到本节。复核通过前不引用旧 57.03% 作为 INT4 成绩，不报告 8.7 倍实测收益。
