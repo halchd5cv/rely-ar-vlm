@@ -5,7 +5,7 @@ cd "${REPO_DIR:-/root/autodl-tmp/rely-ar-vlm}"
 export CUBLAS_WORKSPACE_CONFIG=:4096:8
 
 TEACHER="${TEACHER:-orig}"
-OUT_DIR="${OUT_DIR:-/root/autodl-tmp/outputs/oqm_kv_${TEACHER}}"
+OUT_DIR="${OUT_DIR:-/root/autodl-tmp/outputs/fixed_oqm_kv_${TEACHER}}"
 MANIFEST_512F="${MANIFEST_512F:-/root/autodl-tmp/datasets/videomme_unseen_long32_512f.jsonl}"
 MODEL_PATH="${MODEL_PATH:-/root/autodl-tmp/hf_cache/Qwen2.5-VL-7B-Instruct}"
 
@@ -32,8 +32,8 @@ for arm, st in s["arms"].items():
     ov = s["overhead"][arm]
     kv_mb = ov["mean_kv_bytes"] / (1024 ** 2)
     gk_mb = ov["mean_group_key_bytes"] / (1024 ** 2)
-    print(f"  {arm:22s}: acc={st['mean_accuracy']*100:6.2f}% (orig={st['original_correct']}/96, stab={st['stable_questions']}/96) | "
-          f"kv={kv_mb:.2f}MiB, gk={gk_mb:.2f}MiB, write={ov['mean_write_ms']:.1f}ms, read={ov['mean_read_ms']:.1f}ms")
+    print(f"  {arm:22s}: acc={st['mean_accuracy']*100:6.2f}% (orig={st['original_correct']}/96, all4={st['all_correct_questions']}/96, consistent={st['stable_questions']}/96) | "
+          f"kv={kv_mb:.2f}MiB, gk={gk_mb:.2f}MiB, write={ov['mean_write_ms']:.1f}ms, neutral/video={ov['mean_neutral_ms']:.1f}ms, read={ov['mean_read_ms']:.1f}ms")
 print("=== Contrasts ===")
 for cap, cdict in s["oqm_contrasts"].items():
     for cn, cv in cdict.items():

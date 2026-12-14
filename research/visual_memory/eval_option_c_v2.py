@@ -1,27 +1,4 @@
-"""Option C v2: Coarse-to-Fine Backbone-Attention Retrieval + 2x2-Merged Backbone.
-
-Addresses both structural bottlenecks identified in Option C v1
-(``cycle2_optc_v1/OPTC_V1_ANALYSIS.md``):
-  1. Group-key dot-product retrieval (`mean(K_group)`) had near-zero correlation
-     with GT answer evidence (`rho = -0.02..-0.03`), whereas Gate C2
-     in-distribution cross-modal attention on the `1900` `cand` backbone achieved
-     `Top-4 = 0.3802` (`raw_L26`) and `0.3932` (`causal_ratio_band_late`).
-  2. Unmerged `group_size=16` KV tokens packed too few distinct temporal frames
-     into `1900` tokens, losing to `cand_1900`'s `2x2` spatial-merged coverage.
-
-Pipeline (bounded write + single-pass coarse localization + hybrid assembly):
-  - Stage 1 (write): Construct `cand_{backbone_cap}` (default `1900`) via
-    frame-diff + `2x2` quota + intra-tgrid merging, alongside a 4-bit compressed
-    archive (`3/8` of bf16 bytes) for off-backbone high-res recovery.
-  - Stage 2a (coarse localization): Run one forward pass on the bounded
-    `cand_1900` backbone (`attn_implementation="eager"`) for the neutral prompt
-    (once/video) and each question (once/question) to extract segment-level
-    cross-modal attentions.
-  - Stage 2b (hybrid assembly & QA): Combine `backbone_ratio` temporal anchor
-    tokens from `cand_1900` (keeping their `2x2` merged features) with
-    `1 - backbone_ratio` high-res visual tokens retrieved from top-scoring
-    segments, and evaluate 4 cyclic permutations under controlled positions.
-"""
+"""Option C v2: bounded LM input with a length-dependent BF16 or packed INT4 archive."""
 from __future__ import annotations
 
 import argparse
@@ -41,36 +18,51 @@ from research.visual_memory import eval_position_controls as epc
 from research.visual_memory.eval_position_controls import LETTERS, base, encode_video, load_dev32
 
 DEFAULT_BUDGETS: tuple[int, ...] = (1900, 3800)
-MODE_STEMS: tuple[str, ...] = ("l26_raw", "late_raw", "late_causal")
+MODE_STEMS: tuple[str, ...] = ("l26_raw", "late_raw", "late_causal", "neutral", "swap1", "swap2", "uniform")
 
 
-def blend_hybrid_features(
-    raw_feats: Any,
-    merged_feats: Any,
-    selected_idx: Sequence[int] | np.ndarray,
-    backbone_idx: Sequence[int] | np.ndarray,
-) -> Any:
-    """Assemble features for ``selected_idx``: merged on backbone, raw off-backbone.
+class FeatureArchive:
+    """Pack pairs of unsigned 4-bit values. Each 16 channels share BF16 scale and offset."""
 
-    Formula for each token ``i in selected_idx``:
-        h_hybrid[i] = merged_feats[i]  if i in backbone_idx  else raw_feats[i]
-    Supports both ``numpy.ndarray`` and ``torch.Tensor``.
-    """
-    sel_np = np.asarray(selected_idx, dtype=np.int64)
-    back_np = np.asarray(backbone_idx, dtype=np.int64)
-    in_back = np.isin(sel_np, back_np)
+    def __init__(self, feats: Any, precision: str):
+        import torch
 
-    if isinstance(raw_feats, np.ndarray):
-        raw_sel = raw_feats[sel_np]
-        mer_sel = merged_feats[sel_np]
-        return np.where(in_back[:, None], mer_sel, raw_sel)
+        if feats.dtype != torch.bfloat16 or precision not in ("bf16", "int4"):
+            raise ValueError("Expected BF16 features and bf16 or int4 storage")
+        self.data = feats
+        self.scale = self.offset = None
+        if precision == "int4":
+            x = feats.float().reshape(len(feats), -1, 16)
+            lo, hi = torch.aminmax(x, dim=-1, keepdim=True)
+            scale = ((hi - lo) / 15).clamp_min(1e-8)
+            q = ((x - lo) / scale).round().clamp_(0, 15).to(torch.uint8)
+            self.data = q[..., ::2] | (q[..., 1::2] << 4)
+            self.scale, self.offset = scale.bfloat16(), lo.bfloat16()
+        self.nbytes = sum(t.numel() * t.element_size() for t in
+                          (self.data, self.scale, self.offset) if t is not None)
 
+    def read(self, idx: Any) -> Any:
+        import torch
+
+        packed = self.data[idx]
+        if self.scale is None:
+            return packed
+        q = torch.stack((packed & 15, packed >> 4), dim=-1).flatten(-2)
+        return (q.float() * self.scale[idx] + self.offset[idx]).bfloat16().flatten(1)
+
+
+def blend_hybrid_features(archive: FeatureArchive, merged: Any, selected_idx: np.ndarray,
+                          backbone_idx: np.ndarray) -> Any:
+    """Only decode off-backbone tokens. The backbone matrix is already compact."""
     import torch
 
-    device = raw_feats.device
-    sel_t = torch.as_tensor(sel_np, device=device, dtype=torch.long)
-    mask_t = torch.as_tensor(in_back, device=device, dtype=torch.bool).unsqueeze(-1)
-    return torch.where(mask_t, merged_feats[sel_t].to(raw_feats.dtype), raw_feats[sel_t])
+    in_back = np.isin(selected_idx, backbone_idx)
+    mask = torch.as_tensor(in_back, device=merged.device)
+    out = merged.new_empty((len(selected_idx), merged.shape[1]))
+    offsets = np.searchsorted(backbone_idx, selected_idx[in_back])
+    out[mask] = merged[torch.as_tensor(offsets, device=merged.device)]
+    out[~mask] = archive.read(torch.as_tensor(selected_idx[~in_back], device=merged.device))
+    return out
 
 
 def score_segments_from_c2_attentions(
@@ -83,7 +75,7 @@ def score_segments_from_c2_attentions(
     Supported modes:
       - ``"l26_raw"``: ``raw[min(26, L - 1)]``
       - ``"late_raw"``: ``mean_{l in late_band} raw[l]``
-      - ``"late_causal"``: ``mean_{l in late_band} log((raw[l] + eps) / (null[l] + eps))``
+      - ``"late_causal"``: ``log((mean_l raw + eps) / (mean_l null + eps))``
     """
     raw = np.asarray(raw_seg_attn, dtype=np.float64)
     null = np.asarray(null_seg_attn, dtype=np.float64)
@@ -97,7 +89,7 @@ def score_segments_from_c2_attentions(
     if mode == "late_raw":
         return raw[late_slice].mean(axis=0)
     if mode == "late_causal":
-        return c2.causal_ratio_scores(raw[late_slice], null[late_slice]).mean(axis=0)
+        return c2.causal_ratio_scores(raw[late_slice].mean(axis=0), null[late_slice].mean(axis=0))
     raise ValueError(f"Unsupported Option C v2 scoring mode: {mode}")
 
 
@@ -119,7 +111,7 @@ def summarize_optc_v2(
     seed: int = 55,
     n_boot: int = 10000,
 ) -> dict[str, Any]:
-    """Summarize Option C v2 accuracy, full-cost latency/storage, and bootstrap CIs."""
+    """Summarize Option C v2 accuracy, stage latency and persistent tensor bytes, and bootstrap CIs."""
     arms = build_optc_v2_arms(budgets)
     summary = epc.summarize(rows, keys, arms=arms, comparisons=[])
 
@@ -134,8 +126,9 @@ def summarize_optc_v2(
             "mean_write_ms": float(np.mean([x.get("write_ms", 0.0) for x in by_arm[arm]])),
             "mean_localize_ms": float(np.mean([x.get("localize_ms", 0.0) for x in by_arm[arm]])),
             "mean_read_ms": float(np.mean([x.get("read_ms", 0.0) for x in by_arm[arm]])),
-            "mean_archive_bytes_bf16": float(np.mean([x.get("archive_bytes_bf16", 0) for x in by_arm[arm]])),
-            "mean_archive_bytes_4bit": float(np.mean([x.get("archive_bytes_4bit", 0) for x in by_arm[arm]])),
+            **{f"mean_{field}": float(np.mean([x[field] for x in by_arm[arm]]))
+               for field in ("archive_bytes", "backbone_bytes", "storage_bytes", "archive_write_ms",
+                             "assemble_ms", "qa_ms", "neutral_ms")},
             "kept_vis": int(by_arm[arm][0].get("kept_vis", 0)) if by_arm[arm] else 0,
         }
         for arm in arms
@@ -153,6 +146,8 @@ def summarize_optc_v2(
             (f"optc_v2_late_causal_{c}_minus_cand_{c}", f"optc_v2_late_causal_{c}", f"cand_{c}"),
             (f"optc_v2_late_causal_{c}_minus_late_raw_{c}", f"optc_v2_late_causal_{c}", f"optc_v2_late_raw_{c}"),
         ]
+        for control in ("uniform", "neutral", "swap1", "swap2"):
+            pairs.append((f"l26_minus_{control}_{c}", f"optc_v2_l26_raw_{c}", f"optc_v2_{control}_{c}"))
         cap_dict: dict[str, Any] = {}
         for cname, arm_a, arm_b in pairs:
             per_vid = []
@@ -188,6 +183,7 @@ def evaluate_video(
     *,
     budgets: Sequence[int] = DEFAULT_BUDGETS,
     teacher_mode: str = "T33",
+    precision: str = "int4",
     backbone_cap: int = 1900,
     backbone_ratio: float = 0.5,
     num_segments: int = 16,
@@ -205,12 +201,6 @@ def evaluate_video(
         raise ValueError(f"Expected uniform grid geometry, got n={n}, grids={grids}, hw={hw}")
     area = int(hw[0] * hw[1])
     segs = a1.segment_bounds(grids, num_segments)
-    dim = int(feats.shape[1])
-
-    # Equivalent full-history visual feature archive cost (bf16 vs group_size=16 4-bit = 3/8 bf16)
-    archive_bytes_bf16 = int(n * dim * 2)
-    archive_bytes_4bit = int(n * dim * 3 // 4)
-
     has_cuda = bool(torch.cuda.is_available())
 
     def _sync_time() -> float:
@@ -221,8 +211,9 @@ def evaluate_video(
     # Stage 1: Construct bounded cand banks (preserving 2x2 merged features)
     timestamps = base._build_timestamps_from_grid(n, grid)
     cand_banks: dict[int, tuple[np.ndarray, Any]] = {}
-    t_w0 = _sync_time()
+    write_times = {}
     for c in sorted({int(backbone_cap), *(int(b) for b in budgets)}):
+        t_w0 = _sync_time()
         kept, merged = base._run_candidate_selection_and_merge(
             vis_feats=feats,
             timestamps=timestamps,
@@ -233,59 +224,71 @@ def evaluate_video(
         )
         if len(np.unique(kept)) != c:
             raise ValueError(f"Candidate budget mismatch for cap={c}")
-        cand_banks[c] = (np.sort(kept), merged)
-    write_ms = (_sync_time() - t_w0) * 1000.0
+        idx = np.sort(kept)
+        cand_banks[c] = (idx, merged[torch.as_tensor(idx, device=merged.device)])
+        del merged
+        write_times[c] = (_sync_time() - t_w0) * 1000.0
 
+    t_archive = _sync_time()
+    archive = FeatureArchive(feats, precision)
+    del feats
+    archive_ms = (_sync_time() - t_archive) * 1000.0
     backbone_idx, backbone_merged = cand_banks[int(backbone_cap)]
 
     # Stage 2a: Neutral query attention on bounded backbone (once per video)
     t_n0 = _sync_time()
     null_tok = c2._extract_prompt_attention(
-        sub, processor, backbone_merged, grid, seconds, backbone_idx, c2.NEUTRAL_QUERY, tid, teacher_mode, model.device
+        sub, processor, backbone_merged, grid, seconds, backbone_idx, c2.NEUTRAL_QUERY, tid, teacher_mode, model.device, total_vis=n
     )
     null_mean = c2.aggregate_segment_attention(null_tok, backbone_idx, area, segs, mode="mean")
     null_ms = (_sync_time() - t_n0) * 1000.0
 
     raw_mean_list: list[np.ndarray] = []
+    loc_times = []
+    audit_indices = {}
     rows: list[dict[str, Any]] = []
 
     for item in items:
         t_q0 = _sync_time()
         q_tok = c2._extract_prompt_attention(
-            sub, processor, backbone_merged, grid, seconds, backbone_idx, item["question"], tid, teacher_mode, model.device
+            sub, processor, backbone_merged, grid, seconds, backbone_idx, item["question"], tid, teacher_mode, model.device, total_vis=n
         )
         raw_mean = c2.aggregate_segment_attention(q_tok, backbone_idx, area, segs, mode="mean")
         q_loc_ms = (_sync_time() - t_q0) * 1000.0
         raw_mean_list.append(raw_mean)
+        loc_times.append(q_loc_ms)
+
+    for qi, item in enumerate(items):
 
         # Precompute hybrid selection indices and blended feature banks per budget & mode
-        arm_inputs: dict[str, tuple[np.ndarray, Any, float, int, int]] = {}
+        arm_inputs = {}
         for cap in budgets:
             c = int(cap)
             c_idx, c_merged = cand_banks[c]
-            arm_inputs[f"cand_{c}"] = (c_idx, c_merged, 0.0, 0, 0)
+            arm_inputs[f"cand_{c}"] = (c_idx, c_merged, 0.0, 0.0, 0.0, c)
 
             for mode in MODE_STEMS:
-                seg_scores = score_segments_from_c2_attentions(raw_mean, null_mean, mode)
+                t_assemble = _sync_time()
+                source = (qi + int(mode[-1])) % len(items) if mode.startswith("swap") else qi
+                if mode == "uniform":
+                    # A single segment makes the same allocator uniformly fill non-anchor slots.
+                    seg_scores = np.ones(1)
+                elif mode == "neutral":
+                    seg_scores = null_mean[min(26, len(null_mean) - 1)]
+                else:
+                    scorer = "l26_raw" if mode.startswith("swap") else mode
+                    seg_scores = score_segments_from_c2_attentions(raw_mean_list[source], null_mean, scorer)
                 sel_idx = c1.hybrid_allocate_tokens(
-                    seg_scores,
-                    backbone_idx,
-                    area,
-                    grids,
-                    cap=c,
-                    backbone_ratio=backbone_ratio,
-                    segments=segs,
+                    seg_scores, backbone_idx, area, grids, cap=c, backbone_ratio=backbone_ratio,
+                    segments=[(0, grids)] if mode == "uniform" else segs,
                 )
-                blended = blend_hybrid_features(feats, backbone_merged, sel_idx, backbone_idx)
-                vis_bank = feats.clone()
-                vis_bank[torch.as_tensor(sel_idx, device=feats.device, dtype=torch.long)] = blended
-                loc_ms = q_loc_ms + (null_ms if mode == "late_causal" else 0.0)
+                audit_indices[f"idx_{qi}_{mode}_{c}"] = sel_idx
+                blended = blend_hybrid_features(archive, backbone_merged, sel_idx, backbone_idx)
+                assemble_ms = (_sync_time() - t_assemble) * 1000.0
                 arm_inputs[f"optc_v2_{mode}_{c}"] = (
-                    sel_idx,
-                    vis_bank,
-                    float(loc_ms),
-                    archive_bytes_bf16,
-                    archive_bytes_4bit,
+                    sel_idx, blended, 0.0 if mode in ("uniform", "neutral") else loc_times[source],
+                    null_ms if mode in ("late_causal", "neutral") else 0.0,
+                    assemble_ms, backbone_cap,
                 )
 
         # Stage 2b: Evaluate 4 cyclic option permutations (use_cache=False, output_attentions=False)
@@ -313,19 +316,26 @@ def evaluate_video(
                 raise ValueError("Video slot count mismatch")
             pos = a1.apply_teacher_positions(raw_pos, visual, teacher_mode)
 
-            for arm_name, (idx, vis_bank, loc_ms, arch_bf16, arch_4bit) in arm_inputs.items():
+            for arm_name, (idx, vis_bank, loc_ms, neutral_ms, assemble_ms, bank_cap) in arm_inputs.items():
                 keep = ~visual
                 keep[slots[idx]] = True
-                logits, qa_ms = base._run_lm_prefill_with_vis_embeds(
+                hybrid = arm_name.startswith("optc_v2_")
+                bank_idx, bank_feats = cand_banks[bank_cap]
+                backbone_bytes = bank_idx.nbytes + bank_feats.numel() * bank_feats.element_size()
+                archive_bytes = archive.nbytes if hybrid else 0
+                t_qa = _sync_time()
+                mask = torch.as_tensor(keep, device=ids.device)
+                logits, _ = base._run_lm_prefill_with_vis_embeds(
                     submods=sub,
-                    input_ids=ids,
+                    input_ids=ids[:, mask],
                     video_tid=tid,
                     vis_embeds=vis_bank,
-                    keep_mask=torch.as_tensor(keep, device=ids.device),
-                    position_ids=torch.as_tensor(pos, device=ids.device),
+                    keep_mask=torch.ones(len(idx) + int((~visual).sum()), dtype=torch.bool, device=ids.device),
+                    position_ids=torch.as_tensor(pos[:, :, keep], device=ids.device),
                     compact_pos=False,
                     option_token_ids=option_ids,
                 )
+                qa_ms = (_sync_time() - t_qa) * 1000.0
                 row = base._score_logits_record(
                     logits,
                     perm["answer"],
@@ -336,11 +346,16 @@ def evaluate_video(
                         shift=shift,
                         original_answer=item["answer"],
                         kept_vis=len(idx),
-                        write_ms=write_ms,
+                        write_ms=write_times[bank_cap] + (archive_ms if hybrid else 0.0),
+                        archive_write_ms=archive_ms if hybrid else 0.0,
                         localize_ms=loc_ms,
-                        read_ms=float(qa_ms + loc_ms),
-                        archive_bytes_bf16=arch_bf16,
-                        archive_bytes_4bit=arch_4bit,
+                        neutral_ms=neutral_ms,  # one per video, not per query
+                        assemble_ms=assemble_ms,
+                        qa_ms=qa_ms,
+                        read_ms=qa_ms + loc_ms + assemble_ms,
+                        archive_bytes=archive_bytes,
+                        backbone_bytes=backbone_bytes,
+                        storage_bytes=archive_bytes + backbone_bytes,
                     ),
                 )
                 if row["non_finite_logits"]:
@@ -352,7 +367,9 @@ def evaluate_video(
         audit_path,
         grid=grid.cpu().numpy(),
         segment_bounds=np.array(segs, dtype=np.int64),
-        cand_1900_idx=backbone_idx,
+        backbone_idx=backbone_idx,
+        question_ids=np.array([i["question_id"] for i in items]),
+        **audit_indices,
         null_mean=null_mean,
         raw_mean=np.stack(raw_mean_list, axis=0),
     )
@@ -370,6 +387,7 @@ def main() -> None:
     parser.add_argument("--backbone-ratio", type=float, default=0.5)
     parser.add_argument("--num-segments", type=int, default=16)
     parser.add_argument("--merge-threshold", type=float, default=0.5)
+    parser.add_argument("--precision", choices=["int4", "bf16"], default="int4")
     args = parser.parse_args()
 
     manifest_sha = hashlib.sha256(args.manifest.read_bytes()).hexdigest()
@@ -387,6 +405,7 @@ def main() -> None:
     args.out_dir.mkdir(parents=True, exist_ok=True)
     meta = dict(
         stage="option_c_v2",
+        precision=args.precision,
         commit=base._git_head_short(base.REPO_ROOT),
         model=args.model_name,
         manifest_sha256=manifest_sha,
@@ -430,6 +449,7 @@ def main() -> None:
                     path.with_suffix(".npz"),
                     budgets=args.budgets,
                     teacher_mode=args.teacher,
+                    precision=args.precision,
                     backbone_cap=args.backbone_cap,
                     backbone_ratio=args.backbone_ratio,
                     num_segments=args.num_segments,

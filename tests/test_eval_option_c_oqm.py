@@ -70,6 +70,7 @@ def test_summarize_option_c_contrasts_and_overhead():
                         "original_pred": "A" if corr else "B",
                         "kept_vis": 1888,
                         "write_ms": 1930.0,
+                        "neutral_ms": 0.0,
                         "read_ms": 180.0,
                         "kv_bytes": 327_720_960,
                         "group_key_bytes": 27_238_400,

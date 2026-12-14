@@ -1,6 +1,6 @@
 """G2 & Option C: StreamingTOM OQM (4-bit quantized KV + per-layer query retrieval) on Qwen2.5-VL.
 
-Implements StreamingTOM's Online Quantized Memory (OQM) adapted natively to
+Local adaptation of StreamingTOM's Online Quantized Memory (OQM) for
 Qwen2.5-VL-7B across Transformers 4.x/5.x:
   1. Bounded O(1)-KV streaming write: encodes video chunks sequentially with a
      sliding quantized KV window (init prompt + recent window_size tokens) and
@@ -133,12 +133,12 @@ def select_topk_groups_np(scores: np.ndarray, k_groups: int) -> np.ndarray:
     return np.sort(order.astype(np.int64))
 
 
-def build_oqm_arms(budgets: Sequence[int] = DEFAULT_BUDGETS, include_fp16: bool = True) -> list[str]:
+def build_oqm_arms(budgets: Sequence[int] = DEFAULT_BUDGETS, include_bf16: bool = True) -> list[str]:
     arms: list[str] = []
     for cap in budgets:
         arms.extend([f"oqm_4bit_raw_{cap}", f"oqm_4bit_causal_{cap}"])
-        if include_fp16:
-            arms.append(f"oqm_fp16_raw_{cap}")
+        if include_bf16:
+            arms.append(f"oqm_bf16_raw_{cap}")
     return arms
 
 
@@ -147,12 +147,12 @@ def summarize_oqm(
     keys: Sequence[tuple[str, str]],
     budgets: Sequence[int] = DEFAULT_BUDGETS,
     *,
-    include_fp16: bool = True,
+    include_bf16: bool = True,
     seed: int = 55,
     n_boot: int = 10000,
 ) -> dict[str, Any]:
     """Summarize OQM retrieval accuracy, KV memory bytes, write/read ms, and bootstrap CIs."""
-    arms = build_oqm_arms(budgets, include_fp16=include_fp16)
+    arms = build_oqm_arms(budgets, include_bf16=include_bf16)
     summary = epc.summarize(rows, keys, arms=arms, comparisons=[])
 
     paired: dict[tuple[str, str], dict[tuple[str, int], dict[str, Any]]] = defaultdict(dict)
@@ -164,6 +164,7 @@ def summarize_oqm(
     overhead = {
         arm: {
             "mean_write_ms": float(np.mean([x.get("write_ms", 0.0) for x in by_arm[arm]])),
+            "mean_neutral_ms": float(np.mean([x["neutral_ms"] for x in by_arm[arm]])),
             "mean_read_ms": float(np.mean([x.get("read_ms", 0.0) for x in by_arm[arm]])),
             "mean_kv_bytes": float(np.mean([x.get("kv_bytes", 0) for x in by_arm[arm]])),
             "mean_group_key_bytes": float(np.mean([x.get("group_key_bytes", 0) for x in by_arm[arm]])),
@@ -178,8 +179,8 @@ def summarize_oqm(
     contrasts: dict[str, Any] = {}
     for cap in budgets:
         pairs = [(f"oqm_4bit_causal_{cap}_minus_raw_{cap}", f"oqm_4bit_causal_{cap}", f"oqm_4bit_raw_{cap}")]
-        if include_fp16:
-            pairs.append((f"oqm_4bit_raw_{cap}_minus_fp16_{cap}", f"oqm_4bit_raw_{cap}", f"oqm_fp16_raw_{cap}"))
+        if include_bf16:
+            pairs.append((f"oqm_4bit_raw_{cap}_minus_bf16_{cap}", f"oqm_4bit_raw_{cap}", f"oqm_bf16_raw_{cap}"))
         cap_dict: dict[str, Any] = {}
         for cname, arm_a, arm_b in pairs:
             per_vid = []
@@ -285,7 +286,7 @@ class TorchQuantizedKVBank:
                 dict(kp=kp.detach(), ks=ks.detach(), km=km.detach(), vp=vp.detach(), vs=vs.detach(), vm=vm.detach(), s=s_len)
             )
         else:
-            self.chunks_fp[layer_idx].append((k_new.detach(), v_new.detach()))
+            self.chunks_fp[layer_idx].append((k_new.detach().clone(), v_new.detach().clone()))
 
     def get_merged_group_keys(self, layer_idx: int) -> Any:
         import torch
@@ -380,9 +381,9 @@ def stream_write_video_kv(
     chunk_tgrids: int = 32,
     group_size: int = 16,
     sliding_window_size: int = 1920,
-    include_fp16: bool = True,
-) -> tuple[TorchQuantizedKVBank, TorchQuantizedKVBank | None, float, int]:
-    """Stream 512f visual embeddings in O(1)-window chunks into 4-bit (and optional bf16) OQM banks."""
+    quantized: bool = True,
+) -> tuple[TorchQuantizedKVBank, float, int]:
+    """Each precision runs its own history window, including all prefix and chunk forwards."""
     import torch
 
     lm = sub["language_model"]
@@ -422,17 +423,9 @@ def stream_write_video_kv(
     full_embeds = sub["embed_tokens"](ids).clone()
     full_embeds[0, v_start:v_end] = feats.to(device=full_embeds.device, dtype=full_embeds.dtype)
 
-    bank_4bit = TorchQuantizedKVBank(
-        num_layers, group_size=group_size, sliding_window_size=sliding_window_size, enable_quantization=True
+    bank = TorchQuantizedKVBank(
+        num_layers, group_size=group_size, sliding_window_size=sliding_window_size, enable_quantization=quantized
     )
-    bank_fp16 = (
-        TorchQuantizedKVBank(
-            num_layers, group_size=group_size, sliding_window_size=sliding_window_size, enable_quantization=False
-        )
-        if include_fp16
-        else None
-    )
-
     has_cuda = bool(torch.cuda.is_available())
     if has_cuda:
         torch.cuda.synchronize()
@@ -456,9 +449,7 @@ def stream_write_video_kv(
             use_cache=True,
         )
         k_init, v_init = vmc._cache_get_layer_kv(init_cache, l)
-        bank_4bit.store_init_kv(l, k_init, v_init)
-        if bank_fp16 is not None:
-            bank_fp16.store_init_kv(l, k_init, v_init)
+        bank.store_init_kv(l, k_init, v_init)
     del init_cache
 
     # 2. Stream visual tokens in bounded O(1)-window chunks
@@ -473,7 +464,7 @@ def stream_write_video_kv(
 
         win_cache = vmc._cache_create(cfg)
         for l in range(num_layers):
-            kw, vw = bank_4bit.get_windowed_kv(l)
+            kw, vw = bank.get_windowed_kv(l)
             win_cache.update(kw, vw, layer_idx=l)
         past_len = vmc._cache_get_seq_len(win_cache, 0)
         peak_write_kv = max(peak_write_kv, past_len + chunk_tokens)
@@ -494,15 +485,13 @@ def stream_write_video_kv(
             k_all, v_all = vmc._cache_get_layer_kv(win_cache, l)
             k_new = k_all[:, :, -chunk_tokens:, :]
             v_new = v_all[:, :, -chunk_tokens:, :]
-            bank_4bit.append_chunk_kv(l, k_new, v_new)
-            if bank_fp16 is not None:
-                bank_fp16.append_chunk_kv(l, k_new, v_new)
+            bank.append_chunk_kv(l, k_new, v_new)
         del win_cache
 
     if has_cuda:
         torch.cuda.synchronize()
     write_ms = (time.perf_counter() - t0) * 1000.0
-    return bank_4bit, bank_fp16, write_ms, peak_write_kv
+    return bank, write_ms, peak_write_kv
 
 
 def _score_and_run_oqm_query(
@@ -594,16 +583,16 @@ def evaluate_video(
     chunk_tgrids: int = 32,
     group_size: int = 16,
     sliding_window_size: int = 1920,
-    include_fp16: bool = True,
+    include_bf16: bool = True,
 ) -> list[dict[str, Any]]:
-    """Evaluate OQM 4-bit raw, 4-bit causal, and optional fp16 raw on one dev32 video."""
+    """Evaluate OQM 4-bit raw, 4-bit causal, and optional bf16 raw on one dev32 video."""
     import torch
 
     feats, grid, seconds = encode_video(items, model, processor, sub)
     n = int(len(feats))
     tid = int(model.config.video_token_id)
 
-    bank_4bit, bank_fp16, write_ms, peak_write_kv = stream_write_video_kv(
+    write_args = dict(
         sub=sub,
         processor=processor,
         feats=feats,
@@ -613,10 +602,14 @@ def evaluate_video(
         chunk_tgrids=chunk_tgrids,
         group_size=group_size,
         sliding_window_size=sliding_window_size,
-        include_fp16=include_fp16,
     )
+    bank_4bit, write_ms, peak_write_kv = stream_write_video_kv(**write_args)
+    bank_bf16 = None
+    bf16_write_ms = 0.0
+    if include_bf16:
+        bank_bf16, bf16_write_ms, _ = stream_write_video_kv(**write_args, quantized=False)
     kv_4bit_bytes, gk_bytes = bank_4bit.memory_bytes()
-    kv_fp16_bytes = bank_fp16.memory_bytes()[0] if bank_fp16 is not None else 0
+    kv_bf16_bytes = bank_bf16.memory_bytes()[0] if bank_bf16 is not None else 0
 
     def _build_suffix(prompt_text: str):
         ids = base._build_prompt_ids_from_video_meta(
@@ -667,8 +660,8 @@ def evaluate_video(
                     (f"oqm_4bit_raw_{c}", bank_4bit, None, kv_4bit_bytes, 0.0),
                     (f"oqm_4bit_causal_{c}", bank_4bit, null_scores, kv_4bit_bytes, null_ms),
                 ]
-                if bank_fp16 is not None:
-                    configs.append((f"oqm_fp16_raw_{c}", bank_fp16, None, kv_fp16_bytes, 0.0))
+                if bank_bf16 is not None:
+                    configs.append((f"oqm_bf16_raw_{c}", bank_bf16, None, kv_bf16_bytes, 0.0))
                 for arm_name, bnk, n_sc, kv_b, extra_ms in configs:
                     logits, _, read_ms = _score_and_run_oqm_query(
                         sub=sub,
@@ -689,8 +682,9 @@ def evaluate_video(
                             shift=shift,
                             original_answer=item["answer"],
                             kept_vis=kept_vis,
-                            write_ms=write_ms,
-                            read_ms=read_ms + extra_ms,
+                            write_ms=bf16_write_ms if bnk is bank_bf16 else write_ms,
+                            read_ms=read_ms,
+                            neutral_ms=extra_ms,
                             kv_bytes=kv_b,
                             group_key_bytes=gk_bytes,
                             peak_write_kv=peak_write_kv,
@@ -706,8 +700,9 @@ def evaluate_video(
         grid=grid.cpu().numpy(),
         null_scores=np.stack(null_scores, axis=0),
         kv_4bit_bytes=np.array([kv_4bit_bytes], dtype=np.int64),
-        kv_fp16_bytes=np.array([kv_fp16_bytes], dtype=np.int64),
+        kv_bf16_bytes=np.array([kv_bf16_bytes], dtype=np.int64),
         group_key_bytes=np.array([gk_bytes], dtype=np.int64),
+        bf16_write_ms=np.array([bf16_write_ms], dtype=np.float64),
         write_ms=np.array([write_ms], dtype=np.float64),
         peak_write_kv=np.array([peak_write_kv], dtype=np.int64),
     )
@@ -724,7 +719,7 @@ def main() -> None:
     parser.add_argument("--chunk-tgrids", type=int, default=32)
     parser.add_argument("--group-size", type=int, default=16)
     parser.add_argument("--sliding-window-size", type=int, default=1920)
-    parser.add_argument("--no-fp16", action="store_true")
+    parser.add_argument("--no-bf16", "--no-fp16", action="store_true")
     args = parser.parse_args()
 
     manifest_sha = hashlib.sha256(args.manifest.read_bytes()).hexdigest()
@@ -737,8 +732,8 @@ def main() -> None:
 
     groups = load_dev32(args.manifest)
     keys = [(v, x["question_id"]) for v in sorted(groups) for x in groups[v]]
-    include_fp16 = not args.no_fp16
-    arms = build_oqm_arms(args.budgets, include_fp16=include_fp16)
+    include_bf16 = not args.no_bf16
+    arms = build_oqm_arms(args.budgets, include_bf16=include_bf16)
 
     args.out_dir.mkdir(parents=True, exist_ok=True)
     meta = dict(
@@ -751,7 +746,7 @@ def main() -> None:
         chunk_tgrids=args.chunk_tgrids,
         group_size=args.group_size,
         sliding_window_size=args.sliding_window_size,
-        include_fp16=include_fp16,
+        include_bf16=include_bf16,
         arms=arms,
         transformers=str(transformers.__version__),
         torch=str(torch.__version__),
@@ -788,7 +783,7 @@ def main() -> None:
                     chunk_tgrids=args.chunk_tgrids,
                     group_size=args.group_size,
                     sliding_window_size=args.sliding_window_size,
-                    include_fp16=include_fp16,
+                    include_bf16=include_bf16,
                 )
                 tmp = path.with_suffix(".tmp")
                 tmp.write_text("".join(json.dumps(x) + "\n" for x in batch), encoding="utf8")
@@ -797,7 +792,7 @@ def main() -> None:
             rows.extend(batch)
             print(f"[{i}/{len(groups)}] {vid} {len(rows)}/{len(keys) * len(arms) * 4}", flush=True)
 
-    report = summarize_oqm(rows, keys, budgets=args.budgets, include_fp16=include_fp16)
+    report = summarize_oqm(rows, keys, budgets=args.budgets, include_bf16=include_bf16)
     (args.out_dir / "summary.json").write_text(json.dumps(report, indent=2), encoding="utf8")
     print(json.dumps(report, indent=2))
 

@@ -234,11 +234,12 @@ def _extract_prompt_attention(
     tid: int,
     teacher_mode: str,
     device: Any,
+    *, total_vis: int | None = None,
 ) -> np.ndarray:
     """Run one in-distribution forward pass on ``kept_idx`` and return ``(L, N_kept)`` attention."""
     import torch
 
-    n = int(len(feats))
+    n = len(feats) if total_vis is None else total_vis
     ids = base._build_prompt_ids_from_video_meta(
         processor=processor,
         tokenizer=processor.tokenizer,
@@ -265,9 +266,10 @@ def _extract_prompt_attention(
     keep[slots[kept_idx]] = True
     keep_t = torch.as_tensor(keep, device=device)
 
-    full_embeds = sub["embed_tokens"](ids).clone()
-    full_embeds[0, ids[0] == tid] = feats.to(device=full_embeds.device, dtype=full_embeds.dtype)
-    comp_embeds = full_embeds[:, keep_t, :]
+    compact_ids = ids[:, keep_t]
+    comp_embeds = sub["embed_tokens"](compact_ids).clone()
+    selected = feats[torch.as_tensor(kept_idx, device=device)] if total_vis is None else feats
+    comp_embeds[0, compact_ids[0] == tid] = selected.to(comp_embeds)
     comp_pos = torch.as_tensor(pos[:, :, keep], device=device)
     comp_attn = torch.ones((1, int(comp_embeds.shape[1])), device=device, dtype=torch.long)
 

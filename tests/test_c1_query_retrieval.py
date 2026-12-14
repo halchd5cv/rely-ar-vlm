@@ -79,6 +79,7 @@ def test_summarize_c1_contrasts_and_overhead():
                         "original_pred": "A" if corr else "B",
                         "prefill_ms": 12.0,
                         "retrieval_ms": ret_ms,
+                        "archive_bytes": 1024 if ibytes else 0,
                         "index_bytes": ibytes,
                     }
                 )
