@@ -1,6 +1,8 @@
 # Gate C2｜分布内 1900 骨干跨模态注意力召回诊断报告
 
-2026-12-14 · [评测源码](../../visual_memory/c2_in_dist_recall.py) · [原位置汇总](orig/summary.json) · [T+33 汇总](T33/summary.json) · [前置 C1 报告](../cycle2_c1_retrieval/C1_ANALYSIS.md)
+> **2026-12-14 勘误，以下历史解释以本条为准。** 原位置 late ratio 的 Top-4 为 0.3932（KL）和 0.2370（GT）。两种目标不能混用。最优层和评分均在 dev32 上选择，区间仅供探索。位置与中性提示实验不足以证明去偏机制。
+
+2026-12-14 · [评测源码](../../../visual_memory/c2_in_dist_recall.py) · [原位置汇总](orig/summary.json) · [T+33 汇总](T33/summary.json) · [前置 C1 报告](../cycle2_c1_retrieval/C1_ANALYSIS.md)
 
 本轮在 `dev32`（32 视频、96 题）上完成 **Gate C2** 分布内注意力召回验证（云端 GPU `NVIDIA RTX 6000D`，提交 `1be3a66`，`attn_implementation="eager"`，在带完整 `<|vision_start|>`、`<|vision_end|>` 与真实 3D mRoPE 的 1900 骨干序列上各做 4 次前向），检验问题 Token 到视觉骨干的跨层注意力能否召回 A1 标定的高价值片段（`q_u_gt` 与 `q_u_kl`）。
 

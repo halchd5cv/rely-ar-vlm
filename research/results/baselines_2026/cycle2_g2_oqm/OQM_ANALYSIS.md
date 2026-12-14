@@ -1,6 +1,8 @@
 # Gate G2｜StreamingTOM OQM（4-bit 量化 KV + 逐层检索）基线复现与诊断报告
 
-2026-12-14 · [评测源码](../../visual_memory/eval_streamingtom_oqm.py) · [原位置汇总](orig/summary.json) · [T+33 汇总](T33/summary.json) · [前置 A1 报告](../cycle2_a1_headroom/A1_ANALYSIS.md) · [前置 C2 报告](../cycle2_c2_recall/C2_ANALYSIS.md)
+> **2026-12-14 勘误，以下历史解释以本条为准。** 本地 OQM 适配。旧 fp16 对照实际为 BF16 存储，并共用了 INT4 历史窗口；旧写入时间包含双库，读取时间在 causal 臂重复计入每视频一次的中性查询。撤回端到端量化无损及官方复现结论，需独立重跑。
+
+2026-12-14 · [评测源码](../../../visual_memory/eval_streamingtom_oqm.py) · [原位置汇总](orig/summary.json) · [T+33 汇总](T33/summary.json) · [前置 A1 报告](../cycle2_a1_headroom/A1_ANALYSIS.md) · [前置 C2 报告](../cycle2_c2_recall/C2_ANALYSIS.md)
 
 本轮在 `dev32`（32 个长视频、96 题、每题 4 种选项循环排列，单轮 6 臂共 `2,304` 条预测）上完成 **Gate G2** 核心强基线 **StreamingTOM OQM**（Online Quantized Memory：32-tgrid 分块流式写入 + `sliding_window_size=1920` 有界写入缓冲 + `group_size=16` 分组 4-bit 量化 KV 外存 + 提问时逐层 GQA 检索）的原生 Qwen2.5-VL-7B 复现，并同步在原始位置（`orig`）与后缀位移（`T33`）双设定下验证 TDE 因果去偏与 `fp16` 无量化对照（云端 GPU `NVIDIA RTX 6000D`，提交 `ec3bb87`）。
 
@@ -73,7 +75,7 @@
 ## 五、归档与清理校验
 
 - 已完整解压并重命名归档至 [orig/](orig/summary.json) 与 [T33/](T33/summary.json)（各完整包含 66 个文件：`run.json`、`summary.json`、32 份 `video_XX.jsonl` 与 32 份 `video_XX.npz`，无 `.ipynb_checkpoints` 或额外子目录）。
-- 使用 [eval_streamingtom_oqm.py](../../visual_memory/eval_streamingtom_oqm.py) 的 `summarize_oqm()` 离线重算全部 2,304 条预测，`orig` 与 `T33` 的 `summary.json` 逐字段完全一致，零 `non_finite_logits`。
+- 使用 [eval_streamingtom_oqm.py](../../../visual_memory/eval_streamingtom_oqm.py) 的 `summarize_oqm()` 离线重算全部 2,304 条预测，`orig` 与 `T33` 的 `summary.json` 逐字段完全一致，零 `non_finite_logits`。
 - 已安全删除 `baselines_2026/` 下 `oqm_kv_orig.tar.gz` 与 `oqm_kv_T33.tar.gz`（当前目录下无残留 `.tar.gz` 文件）。
 - `oqm_kv_orig.tar.gz` SHA-256：`AA6F6D20AEDCAB00C838A92F5E2405CC37F45BB54C5F299EC8E0C4F56C423AAA`
 - `oqm_kv_T33.tar.gz` SHA-256：`4DC6BBA963397F5A647BFEDA4E5448CDE59CA823D6509DA8D7A831192E9BDE76`

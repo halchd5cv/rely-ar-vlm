@@ -1,6 +1,8 @@
 # Option C v1｜混合骨干 + 语义层带因果去偏 OQM 评测与瓶颈诊断报告
 
-2026-12-14 · [评测源码](../../visual_memory/eval_option_c_oqm.py) · [原位置汇总](orig/summary.json) · [T+33 汇总](T33/summary.json) · [G2 OQM 报告](../cycle2_g2_oqm/OQM_ANALYSIS.md) · [前置 A1 报告](../cycle2_a1_headroom/A1_ANALYSIS.md) · [前置 C2 报告](../cycle2_c2_recall/C2_ANALYSIS.md)
+> **2026-12-14 勘误，以下历史解释以本条为准。** 本地 OQM 适配。实际视觉预算为 1888 / 3792。历史时间在 causal 臂重复计入每视频一次的中性提示，不能直接同 v2 比耗时。路由分析只能提示候选瓶颈。
+
+2026-12-14 · [评测源码](../../../visual_memory/eval_option_c_oqm.py) · [原位置汇总](orig/summary.json) · [T+33 汇总](T33/summary.json) · [G2 OQM 报告](../cycle2_g2_oqm/OQM_ANALYSIS.md) · [前置 A1 报告](../cycle2_a1_headroom/A1_ANALYSIS.md) · [前置 C2 报告](../cycle2_c2_recall/C2_ANALYSIS.md)
 
 本轮在 `dev32`（32 个长视频、96 题、每题 4 种选项循环排列，单轮 8 臂共 `3,072` 条预测）上完成 **Option C v1** 消融验证（基于 `eval_streamingtom_oqm.py` 已验证无损的 4-bit OQM 外存底座，叠加 `backbone_ratio=0.5` 混合骨干与 `L09..L26` 选择性/跨层共识 TDE 因果去偏），在 `orig` 与 `T33` 双设定下评估各模块真实收益（云端 GPU `NVIDIA RTX PRO 6000 Blackwell Server Edition`，提交 `aae0171`）。
 
@@ -73,7 +75,7 @@
 ## 五、归档与清理校验
 
 - 已完整解压并重命名归档至 [orig/](orig/summary.json) 与 [T33/](T33/summary.json)（各完整包含 66 个文件：`run.json`、`summary.json`、32 份 `video_XX.jsonl` 与 32 份 `video_XX.npz`，无 `.ipynb_checkpoints` 或额外子目录）。
-- 使用 [eval_option_c_oqm.py](../../visual_memory/eval_option_c_oqm.py) 的 `summarize_option_c()` 离线重算全部 `3,072` 条预测，`orig` 与 `T33` 的 `summary.json` 逐字段完全一致，零 `non_finite_logits`。
+- 使用 [eval_option_c_oqm.py](../../../visual_memory/eval_option_c_oqm.py) 的 `summarize_option_c()` 离线重算全部 `3,072` 条预测，`orig` 与 `T33` 的 `summary.json` 逐字段完全一致，零 `non_finite_logits`。
 - 已安全删除 `baselines_2026/` 下 `optc_oqm_orig.tar.gz` 与 `optc_oqm_T33.tar.gz`（当前目录下无残留 `.tar.gz` 文件）。
 - `optc_oqm_orig.tar.gz` SHA-256：`3820AF6265C0D546FF60055E2BE93DFCA759927B68DB1F6764528D9716953A75`
 - `optc_oqm_T33.tar.gz` SHA-256：`010D469B8D401216C9883989AEE8EAD058985FC29645FC7901EB4BA548E25242`

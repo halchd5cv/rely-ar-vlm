@@ -1,6 +1,8 @@
 # Gate C1｜有界段摘要检索与因果去偏诊断报告
 
-2026-12-14 · [评测源码](../../visual_memory/c1_query_retrieval.py) · [原位置汇总](orig/summary.json) · [T+33 汇总](T33/summary.json) · [前置 A1 报告](../cycle2_a1_headroom/A1_ANALYSIS.md)
+> **2026-12-14 勘误，以下历史解释以本条为准。** 16 个摘要只限制索引大小。问题到来后仍访问完整特征库并可能重新合并。旧版 index_bytes 未包含历史特征，不能当作总存储。负结果仅适用于本次实现。
+
+2026-12-14 · [评测源码](../../../visual_memory/c1_query_retrieval.py) · [原位置汇总](orig/summary.json) · [T+33 汇总](T33/summary.json) · [前置 A1 报告](../cycle2_a1_headroom/A1_ANALYSIS.md)
 
 本轮在 `dev32`（32 个长视频、96 题 × 4 排列，单轮 `5,376` 条预测）上完成 **Option C Gate C1** 首次验证（云端 GPU `NVIDIA RTX 6000D`，提交 `5fa0597`，`probe_layer=14`、`backbone_ratio=0.5`、`causal_alpha=1.0`）。核心目的：检验“每段均值池化摘要（16 × D，仅 `114,688 B`）+ Layer-0 / Layer-14 紧凑序列余弦打分 + TDE 因果去偏”能否召回 A1 标定的真实关键片段（`q_u_gt`）并超越同预算 `Cycle 1 Candidate`。
 
