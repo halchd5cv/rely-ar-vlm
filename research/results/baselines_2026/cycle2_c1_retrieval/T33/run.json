@@ -1,0 +1,35 @@
+{
+  "stage": "c1",
+  "commit": "5fa0597",
+  "model": "/root/autodl-tmp/hf_cache/Qwen2.5-VL-7B-Instruct",
+  "manifest_sha256": "c2b2bedc4ae9e17e65db36066e99688f8af88ae3f87d5f84d83b543a3a4174cd",
+  "budgets": [
+    1900,
+    3800
+  ],
+  "num_segments": 16,
+  "teacher": "T33",
+  "probe_layer": 14,
+  "backbone_ratio": 0.5,
+  "causal_alpha": 1.0,
+  "disable_merge": false,
+  "arms": [
+    "cand_1900",
+    "c_l0_raw_1900",
+    "c_l0_causal_1900",
+    "c_lm_raw_pure_1900",
+    "c_lm_causal_pure_1900",
+    "c_lm_raw_hyb_1900",
+    "c_lm_causal_hyb_1900",
+    "cand_3800",
+    "c_l0_raw_3800",
+    "c_l0_causal_3800",
+    "c_lm_raw_pure_3800",
+    "c_lm_causal_pure_3800",
+    "c_lm_raw_hyb_3800",
+    "c_lm_causal_hyb_3800"
+  ],
+  "transformers": "5.24.1",
+  "torch": "2.12.1+cu130",
+  "gpu": "NVIDIA RTX 6000D"
+}
