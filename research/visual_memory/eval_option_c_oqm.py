@@ -154,6 +154,7 @@ def summarize_option_c(
     overhead = {
         arm: {
             "mean_write_ms": float(np.mean([x.get("write_ms", 0.0) for x in by_arm[arm]])),
+            "mean_neutral_ms": float(np.mean([x["neutral_ms"] for x in by_arm[arm]])),
             "mean_read_ms": float(np.mean([x.get("read_ms", 0.0) for x in by_arm[arm]])),
             "mean_kv_bytes": float(np.mean([x.get("kv_bytes", 0) for x in by_arm[arm]])),
             "mean_group_key_bytes": float(np.mean([x.get("group_key_bytes", 0) for x in by_arm[arm]])),
@@ -320,7 +321,7 @@ def evaluate_video(
     n = int(len(feats))
     tid = int(model.config.video_token_id)
 
-    bank_4bit, _, write_ms, peak_write_kv = oqm.stream_write_video_kv(
+    bank_4bit, write_ms, peak_write_kv = oqm.stream_write_video_kv(
         sub=sub,
         processor=processor,
         feats=feats,
@@ -330,7 +331,6 @@ def evaluate_video(
         chunk_tgrids=chunk_tgrids,
         group_size=group_size,
         sliding_window_size=sliding_window_size,
-        include_fp16=False,
     )
     kv_4bit_bytes, gk_bytes = bank_4bit.memory_bytes()
     band = (int(causal_layer_start), int(causal_layer_end))
@@ -390,6 +390,7 @@ def evaluate_video(
                 kept_vis=kept_vis,
                 write_ms=write_ms,
                 read_ms=read_ms,
+                neutral_ms=null_ms if "causal" in arm_name else 0.0,
                 kv_bytes=kv_4bit_bytes,
                 group_key_bytes=gk_bytes,
                 peak_write_kv=peak_write_kv,
@@ -435,7 +436,7 @@ def evaluate_video(
                     causal_layer_range=band,
                     alpha=alpha,
                 )
-                rows.append(_make_row(f"optc_sel_causal_{c}", logits_sel_c, perm, item, kept_vis, ms_sel_c + null_ms))
+                rows.append(_make_row(f"optc_sel_causal_{c}", logits_sel_c, perm, item, kept_vis, ms_sel_c))
 
                 # Arm 3: hybrid backbone + selective-band causal debiasing
                 logits_hyb_c, raw_per_layer, ms_hyb_c = _run_option_c_query(
@@ -450,7 +451,7 @@ def evaluate_video(
                     causal_layer_range=band,
                     alpha=alpha,
                 )
-                rows.append(_make_row(f"optc_hyb_sel_causal_{c}", logits_hyb_c, perm, item, kept_vis, ms_hyb_c + null_ms))
+                rows.append(_make_row(f"optc_hyb_sel_causal_{c}", logits_hyb_c, perm, item, kept_vis, ms_hyb_c))
 
                 # Arm 4: hybrid backbone + semantic-band consensus routing (Pass 2)
                 cons_scores = aggregate_band_scores_np(
@@ -480,7 +481,7 @@ def evaluate_video(
                         perm,
                         item,
                         kept_vis,
-                        ms_hyb_c + ms_cons + null_ms,
+                        ms_hyb_c + ms_cons,
                     )
                 )
 

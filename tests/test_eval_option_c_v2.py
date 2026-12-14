@@ -6,20 +6,31 @@ import pytest
 from research.visual_memory import eval_option_c_v2 as v2
 
 
-def test_blend_hybrid_features_preserves_backbone_merged_and_raw_off_backbone():
-    raw = np.arange(20, dtype=np.float32).reshape(10, 2)
-    merged = raw + 1000.0
-    backbone_idx = np.array([1, 4, 7], dtype=np.int64)
-    selected_idx = np.array([0, 1, 3, 4, 9], dtype=np.int64)
+@pytest.mark.parametrize("precision", ["bf16", "int4"])
+def test_packed_archive_and_compact_backbone(precision):
+    torch = pytest.importorskip("torch")
+    x = torch.arange(16).repeat(10, 2).bfloat16()
+    x[:, 16:] = -7
+    x[:, 0] = torch.arange(10)
+    x[:, 1] = 0
+    original = x.clone()
+    bank = v2.FeatureArchive(x, precision)
+    assert bank.nbytes == (640 if precision == "bf16" else 240)
+    if precision == "int4":
+        assert bank.data.dtype == torch.uint8
+        x.zero_()  # the archive cannot read the source again
+    sel = np.array([0, 1, 3, 4, 9])
+    merged = torch.full((3, 32), 1000, dtype=torch.bfloat16)
+    result = v2.blend_hybrid_features(bank, merged, sel, np.array([1, 4, 7]))
+    assert torch.equal(result[[0, 2, 4]], original[[0, 3, 9]])
+    assert torch.equal(result[[1, 3]], merged[:2])
 
-    blended = v2.blend_hybrid_features(raw, merged, selected_idx, backbone_idx)
-    assert blended.shape == (5, 2)
-    # 1 and 4 are in backbone_idx -> merged; 0, 3, 9 -> raw
-    assert np.allclose(blended[0], raw[0])
-    assert np.allclose(blended[1], merged[1])
-    assert np.allclose(blended[2], raw[3])
-    assert np.allclose(blended[3], merged[4])
-    assert np.allclose(blended[4], raw[9])
+
+def test_late_ratio_matches_c2_pool_before_log():
+    raw = np.ones((28, 16))
+    raw[-1, 0] = 100
+    expected = v2.c2.causal_ratio_scores(raw[18:].mean(0), np.ones(16))
+    np.testing.assert_allclose(v2.score_segments_from_c2_attentions(raw, np.ones_like(raw), "late_causal"), expected)
 
 
 def test_score_segments_from_c2_attentions_modes_and_debiasing():
@@ -69,13 +80,62 @@ def test_summarize_optc_v2_contrasts_and_overhead():
                         "write_ms": 120.0,
                         "localize_ms": 45.0 if "optc_v2" in arm else 0.0,
                         "read_ms": 90.0,
-                        "archive_bytes_bf16": 100_000_000 if "optc_v2" in arm else 0,
-                        "archive_bytes_4bit": 37_500_000 if "optc_v2" in arm else 0,
+                        "archive_bytes": 37_500_000 if "optc_v2" in arm else 0,
+                        "storage_bytes": 37_501_000 if "optc_v2" in arm else 1000,
+                        "backbone_bytes": 1000,
+                        "archive_write_ms": 1, "neutral_ms": 0, "assemble_ms": 5, "qa_ms": 40,
                     }
                 )
     report = v2.summarize_optc_v2(rows, keys, budgets=budgets, seed=55, n_boot=200)
     json.dumps(report)
+    assert report["arms"]["cand_1900"]["stable_questions"] == 2
+    assert report["arms"]["cand_1900"]["all_correct_questions"] == 0
     c1900 = report["optc_v2_contrasts"]["1900"]
     assert c1900["optc_v2_late_causal_1900_minus_cand_1900"]["delta"] == pytest.approx(1.0)
     assert c1900["optc_v2_late_causal_1900_minus_late_raw_1900"]["delta"] == pytest.approx(1.0)
-    assert report["overhead"]["optc_v2_late_causal_1900"]["mean_archive_bytes_4bit"] == pytest.approx(37_500_000.0)
+    assert report["overhead"]["optc_v2_late_causal_1900"]["mean_archive_bytes"] == pytest.approx(37_500_000.0)
+
+
+def test_video_precision_pair_uses_same_routes(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    torch = pytest.importorskip("torch")
+    feats = torch.randn(32, 16).bfloat16()
+    grid = torch.tensor([[8, 4, 4]])
+    items = [dict(video_id="v", question_id=str(i), question=str(i),
+                  answer="A", options=list("abcd")) for i in range(3)]
+    model = SimpleNamespace(config=SimpleNamespace(video_token_id=9), device="cpu")
+    monkeypatch.setattr(v2, "encode_video", lambda *a: (feats, grid, None))
+    monkeypatch.setattr(v2.base, "_run_candidate_selection_and_merge",
+                        lambda **kw: (np.arange(0, 32, 32 // kw["cap"]), feats.clone()))
+    monkeypatch.setattr(v2.base, "_build_prompt_ids_from_video_meta",
+                        lambda **kw: torch.tensor([[1] + [9] * 32 + [2, 3]]))
+    monkeypatch.setattr(v2.base, "_compute_video_rope_position_ids",
+                        lambda *a, **kw: torch.arange(35).expand(3, 1, -1))
+
+    def attention(sub, processor, bank, grid, seconds, idx, prompt, *a, total_vis):
+        assert len(bank) == len(idx) == 8 and total_vis == 32
+        x = np.ones((28, 8))
+        if prompt.isdigit():
+            x[:, int(prompt) * 2] = 10
+        return x
+
+    def qa(**kw):
+        n = len(kw["vis_embeds"])
+        assert n in (8, 16) and kw["input_ids"].shape[1] == n + 3
+        assert kw["position_ids"].shape[-1] == len(kw["keep_mask"]) == n + 3
+        return dict(A=1.0, B=0.0, C=0.0, D=0.0), 1.0
+
+    monkeypatch.setattr(v2.c2, "_extract_prompt_attention", attention)
+    monkeypatch.setattr(v2.base, "_run_lm_prefill_with_vis_embeds", qa)
+    for precision in ("int4", "bf16"):
+        rows = v2.evaluate_video(items, model, SimpleNamespace(tokenizer=None), {"get_rope_index": None},
+                                 {}, tmp_path / (precision + ".npz"), budgets=(8, 16),
+                                 backbone_cap=8, num_segments=4, precision=precision)
+        assert len(rows) == 3 * 4 * len(v2.build_optc_v2_arms((8, 16)))
+        assert max(r["archive_bytes"] for r in rows) == (384 if precision == "int4" else 1024)
+    with np.load(tmp_path / "int4.npz") as a, np.load(tmp_path / "bf16.npz") as b:
+        for k in a.files:
+            np.testing.assert_array_equal(a[k], b[k])
+        np.testing.assert_array_equal(a["idx_0_swap1_16"], a["idx_1_l26_raw_16"])
+        assert not np.array_equal(a["idx_0_swap1_16"], a["idx_0_l26_raw_16"])

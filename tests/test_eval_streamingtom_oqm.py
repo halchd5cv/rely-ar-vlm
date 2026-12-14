@@ -45,7 +45,7 @@ def test_score_groups_gqa_and_chronological_topk():
 
 def test_summarize_oqm_contrasts_and_overhead():
     budgets = (1900,)
-    arms = oqm.build_oqm_arms(budgets, include_fp16=True)
+    arms = oqm.build_oqm_arms(budgets, include_bf16=True)
     keys = [("v1", "q1"), ("v2", "q1")]
     rows = []
     for vid, qid in keys:
@@ -63,14 +63,58 @@ def test_summarize_oqm_contrasts_and_overhead():
                         "original_pred": "A" if corr else "B",
                         "kept_vis": 1888,
                         "write_ms": 1500.0,
+                        "neutral_ms": 0.0,
                         "read_ms": 95.0,
                         "kv_bytes": kv_b,
                         "group_key_bytes": 2_000_000,
                     }
                 )
-    report = oqm.summarize_oqm(rows, keys, budgets=budgets, include_fp16=True, seed=55, n_boot=200)
+    report = oqm.summarize_oqm(rows, keys, budgets=budgets, include_bf16=True, seed=55, n_boot=200)
     json.dumps(report)
     c1900 = report["oqm_contrasts"]["1900"]
     assert c1900["oqm_4bit_causal_1900_minus_raw_1900"]["delta"] == pytest.approx(1.0)
-    assert c1900["oqm_4bit_raw_1900_minus_fp16_1900"]["delta"] == pytest.approx(0.0)
+    assert c1900["oqm_4bit_raw_1900_minus_bf16_1900"]["delta"] == pytest.approx(0.0)
     assert report["overhead"]["oqm_4bit_raw_1900"]["kept_vis"] == 1888
+
+
+def test_bf16_stream_never_reads_quantized_history(monkeypatch):
+    from types import SimpleNamespace
+
+    torch = pytest.importorskip("torch")
+
+    class Cache:
+        def update(self, k, v, layer_idx):
+            self.k = k
+
+    def forward(layer, h, past_key_values, **kwargs):
+        past_key_values.k = h.unsqueeze(1)
+        return h
+
+    original = oqm.TorchQuantizedKVBank.get_windowed_kv
+    windows = []
+
+    def window(bank, layer):
+        windows.append(bank.enable_quantization)
+        return original(bank, layer)
+
+    monkeypatch.setattr(oqm.TorchQuantizedKVBank, "get_windowed_kv", window)
+    monkeypatch.setattr(oqm.vmc, "_cache_create", lambda cfg: Cache())
+    monkeypatch.setattr(oqm.vmc, "_cache_get_layer_kv", lambda c, l: (c.k, c.k))
+    monkeypatch.setattr(oqm.vmc, "_cache_get_seq_len", lambda c, l: c.k.shape[2])
+    monkeypatch.setattr(oqm.vmc.VideoMemCompEngine, "_call_decoder_layer", staticmethod(forward))
+    monkeypatch.setattr(oqm.base, "_build_prompt_ids_from_video_meta",
+                        lambda **kw: torch.tensor([[1] + [9] * 32 + [2, 3]]))
+    monkeypatch.setattr(oqm.base, "_compute_video_rope_position_ids",
+                        lambda *a, **kw: torch.arange(35).expand(3, 1, -1))
+    lm = SimpleNamespace(layers=[None], config=None, rotary_emb=lambda h, p: None)
+    sub = dict(language_model=lm, get_rope_index=None,
+               embed_tokens=lambda ids: torch.zeros((1, 35, 16), dtype=torch.bfloat16))
+    x = torch.randn(32, 16).bfloat16()
+    for quantized in (True, False):
+        bank, _, _ = oqm.stream_write_video_kv(
+            sub=sub, processor=SimpleNamespace(tokenizer=None), feats=x,
+            grid=torch.tensor([[8, 4, 4]]), seconds=None, tid=9,
+            chunk_tgrids=4, sliding_window_size=16, quantized=quantized)
+        if not quantized:
+            assert torch.equal(bank.chunks_fp[0][1][0][0, 0], x[16:])
+    assert windows == [True, True, False, False]

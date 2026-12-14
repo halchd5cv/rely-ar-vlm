@@ -109,13 +109,14 @@ def summarize(rows, keys, run43=False, *, arms=None, comparisons=None):
     result = {}
     for arm in arms:
         per_video = defaultdict(list)
-        stable = original = 0
+        stable = original = all_correct = 0
         for key, table in paired.items():
             trials = [table[arm, s] for s in range(4)]
+            all_correct += int(all(t["correct"] for t in trials))
             stable += len({t["original_pred"] for t in trials}) == 1
             original += trials[0]["correct"]
             per_video[key[0]].append(np.mean([t["correct"] for t in trials]))
-        result[arm] = dict(original_correct=original, stable_questions=stable,
+        result[arm] = dict(original_correct=original, stable_questions=stable, all_correct_questions=all_correct,
                            mean_accuracy=float(np.mean([np.mean(v) for v in per_video.values()])))
     contrasts = {}
     vids = sorted({k[0] for k in keys})

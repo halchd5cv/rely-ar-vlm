@@ -1,4 +1,4 @@
-"""Option C Gate C1: Bounded visual memory + causally debiased query-conditioned retrieval.
+"""Option C Gate C1: Bounded summary index over a full feature archive + causally debiased query-conditioned retrieval.
 
 Implements Stage-1 bounded visual memory indexing (G=16 segment summaries plus
 a uniform/candidate temporal backbone) and Stage-2 query-time segment retrieval
@@ -194,6 +194,7 @@ def summarize_c1(
         arm: {
             "mean_retrieval_ms": float(np.mean([x.get("retrieval_ms", 0.0) for x in by_arm[arm]])),
             "mean_prefill_ms": float(np.mean([x.get("prefill_ms", 0.0) for x in by_arm[arm]])),
+            "mean_archive_bytes": float(np.mean([x["archive_bytes"] for x in by_arm[arm]])),
             "mean_index_bytes": float(np.mean([x.get("index_bytes", 0) for x in by_arm[arm]])),
         }
         for arm in arms
@@ -453,6 +454,7 @@ def evaluate_video(
                         prefill_ms=prefill_ms,
                         retrieval_ms=ret_ms,
                         index_bytes=ibytes,
+                        archive_bytes=feats.numel() * feats.element_size() if ibytes else 0,
                     ),
                 )
                 if row["non_finite_logits"]:
