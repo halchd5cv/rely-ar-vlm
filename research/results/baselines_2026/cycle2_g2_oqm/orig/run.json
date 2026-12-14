@@ -1,0 +1,26 @@
+{
+  "stage": "oqm_kv",
+  "commit": "ec3bb87",
+  "model": "/root/autodl-tmp/hf_cache/Qwen2.5-VL-7B-Instruct",
+  "manifest_sha256": "c2b2bedc4ae9e17e65db36066e99688f8af88ae3f87d5f84d83b543a3a4174cd",
+  "budgets": [
+    1900,
+    3800
+  ],
+  "teacher": "orig",
+  "chunk_tgrids": 32,
+  "group_size": 16,
+  "sliding_window_size": 1920,
+  "include_fp16": true,
+  "arms": [
+    "oqm_4bit_raw_1900",
+    "oqm_4bit_causal_1900",
+    "oqm_fp16_raw_1900",
+    "oqm_4bit_raw_3800",
+    "oqm_4bit_causal_3800",
+    "oqm_fp16_raw_3800"
+  ],
+  "transformers": "5.24.1",
+  "torch": "2.12.1+cu130",
+  "gpu": "NVIDIA RTX 6000D"
+}
