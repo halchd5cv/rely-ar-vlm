@@ -67,8 +67,10 @@ def replay(mode, folder, high):
 
 
 def paired(mode, root):
-    folder = root / f"c9_paired_{mode}"
+    folder = root / f"c9_paired_sdpa_{mode}"
     meta = json.loads((folder/"run.json").read_text())
+    if meta.get("attention") != "sdpa":
+        raise ValueError("Expected SDPA paired results, keep old eager runs separate")
     if (meta["teacher"],meta["stage"],meta["manifest_sha256"]) != (mode,"c9_paired",sig.a1.DEV32_MANIFEST_SHA256):
         raise ValueError("Wrong paired run")
     outcomes = []

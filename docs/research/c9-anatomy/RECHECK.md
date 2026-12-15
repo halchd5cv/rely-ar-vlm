@@ -1,6 +1,6 @@
 # C9 纠错、复验与研究决策
 
-2026-12-15。基于 7a891a7，云端修订 20c2b69。原始归档保持不变。C3–C9 回归测试共 27 项通过，含 CPU 合成特征和模拟语言模型。真实 GPU 尚未复跑。
+2026-12-15。基于 7a891a7，首版云端修订 20c2b69。原始归档保持不变。C3–C9 回归测试共 29 项通过，含 CPU 合成特征和模拟语言模型。首版真实 GPU 预检在全量 Teacher 的 eager softmax 处显存不足。本次改用 SDPA，尚待云端验证。
 
 ## 可引用范围
 
@@ -17,21 +17,22 @@ python -B -m research.visual_memory.c9_recheck
 
 ## 云端复验
 
-仅使用原 dev32。独立输出，禁止覆盖历史目录。先跑固定填充 SigLIP 和两位置各一视频预检，再决定是否运行同轮全量。保持提交、硬件、模型、库及注意力实现不变。全量教师采用 eager，实际显存和时间须以预检为准。没有测试 24 GB 卡能否容纳。
+仅使用原 dev32。独立输出，禁止覆盖历史目录。固定填充 SigLIP 已成功则跳过，仅做配对两位置各一视频预检，再决定是否运行同轮全量。保持提交、硬件、模型、库及注意力实现不变。旧版 eager 申请约 25.04 GiB 时仅余 15.02 GiB。配对五组统一使用 SDPA，实际内核由运行环境选择。预检输出 PyTorch 峰值已分配显存，记录在各 NPZ 的 peak_bytes。旧 eager 目录保留，无需删除。没有测试 24 GB 卡能否容纳。
 
 ```bash
 cd /root/autodl-tmp/rely-ar-vlm
 git fetch origin refs/heads/codex/c9-gpu:refs/remotes/origin/codex/c9-gpu
 git switch codex/c9-gpu
+git merge --ff-only origin/codex/c9-gpu
 git rev-parse --short HEAD
-bash scripts/run_c9_external_retriever_autodl.sh
+# 仅在尚未成功采集固定长度 SigLIP 时单独执行 bash scripts/run_c9_external_retriever_autodl.sh
 SMOKE=1 bash scripts/run_c9_paired_autodl.sh
 bash scripts/run_c9_paired_autodl.sh
 ```
 
-同一编码、同一 GPU、同一 eager 配置下计算全量、cand、公共记忆、均匀回填。原序扫描 16 段，按正确项相对最强错误项分差选段，后三排列只复验并列优胜段。保存原序评分和留出期望正确性。按同轮全量对且普通候选错定义破坏。标答辅助在破坏集的救回与所有 cand 正确样本上的新增破坏分别报告，二者分母不同。主要比较标答辅助与公共记忆、均匀回填及 cand。核查两位置是否同向，按视频配对重采样。仅作归因诊断，不作为部署收益。此方案不包含其他未选段的留出输出，不能替代完整 C3。
+同一编码、同一 GPU、同一 SDPA 配置下计算全量、cand、公共记忆、均匀回填。原序扫描 16 段，按正确项相对最强错误项分差选段，后三排列只复验并列优胜段。保存原序评分和留出期望正确性。按同轮全量对且普通候选错定义破坏。标答辅助在破坏集的救回与所有 cand 正确样本上的新增破坏分别报告，二者分母不同。主要比较标答辅助与公共记忆、均匀回填及 cand。核查两位置是否同向，按视频配对重采样。仅作归因诊断，不作为部署收益。此方案不包含其他未选段的留出输出，不能替代完整 C3。
 
-下载 outputs 下 c9_siglip_fixed、c9_paired_orig、c9_paired_T33 三个同名 tar.gz 并保留终端 SHA256。解压到 research/results/baselines_2026 后运行
+下载 outputs 下 c9_siglip_fixed、c9_paired_sdpa_orig、c9_paired_sdpa_T33 三个同名 tar.gz 并保留终端 SHA256。解压到 research/results/baselines_2026 后运行
 
 ```bash
 python -B -m research.visual_memory.c9_recheck --siglip research/results/baselines_2026/c9_siglip_fixed --paired-root research/results/baselines_2026

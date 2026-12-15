@@ -6,6 +6,38 @@ import pytest
 from research.visual_memory import c9_common3300 as c
 
 
+@pytest.mark.parametrize("paired,backend", [(True, "sdpa"), (False, "eager")])
+def test_model_backend_matches_checkpoint(monkeypatch, tmp_path, paired, backend):
+    import json
+    import sys
+    torch = pytest.importorskip("torch")
+    manifest = tmp_path / "manifest"
+    manifest.write_bytes(b"dev32")
+    out = tmp_path / "out"
+    monkeypatch.setattr(c.a1, "DEV32_MANIFEST_SHA256", c.hashlib.sha256(b"dev32").hexdigest())
+    monkeypatch.setattr(c, "load_dev32", lambda _: {})
+    monkeypatch.setattr(c.base, "_resolve_qwen_vl_submodules", lambda _: {})
+    monkeypatch.setattr(torch.cuda, "get_device_name", lambda: "test")
+    loaded = []
+    def load_model(name, **kwargs):
+        loaded.append(kwargs["attn_implementation"])
+        return SimpleNamespace(eval=lambda: None)
+    processor = SimpleNamespace(tokenizer=SimpleNamespace(encode=lambda *a, **kw: [1]))
+    monkeypatch.setitem(sys.modules, "transformers", SimpleNamespace(
+        __version__="test", AutoModelForImageTextToText=SimpleNamespace(from_pretrained=load_model),
+        AutoProcessor=SimpleNamespace(from_pretrained=lambda _: processor)))
+    monkeypatch.setattr(sys, "argv", ["c9", "--manifest", str(manifest), "--model-name", "test",
+                                      "--out-dir", str(out), "--teacher", "orig"] + (["--paired"] if paired else []))
+    c.main()
+    config = out / "run.json"
+    meta = json.loads(config.read_text())
+    assert loaded == [backend] and meta["attention"] == backend
+    meta["attention"] = "eager" if paired else "sdpa"
+    config.write_text(json.dumps(meta))
+    with pytest.raises(ValueError, match="Changed configuration"):
+        c.main()
+
+
 def test_winners_keep_ties_and_use_gold_margin():
     z = np.array([[4,3,1,0], [2,1,1,0], [8,9,0,0]])
     assert c.winners(z, "A").tolist() == [0, 1]
