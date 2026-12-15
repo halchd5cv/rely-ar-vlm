@@ -14,6 +14,7 @@ repo = out.parents[2]
 sys.path.insert(0, str(repo))
 
 from research.visual_memory import c12_paired_dev32 as c12p  # noqa: E402
+from research.visual_memory.c12_statistics import analyze
 
 c12_dir = repo / "research/results/baselines_2026/c12_paired_dev32"
 c11_dir = repo / "research/results/baselines_2026/c11_decompose_dev32"
@@ -44,6 +45,11 @@ for i in range(1, 33):
 sum11 = json.loads((c11_dir / "summary.json").read_text(encoding="utf8"))
 
 by_key = {(r["video_id"], r["question_id"], r["mode"], r["arm"], r["shift"]): r for r in c12_rows + c11_rows}
+analyze(c12_rows + c11_rows, out)
+sizes = []
+for i in range(1,33):
+    with np.load(c11_dir / f"video_{i:02d}.npz") as z:
+        sizes.append(int(z["grid"].prod()) // 4)
 q_keys = sorted({(r["video_id"], r["question_id"]) for r in c12_rows})
 vids = sorted({v for v, _ in q_keys})
 assert len(q_keys) == 96 and len(vids) == 32
@@ -76,20 +82,22 @@ for m in methods:
         a_orig, a_t33 = sum11["arms"][f"{m}__orig"], sum11["arms"][f"{m}__T33"]
         ans_orig = round(float(np.median([by_key[v, q, "orig", m, s]["prefill_ms"] for v, q in q_keys for s in range(4)])), 2)
         ans_t33 = round(float(np.median([by_key[v, q, "T33", m, s]["prefill_ms"] for v, q in q_keys for s in range(4)])), 2)
-        kept = 15200.0 if m == "full" else 1900.0
+        kept = float(np.mean(sizes)) if m == "full" else 1900.0
         write_ms = ""
         fkv = round(kept * 2 * 28 * 4 * 128 * 2 / 2**20, 2)
-        pkv = fkv
+        pkv = ""
+    measured = m == "videomemcomp"
     bo, bro, co, cro = _trans(m, "orig")
     bt, brt, ct, crt = _trans(m, "T33")
     method_rows.append({
         "method": m,
         "kept_vis_mean": kept,
         "write_ms_med": write_ms,
-        "answer_ms_orig_med": ans_orig,
-        "answer_ms_T33_med": ans_t33,
-        "final_kv_mib_mean": fkv,
-        "process_kv_peak_mib_max": pkv,
+        "prefill_only_ms_orig_med": ans_orig,
+        "prefill_only_ms_T33_med": ans_t33,
+        "theoretical_visual_kv_mib_mean": "" if measured else fkv,
+        "final_kv_mib_mean": fkv if measured else "",
+        "sampled_write_kv_peak_mib_max": pkv if measured else "",
         "orig_all4_acc": a_orig["all4"]["acc_pct"],
         "orig_held123_acc": a_orig["held123"]["acc_pct"],
         "orig_all4_margin": a_orig["all4"]["mean_margin"],
@@ -161,7 +169,7 @@ _write_csv(out / "broken_overlap.csv", overlap_rows)
 print("Peak allocated GiB:", round(peak12 / 2**30, 3))
 print("Broken consensus across 5 blind methods:", consensus)
 for r in method_rows:
-    print(f"{r['method']:14s} | orig={r['orig_all4_acc']:5.2f}% | T33={r['T33_all4_acc']:5.2f}% | write={str(r['write_ms_med']):>7s} | ans={r['answer_ms_orig_med']:6.2f} | kv={r['final_kv_mib_mean']:6.2f} (pk={r['process_kv_peak_mib_max']:6.2f}) | brk_T33={r['broken_T33']} ({r['broken_rate_T33_pct']}%)")
+    print(r["method"], r["orig_all4_acc"], r["T33_all4_acc"])
 print("=== Key all4 contrasts ===")
 for r in contrast_rows:
     if r["split"] == "all4" and ("_T33_vs_orig" in r["contrast"] or "merge_1900_vs_" in r["contrast"]):
