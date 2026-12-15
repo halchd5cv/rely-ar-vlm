@@ -33,6 +33,36 @@ def common_3300_indices(n: int, backbone: np.ndarray) -> np.ndarray:
     return common
 
 
+def validate_record(record, items, paired=False):
+    if (str(record["video_id"]) != items[0]["video_id"] or
+            list(record["question_ids"]) != [x["question_id"] for x in items] or
+            list(record["answers"]) != [x["answer"] for x in items]):
+        raise ValueError("Video, question or answer mismatch")
+    grid = record["grid"]
+    if grid.shape != (1, 3) or np.any(grid <= 0) or grid[0, 0] % 16:
+        raise ValueError("Invalid grid")
+    expected = common_3300_indices(int(grid.prod()) // 4, record["idx_cand_1900"])
+    if not np.array_equal(record["common_3300"], expected):
+        raise ValueError("Invalid common positions")
+    if record["logits"].shape != (3, 4, 4) or not np.isfinite(record["logits"]).all():
+        raise ValueError("Invalid logits")
+
+
+    if paired:
+        for key, shape in (("teacher", (3,4,4)), ("cand", (3,4,4)), ("uniform", (3,4,4)),
+                           ("screen", (3,16,4)), ("selected_credit", (3,3))):
+            if record[key].shape != shape or not np.isfinite(record[key]).all():
+                raise ValueError(f"Invalid {key}")
+        if np.any((record["selected_credit"] < 0) | (record["selected_credit"] > 1)):
+            raise ValueError("Invalid selected credit")
+
+
+def winners(screen, answer):
+    label = LETTERS.index(answer)
+    margin = screen[:, label] - np.delete(screen, label, axis=1).max(1)
+    return np.flatnonzero(margin == margin.max())
+
+
 def summarize_common3300_vs_c3(
     common_dir: Path,
     c3_dir: Path,
@@ -62,6 +92,11 @@ def summarize_common3300_vs_c3(
                 raise ValueError(f"Question/answer mismatch at video_{v_idx:02d}")
             if not np.array_equal(zc["idx_cand_1900"], z3["idx_cand_1900"]):
                 raise ValueError(f"Backbone mismatch at video_{v_idx:02d}")
+            common = np.intersect1d(z3["plans"][0], z3["plans"][1])
+            if (not np.array_equal(zc["grid"], z3["grid"]) or
+                    not np.array_equal(zc["common_3300"], common) or
+                    not all(np.isin(common, row).all() for row in z3["plans"])):
+                raise ValueError(f"Common position mismatch at video_{v_idx:02d}")
 
             answers = [str(a) for a in z3["answers"]]
             labels = np.array([LETTERS.index(a) for a in answers])
@@ -116,7 +151,7 @@ def summarize_common3300_vs_c3(
     }
 
 
-def evaluate_video(items, model, processor, sub, option_ids, mode):
+def evaluate_video(items, model, processor, sub, option_ids, mode, paired=False):
     import torch
 
     feats, grid, seconds = encode_video(items, model, processor, sub)
@@ -134,14 +169,25 @@ def evaluate_video(items, model, processor, sub, option_ids, mode):
     backbone = np.sort(idx)
     compact = merged[torch.as_tensor(backbone, device=device)]
     archive = v2.FeatureArchive(feats, "int4")
-    del feats
+    del merged
 
     common_idx = common_3300_indices(n, backbone)
     bank_feats = v2.blend_hybrid_features(archive, compact, common_idx, backbone)
 
     logits = np.full((3, 4, 4), np.nan, dtype=np.float32)
+    extra = {}
+    if paired:
+        idx, merged = base._run_candidate_selection_and_merge(
+            vis_feats=feats, timestamps=stamps, spatial_hw=hw, num_tgrids=grids, cap=3800, merge_threshold=0.5)
+        idx = np.sort(idx)
+        candidate = merged[torch.as_tensor(idx, device=device)]
+        del merged
+        plans = c3.plans(n, backbone, items[0]["video_id"])
+        extra = {k: np.full_like(logits, np.nan) for k in ("teacher", "cand", "uniform")}
+        extra.update(screen=np.full((3,16,4), np.nan), selected_credit=np.full((3,3), np.nan),
+                     idx_cand_3800=idx)
     for qi, item in enumerate(items):
-        for perm in base.build_cyclic_option_permutations(item["options"], item["answer"]):
+        for perm in sorted(base.build_cyclic_option_permutations(item["options"], item["answer"]), key=lambda x: x["shift"]):
             ids = base._build_prompt_ids_from_video_meta(
                 processor=processor,
                 tokenizer=processor.tokenizer,
@@ -162,20 +208,33 @@ def evaluate_video(items, model, processor, sub, option_ids, mode):
             if vis.sum() != n:
                 raise ValueError("Vision slot count mismatch")
             pos = a1.apply_teacher_positions(raw.cpu().numpy(), vis, mode)
-            keep = ~vis
-            keep[np.flatnonzero(vis)[common_idx]] = True
-            packed = ids[:, torch.as_tensor(keep, device=device)]
-            result, _ = base._run_lm_prefill_with_vis_embeds(
-                submods=sub,
-                input_ids=packed,
-                video_tid=tid,
-                vis_embeds=bank_feats,
-                keep_mask=torch.ones_like(packed[0], dtype=torch.bool),
-                position_ids=torch.as_tensor(pos[:, :, keep], device=device),
-                compact_pos=False,
-                option_token_ids=option_ids,
-            )
-            logits[qi, perm["shift"]] = [result[k] for k in LETTERS]
+            def score(indices, bank=None):
+                if bank is None:
+                    bank = v2.blend_hybrid_features(archive, compact, indices, backbone)
+                keep = ~vis
+                keep[np.flatnonzero(vis)[indices]] = True
+                packed = ids[:, torch.as_tensor(keep, device=device)]
+                result, _ = base._run_lm_prefill_with_vis_embeds(
+                    submods=sub, input_ids=packed, video_tid=tid, vis_embeds=bank,
+                    keep_mask=torch.ones_like(packed[0], dtype=torch.bool),
+                    position_ids=torch.as_tensor(pos[:, :, keep], device=device),
+                    compact_pos=False, option_token_ids=option_ids)
+                return [result[k] for k in LETTERS]
+
+            shift = perm["shift"]
+            logits[qi, shift] = score(common_idx, bank_feats)
+            if paired:
+                extra["teacher"][qi, shift] = score(np.arange(n), feats)
+                extra["cand"][qi, shift] = score(idx, candidate)
+                extra["uniform"][qi, shift] = score(plans[-1])
+                # Only shift 0 scans 16 segments. Evaluate all tied winners on held shifts.
+                if shift == 0:
+                    extra["screen"][qi] = [score(row) for row in plans[:16]]
+                else:
+                    chosen = winners(extra["screen"][qi], item["answer"])
+                    gt = (LETTERS.index(item["answer"]) + shift) % 4
+                    extra["selected_credit"][qi, shift-1] = np.mean([
+                        np.argmax(score(plans[j])) == gt for j in chosen])
 
     return dict(
         video_id=items[0]["video_id"],
@@ -184,7 +243,7 @@ def evaluate_video(items, model, processor, sub, option_ids, mode):
         grid=grid.cpu().numpy(),
         idx_cand_1900=backbone,
         common_3300=common_idx,
-        logits=logits,
+        logits=logits, **extra,
     )
 
 
@@ -195,6 +254,8 @@ def main() -> None:
     parser.add_argument("--out-dir", type=Path, required=True)
     parser.add_argument("--teacher", choices=["orig", "T33"], default="T33")
     parser.add_argument("--c3-dir", type=Path, default=None)
+    parser.add_argument("--paired", action="store_true")
+    parser.add_argument("--smoke", action="store_true")
     args = parser.parse_args()
 
     if hashlib.sha256(args.manifest.read_bytes()).hexdigest() != a1.DEV32_MANIFEST_SHA256:
@@ -207,7 +268,7 @@ def main() -> None:
     groups = load_dev32(args.manifest)
     args.out_dir.mkdir(parents=True, exist_ok=True)
     meta = dict(
-        stage="c9_common3300",
+        stage="c9_paired" if args.paired else "c9_common3300",
         commit=base._git_head_short(base.REPO_ROOT),
         teacher=args.teacher,
         manifest_sha256=a1.DEV32_MANIFEST_SHA256,
@@ -220,6 +281,8 @@ def main() -> None:
         kept_vis=3300,
     )
     config = args.out_dir / "run.json"
+    if not config.exists() and any(args.out_dir.iterdir()):
+        raise ValueError("Existing results lack run metadata")
     if config.exists() and json.loads(config.read_text(encoding="utf8")) != meta:
         raise ValueError("Changed configuration; use a fresh --out-dir")
     config.write_text(json.dumps(meta, indent=2), encoding="utf8")
@@ -234,12 +297,18 @@ def main() -> None:
     t0 = time.perf_counter()
     with torch.inference_mode():
         for idx, vid in enumerate(sorted(groups), 1):
+            if args.smoke and idx > 1:
+                return
             path = args.out_dir / f"video_{idx:02d}.npz"
             if path.exists():
+                with np.load(path) as cached:
+                    validate_record(cached, groups[vid], args.paired)
                 continue
-            record = evaluate_video(groups[vid], model, processor, sub, option_ids, args.teacher)
+            record = evaluate_video(groups[vid], model, processor, sub, option_ids, args.teacher, args.paired)
             tmp = args.out_dir / f"video_{idx:02d}.tmp.npz"
             np.savez_compressed(tmp, **record)
+            with np.load(tmp) as saved:
+                validate_record(saved, groups[vid], args.paired)
             tmp.replace(path)
             print(f"[{idx}/{len(groups)}] {vid} elapsed={time.perf_counter() - t0:.1f}s", flush=True)
 

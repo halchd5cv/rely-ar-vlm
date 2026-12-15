@@ -173,9 +173,13 @@ def extract_scores(
     """Encode dev32 sampled frames + questions with SigLIP/CLIP and save segment scores."""
     import torch
     import torch.nn.functional as F
+    import transformers
     from PIL import Image
     from transformers import AutoModel, AutoProcessor
 
+    digest = hashlib.sha256(manifest.read_bytes()).hexdigest()
+    if digest != a1.DEV32_MANIFEST_SHA256:
+        raise ValueError("Wrong manifest")
     groups = load_dev32(manifest)
     out_dir.mkdir(parents=True, exist_ok=True)
     device = "cuda" if torch.cuda.is_available() else "cpu"
@@ -205,7 +209,11 @@ def extract_scores(
             img_feats = torch.cat(img_feats_list, dim=0)  # (F, D)
 
             texts = [it["question"] for it in items] + [c1.NEUTRAL_QUERY]
-            txt_inp = processor(text=texts, padding=True, truncation=True, return_tensors="pt").to(device)
+            limit = model.config.text_config.max_position_embeddings
+            txt_inp = processor(text=texts, padding="max_length", max_length=limit,
+                                truncation=True, return_tensors="pt").to(device)
+            if txt_inp["input_ids"].shape != (4, limit):
+                raise ValueError("Expected fixed-length question and neutral prompts")
             txt_feats = F.normalize(_to_feature_tensor(model.get_text_features(**txt_inp)).float(), dim=-1)  # (4, D)
 
             sims = (txt_feats @ img_feats.T).cpu().numpy()  # (4, F)
@@ -228,7 +236,11 @@ def extract_scores(
         stage="c9_external_retriever",
         commit=base._git_head_short(base.REPO_ROOT),
         model_name=model_name,
-        manifest_sha256=a1.DEV32_MANIFEST_SHA256,
+        manifest_sha256=digest,
+        question_ids={v: [q["question_id"] for q in items] for v, items in groups.items()},
+        gpu=torch.cuda.get_device_name() if device == "cuda" else "cpu",
+        torch=str(torch.__version__), transformers=transformers.__version__,
+        padding="max_length", max_length=limit, revision=getattr(model.config, "_commit_hash", None),
         num_segments=num_segments,
         frames_per_seg=frames_per_seg,
         modes=list(modes),
