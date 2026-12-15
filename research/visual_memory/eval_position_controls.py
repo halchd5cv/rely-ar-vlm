@@ -141,7 +141,7 @@ def summarize(rows, keys, run43=False, *, arms=None, comparisons=None):
     return {"questions": len(paired), "videos": len(vids), "arms": result, "paired": contrasts}
 
 
-def encode_video(items, model, processor, sub):
+def encode_video(items, model, processor, sub, *, vision_prompt=None):
     import torch
     from PIL import Image
 
@@ -149,7 +149,8 @@ def encode_video(items, model, processor, sub):
     frames = [Image.open(p).convert("RGB") for p in first["frame_paths"]]
     text = processor.apply_chat_template([{"role": "user", "content": [
         {"type": "video", "video": frames},
-        {"type": "text", "text": base.build_mcqa_prompt(first["question"], first["options"])}]}],
+        {"type": "text", "text": vision_prompt if vision_prompt is not None else
+         base.build_mcqa_prompt(first["question"], first["options"])}]}],
         tokenize=False, add_generation_prompt=True)
     inputs = processor(text=[text], videos=[frames], padding=True, return_tensors="pt").to(model.device)
     del frames
