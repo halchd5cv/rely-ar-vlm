@@ -5,7 +5,7 @@ Mathematical contrasts (per video cluster, paired across 4 cyclic shifts and hel
   - Merge effect:      Delta_merge = C - B       (identical kept indices & 3D mRoPE positions)
   - Suffix pos effect: Delta_suf   = C_T33 - C_orig
   - Temporal repack:   Delta_tpack = D_tpack - C_T33  (same merged tensor & T33 suffix; T remapped)
-  - 3D->1D collapse:   Delta_1d    = D_1d - C_T33     (same merged tensor; 3D mRoPE -> 1D seq)
+  - Legacy 1d changes both visual and suffix positions. Use visual_1d for fixed text.
 Note: Run 42's compact_visual_position_ids was a no-op on dev32 because unique(T) is already
 contiguous (15..57). D_tpack redistributes T monotonically by token rank across [t_min, t_max].
 """
@@ -55,12 +55,18 @@ def build_position_variant(
         for b in range(sliced.shape[1]):
             sliced[0, b, vis_idx] = new_t
         return sliced
-    if pos_kind == "1d":
+    if pos_kind == "no_hw":
+        # Preserve temporal coordinates, remove within-frame spatial variation.
+        sliced[1:, 0, vis_idx] = sliced[1:, 0, vis_idx].min(axis=1, keepdims=True)
+        return sliced
+    if pos_kind in ("1d", "visual_1d"):
         vis_start = int(sliced[0, 0, vis_idx[0]])
         seq = vis_start + np.arange(k, dtype=sliced.dtype)
         for axis in range(3):
             for b in range(sliced.shape[1]):
                 sliced[axis, b, vis_idx] = seq
+        if pos_kind == "visual_1d":
+            return sliced
         post_idx = np.arange(int(vis_idx[-1]) + 1, sliced.shape[2], dtype=np.int64)
         if post_idx.size > 0:
             delta = (vis_start + k) - int(sliced[0, 0, post_idx[0]])

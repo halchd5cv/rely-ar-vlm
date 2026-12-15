@@ -82,18 +82,21 @@ def test_evaluate_video_and_checkpoint_resume(monkeypatch, tmp_path):
     ]
     monkeypatch.setattr(d32, "encode_video", lambda *a, **kw: (feats, grid, None))
     monkeypatch.setattr(d32.base, "_build_timestamps_from_grid", lambda n, g: np.arange(n, dtype=float))
-    monkeypatch.setattr(d32.base, "_infer_post_merge_hw", lambda n, g: (12, 20))
+    monkeypatch.setattr(d32.base, "_infer_post_merge_hw", lambda n, g: (6, 10))
     monkeypatch.setattr(
         d32.base,
         "_run_candidate_selection_and_merge",
         lambda **kw: (np.linspace(0, 15359, kw["cap"], dtype=np.int64), feats),
     )
+    # Encode the location of option "a" in the last mock text token.
+    monkeypatch.setattr(d32.base, "build_mcqa_prompt", lambda q, opts: next(
+        i for i, opt in enumerate(opts) if opt.endswith(". a")))
     monkeypatch.setattr(
         d32.base,
         "_build_prompt_ids_from_video_meta",
-        lambda **kw: torch.tensor([[1] + [9] * 15360 + [10, 11]]),
+        lambda **kw: torch.tensor([[1] + [9] * 15360 + [10, kw["prompt_text"]]]),
     )
-    raw_pos, _ = _make_dev32_raw_pos(256, 240)
+    raw_pos, _ = _make_dev32_raw_pos(256, 60)
     monkeypatch.setattr(
         d32.base,
         "_compute_video_rope_position_ids",
@@ -107,7 +110,7 @@ def test_evaluate_video_and_checkpoint_resume(monkeypatch, tmp_path):
         calls.append(len(vis_embeds))
         good = len(vis_embeds) == 15360
         logits = [float(good), float(not good), -1.0, -2.0]
-        return dict(zip("ABCD", logits)), 1.0
+        return dict(zip("ABCD", np.roll(logits, int(input_ids[0,-1])))), 1.0
 
     monkeypatch.setattr(d32.base, "_run_lm_prefill_with_vis_embeds", fake_prefill)
     sub = {"get_rope_index": None}
