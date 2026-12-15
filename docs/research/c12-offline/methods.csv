@@ -1,0 +1,11 @@
+method,category,extra_archive_mib,final_kv_mean_mib,process_kv_peak_mib,peak_gpu_mib_96q,peak_gpu_mib_dev4,write_ms_dev4_med,answer_prefill_ms_dev4_med,clean_forward_ms_dev4_med,acc_96q_pct,broken_vs_full_orig,broken_rate_orig_pct,corrected_vs_full_orig,corrected_rate_orig_pct,broken_vs_full_pos58,broken_rate_pos58_pct,corrected_vs_full_pos58,corrected_rate_pos58_pct,gpu_96q,protocol_note
+full_orig,reference,0.0,837.38,,22350.4,,,,,46.88,0,0.0,0,0.0,22,35.48,5,14.71,,Full512 unshifted suffix (pos=25); RTX 6000D/5090 baseline
+full_pos58,reference,0.0,,,,,,,,64.58,5,11.11,22,43.14,0,0.0,0,0.0,NVIDIA RTX 6000D,"Full512 suffix shifted +33 (pos=58, Run 42 A3 shift=0)"
+cand_raw,blind_zero_archive,0.0,110.04,,19408.5,,,,,51.04,10,22.22,14,27.45,15,24.19,2,5.88,NVIDIA RTX 6000D,StreamingZeroProbe spatial2x2 hard_drop cap=1900
+cand_merge,blind_zero_archive,0.0,110.04,115.99,19409.5,19409.8,1913.3,210.3,2208.8,54.17,9,20.0,16,31.37,12,19.35,2,5.88,NVIDIA RTX 6000D,StreamingZeroProbe spatial2x2 merge_only cap=1900
+uniform,blind_zero_archive,0.0,110.04,,19407.2,,,,,50.0,11,24.44,14,27.45,15,24.19,1,2.94,NVIDIA RTX 6000D,UniformTemporalPruner hard_drop cap=1900
+stc,blind_zero_archive,0.0,110.04,115.99,19415.0,19193.4,1084.4,210.7,1298.0,50.0,10,22.22,13,25.49,17,27.42,3,8.82,NVIDIA RTX 6000D,STC gaussian cap=1900 (local Qwen2.5-VL temporal-grid adapt)
+vmc,blind_zero_archive,0.0,107.71,316.42,19413.3,19409.3,2961.6,1106.0,5822.8,41.67,12,26.67,7,13.73,24,38.71,2,5.88,NVIDIA GeForce RTX 5090,VideoMemComp kv1750 tri_hybrid deterministic
+flux,blind_zero_archive,0.0,129.61,139.4,19644.2,19436.9,1706.9,221.7,2767.5,48.96,9,20.0,11,21.57,16,25.81,1,2.94,NVIDIA GeForce RTX 5090,"FluxMem (2,4,0.32) deterministic"
+oqm_4bit_raw_1900,query_time_archive_4shift,338.52,,,,,1945.2,95.3,,51.3,,,,,,,,,NVIDIA RTX 6000D,4-shift orig mean (not directly comparable to shift=0); 4-bit full KV archive
+optc_v2_int4_1900,query_time_archive_4shift,38.96,,,,,769.2,320.3,,49.48,,,,,,,,,NVIDIA RTX 6000D,4-shift orig mean (not directly comparable to shift=0); INT4 full-feature archive
