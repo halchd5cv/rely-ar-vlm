@@ -19,7 +19,7 @@ for line in (out / "SHA256SUMS").read_text(encoding="utf8").splitlines():
     if c.sha((out.parents[2] / rel).read_bytes()) != digest:
         raise ValueError(f"Checksum mismatch: {rel}")
 
-d = c.ROOT / "c11_883_20261215T120638Z"
+d = c.ROOT / "c11_883"
 run = json.loads((d / "run.json").read_bytes())
 assert (run["commit"], run["video"], run["manifest_sha256"], run["reference_sha256"]) == (
     "f878633", c.VIDEO, c.DEV32_MANIFEST_SHA256, c.REF_HASH)

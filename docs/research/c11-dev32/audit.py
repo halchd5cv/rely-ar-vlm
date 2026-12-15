@@ -14,7 +14,7 @@ sys.path.insert(0, str(repo))
 
 from research.visual_memory import c11_decompose_dev32 as d32  # noqa: E402
 
-data_dir = repo / "research/results/baselines_2026/c11_decompose_dev32_20261215T125507Z"
+data_dir = repo / "research/results/baselines_2026/c11_decompose_dev32"
 for line in (out / "SHA256SUMS").read_text(encoding="utf8").splitlines():
     digest, rel = line.split(maxsplit=1)
     if hashlib.sha256((repo / rel).read_bytes()).hexdigest() != digest:
