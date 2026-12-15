@@ -218,7 +218,10 @@ def evaluate_video(
         ids_t = torch.as_tensor(idx_arr, device=feats.device, dtype=torch.long)
         kept_by_cap[cap] = idx_arr
         banks[(cap, "raw")] = (idx_arr, feats[ids_t])
-        banks[(cap, "merge")] = (idx_arr, merged.to(feats.dtype))
+        merged_kept = merged[ids_t] if len(merged) == n else merged
+        if len(merged_kept) != len(idx_arr):
+            raise ValueError(f"Expected {len(idx_arr)} merged features, got {len(merged_kept)}")
+        banks[(cap, "merge")] = (idx_arr, merged_kept.to(feats.dtype))
 
     arm_list = [(name, *banks[(cap, fkind)], pkind) for name, cap, fkind, pkind in _arm_specs(caps)]
     if run_883_swap and vid == c11.VIDEO and 3800 in caps:

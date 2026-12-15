@@ -86,7 +86,7 @@ def test_evaluate_video_and_checkpoint_resume(monkeypatch, tmp_path):
     monkeypatch.setattr(
         d32.base,
         "_run_candidate_selection_and_merge",
-        lambda **kw: (np.linspace(0, 15359, kw["cap"], dtype=np.int64), feats[: kw["cap"]]),
+        lambda **kw: (np.linspace(0, 15359, kw["cap"], dtype=np.int64), feats),
     )
     monkeypatch.setattr(
         d32.base,
@@ -103,6 +103,7 @@ def test_evaluate_video_and_checkpoint_resume(monkeypatch, tmp_path):
     calls = []
 
     def fake_prefill(input_ids, vis_embeds, position_ids, **kw):
+        assert len(vis_embeds) == int((input_ids[0] == 9).sum())
         calls.append(len(vis_embeds))
         good = len(vis_embeds) == 15360
         logits = [float(good), float(not good), -1.0, -2.0]
