@@ -335,6 +335,14 @@ def run_method(method, model, sub, processor, grid, px, specs, option_ids, vid, 
             vision_start_token_id=int(cfg.vision_start_token_id),
             vision_end_token_id=int(cfg.vision_end_token_id),
             short_term_frames=2, mid_term_frames=4)
+        original_otsu = flux._otsu_threshold
+
+        def cpu_otsu(values, *args, **kwargs):
+            # CUDA histc has no deterministic implementation.
+            result = original_otsu(values.cpu(), *args, **kwargs)
+            return result.to(values.device) if torch.is_tensor(result) else result
+
+        flux._otsu_threshold = cpu_otsu
     if method == "stc_1900":
         stc = estc.STCEngine(cacher_strategy="selective", cache_interval=2, update_token_ratio=0.25,
                              selector_metric="cosine", prune_strategy="gaussian", channel_keep_ratio=0.5,

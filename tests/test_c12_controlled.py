@@ -56,12 +56,15 @@ def test_paired_cpu(monkeypatch, tmp_path):
         encode_video_with_cacher=lambda **kw: (feats, None),
         prune_visual_tokens_torch=lambda *a, **kw: t.arange(1900)))
 
+    flux = NS(_otsu_threshold=lambda x: x.sum())
     def stream(**kw):
+        assert flux._otsu_threshold(t.tensor([1., 2.])).item() == 3.
         assert kw["input_ids"][0,-1] == 10
         return kw["hidden_states"], None, kw["position_ids"], None, None
 
+    flux.process_memory_streaming = stream
     monkeypatch.setattr(eval_fluxmem, "_load_fluxmem_class",
-                        lambda path: lambda **kw: NS(process_memory_streaming=stream))
+                        lambda path: lambda **kw: flux)
 
     def stub(vmc, sub, prefix, emb, p, config, start, end, prompts, *rest):
         assert prefix.shape[1] == end+1 and prefix[0,-1] == 10
