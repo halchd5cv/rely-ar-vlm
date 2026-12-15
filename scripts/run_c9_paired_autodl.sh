@@ -7,7 +7,7 @@ args=(--manifest "${MANIFEST_512F:-/root/autodl-tmp/datasets/videomme_unseen_lon
       --model-name "${MODEL_PATH:-/root/autodl-tmp/hf_cache/Qwen2.5-VL-7B-Instruct}" --paired)
 if [[ "${SMOKE:-0}" == 1 ]]; then args+=(--smoke); fi
 for mode in orig T33; do
-  name="c9_paired_$mode"
+  name="c9_paired_sdpa_$mode"
   python -u -m research.visual_memory.c9_common3300 "${args[@]}" --teacher "$mode" --out-dir "$root/$name"
   if [[ "${SMOKE:-0}" != 1 ]]; then
     tar -czf "$root/$name.tar.gz" -C "$root" "$name/run.json" "$name"/video_{01..32}.npz

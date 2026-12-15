@@ -276,7 +276,8 @@ def main() -> None:
         gpu=torch.cuda.get_device_name(),
         torch=str(torch.__version__),
         transformers=transformers.__version__,
-        attention="eager",
+        # Paired runs include a 15,360-token teacher. Use one backend across all arms.
+        attention="sdpa" if args.paired else "eager",
         precision="int4",
         kept_vis=3300,
     )
@@ -289,7 +290,7 @@ def main() -> None:
 
     processor = AutoProcessor.from_pretrained(args.model_name)
     model = AutoModelForImageTextToText.from_pretrained(
-        args.model_name, dtype=torch.bfloat16, device_map="auto", attn_implementation="eager"
+        args.model_name, dtype=torch.bfloat16, device_map="auto", attn_implementation=meta["attention"]
     ).eval()
     sub = base._resolve_qwen_vl_submodules(model)
     option_ids = {k: int(processor.tokenizer.encode(k, add_special_tokens=False)[-1]) for k in LETTERS}
@@ -303,8 +304,15 @@ def main() -> None:
             if path.exists():
                 with np.load(path) as cached:
                     validate_record(cached, groups[vid], args.paired)
+                    if args.paired:
+                        print(f"{args.teacher} {path.name} cached peak={int(cached['peak_bytes'])/2**30:.2f} GiB")
                 continue
+            if args.paired:
+                torch.cuda.reset_peak_memory_stats()
             record = evaluate_video(groups[vid], model, processor, sub, option_ids, args.teacher, args.paired)
+            if args.paired:
+                record["peak_bytes"] = torch.cuda.max_memory_allocated()
+                print(f"{args.teacher} {meta['attention']} peak={record['peak_bytes']/2**30:.2f} GiB")
             tmp = args.out_dir / f"video_{idx:02d}.tmp.npz"
             np.savez_compressed(tmp, **record)
             with np.load(tmp) as saved:
