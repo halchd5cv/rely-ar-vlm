@@ -1,0 +1,15 @@
+{
+  "stage": "c9_external_retriever",
+  "commit": "6f58e1e",
+  "model_name": "google/siglip-so400m-patch14-384",
+  "manifest_sha256": "c2b2bedc4ae9e17e65db36066e99688f8af88ae3f87d5f84d83b543a3a4174cd",
+  "num_segments": 16,
+  "frames_per_seg": 8,
+  "modes": [
+    "mean_raw",
+    "max_raw",
+    "mean_causal",
+    "max_causal"
+  ],
+  "elapsed_sec": 26.04
+}
