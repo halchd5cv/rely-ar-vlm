@@ -110,6 +110,9 @@ def _compute_recoverability(
     harm_total_held = 0
     c3_recovered_exp = 0.0
 
+    disagree = a1_held = already_right = 0
+    shared_credit = 0.0
+    cand_by_vid = {}
     # Map C3 video_XX.npz by video_id
     c3_by_vid: dict[str, dict[str, Any]] = {}
     for v_idx in range(1, 33):
@@ -128,16 +131,24 @@ def _compute_recoverability(
             top = utility == utility.max(axis=1, keepdims=True)
             # Expected held-out (shifts 1, 2, 3) accuracy under shift-0 conditional_gt
             cond_held = (correct[:, 1:, :16] * top[:, None, :]).sum(axis=2) / top.sum(axis=1, keepdims=True)
+            cand_by_vid[vid] = {qid: correct[qi, 1:, c3.ARMS.index("cand")] for qi, qid in enumerate(qids)}
             c3_by_vid[vid] = {qid: cond_held[qi] for qi, qid in enumerate(qids)}
 
     for vid, qid in keys:
         p = a1_paired[(vid, qid)]
         for s in range(4):
+            if s:
+                c3_right = bool(cand_by_vid[vid][qid][s-1])
+                disagree += int(c3_right != p[("cand_3800", s)])
             if p[("teacher", s)] == 1 and p[("cand_3800", s)] == 0:
                 harm_total_all += 1
                 if p[("c_oracle_gt_3800", s)] == 1:
                     a1_recovered += 1
                 if s >= 1:
+                    a1_held += p[("c_oracle_gt_3800", s)]
+                    already_right += int(c3_right)
+                    if not c3_right:
+                        shared_credit += float(c3_by_vid[vid][qid][s-1])
                     harm_total_held += 1
                     c3_recovered_exp += float(c3_by_vid[vid][qid][s - 1])
 
@@ -147,7 +158,12 @@ def _compute_recoverability(
         "a1_recovery_rate": float(a1_recovered / max(harm_total_all, 1)),
         "harm_total_held_shifts": harm_total_held,
         "c3_cond_gt_500_recovered_exp": float(c3_recovered_exp),
-        "c3_recovery_rate": float(c3_recovered_exp / max(harm_total_held, 1)),
+        "cand_disagreements": disagree,
+        "a1_held_recovered": a1_held,
+        "c3_cand_already_right": already_right,
+        "both_failed": harm_total_held - already_right,
+        "both_failed_recovered": shared_credit,
+        "cross_run_overlap_rate": float(c3_recovered_exp / max(harm_total_held, 1)),
     }
 
 
@@ -223,7 +239,7 @@ def _write_markdown(report: dict[str, Any], csv_rows: list[list[Any]], path: Pat
         "",
         "2026-12-15 · [汇总 JSON](summary.json) · [分任务表](by_task.csv) · [源码](../../../research/visual_memory/c9_compression_anatomy.py)",
         "",
-        "基于 `cycle2_a1_headroom/{orig,T33}`（全量 15,360 token `teacher` vs `cand` / `uniform`，32 视频 × 96 题 × 4 排列 = 384 次作答）与 `c3_recovery_{orig,T33}`，定量解剖视觉压缩究竟破坏了多少原本全量答对的题目（`Harm: teacher=1 → comp=0`）、救回了多少原本答错的题目（`Fix: teacher=0 → comp=1`）。",
+        "基于 `cycle2_a1_headroom/{orig,T33}`（全量 15,360 token `teacher` vs `cand` / `uniform`，32 视频共 96 题 × 4 排列 = 384 次作答）与 `c3_recovery_{orig,T33}`，定量解剖视觉压缩究竟破坏了多少原本全量答对的题目（`Harm: teacher=1 → comp=0`）、救回了多少原本答错的题目（`Fix: teacher=0 → comp=1`）。",
         "",
         "## 一、总体 Harm vs. Fix 分解（384 次作答）",
         "",
@@ -255,17 +271,28 @@ def _write_markdown(report: dict[str, Any], csv_rows: list[list[Any]], path: Pat
 
     lines.extend([
         "",
-        "## 三、被压缩破坏题（`teacher=1 → cand_3800=0`）的可恢复性",
+        "## 三、A1 破坏样本的同轮恢复与跨轮重合",
         "",
-        "|位置|破坏总数（4排列）|A1 `c_oracle_gt_3800` 救回|破坏总数（C3 留出3排列）|C3 500槽 `conditional_gt` 期望救回|",
+        "|位置|破坏总数（4排列）|A1 `c_oracle_gt_3800` 救回|A1 破坏（留出3排列）|C3 标答辅助答对（跨轮）|",
         "|---|---:|---:|---:|---:|",
     ])
     for setting in ("T33", "orig"):
         r = report["recoverability"][setting]
         lines.append(
-            f"|`{setting}`|{r['harm_total_4shifts']}|{r['a1_c_oracle_3800_recovered']} ({r['a1_recovery_rate']*100:.1f}%)|{r['harm_total_held_shifts']}|{r['c3_cond_gt_500_recovered_exp']:.1f} ({r['c3_recovery_rate']*100:.1f}%)|"
+            f"|`{setting}`|{r['harm_total_4shifts']}|{r['a1_c_oracle_3800_recovered']} ({r['a1_recovery_rate']*100:.1f}%)|{r['harm_total_held_shifts']}|{r['c3_cond_gt_500_recovered_exp']:.1f} ({r['cross_run_overlap_rate']*100:.1f}%)|"
         )
 
+    lines.extend([
+        "",
+        "四排列含选段所用原序。下表只评排列 1–3。A1 用 SDPA，C3 用 eager，GPU 不同。跨轮答对不能全部归因于回填。共同失败指 A1 全量答对且两轮 cand 均答错，属于事后子集。",
+        "",
+        "|位置|两轮 cand 正误不一致|A1 同轮救回|C3 cand 已对|共同失败中 C3 标答辅助答对|",
+        "|---|---:|---:|---:|---:|",
+    ])
+    for setting in ("orig", "T33"):
+        r = report["recoverability"][setting]
+        lines.append(f"|{setting}|{r['cand_disagreements']}/288|{r['a1_held_recovered']}/{r['harm_total_held_shifts']}|"
+                     f"{r['c3_cand_already_right']}|{r['both_failed_recovered']:.1f}/{r['both_failed']}|")
     lines.extend([
         "",
         "## 四、高频破坏题型（`T33 cand_1900` 相对 `teacher`，完整见 [by_task.csv](by_task.csv)）",
@@ -296,8 +323,8 @@ def main() -> None:
         r = report["recoverability"][setting]
         print(
             f"  [{setting:4s}] A1 c_oracle_3800={r['a1_c_oracle_3800_recovered']}/{r['harm_total_4shifts']} "
-            f"({r['a1_recovery_rate']*100:.1f}%), C3 500-slot cond_gt={r['c3_cond_gt_500_recovered_exp']:.1f}/{r['harm_total_held_shifts']} "
-            f"({r['c3_recovery_rate']*100:.1f}%)"
+            f"({r['a1_recovery_rate']*100:.1f}%), cross-run overlap={r['c3_cond_gt_500_recovered_exp']:.1f}/{r['harm_total_held_shifts']} "
+            f"({r['cross_run_overlap_rate']*100:.1f}%)"
         )
 
 

@@ -2,7 +2,7 @@
 
 2026-12-15 · [汇总 JSON](summary.json) · [分任务表](by_task.csv) · [源码](../../../research/visual_memory/c9_compression_anatomy.py)
 
-基于 `cycle2_a1_headroom/{orig,T33}`（全量 15,360 token `teacher` vs `cand` / `uniform`，32 视频 × 96 题 × 4 排列 = 384 次作答）与 `c3_recovery_{orig,T33}`，定量解剖视觉压缩究竟破坏了多少原本全量答对的题目（`Harm: teacher=1 → comp=0`）、救回了多少原本答错的题目（`Fix: teacher=0 → comp=1`）。
+基于 `cycle2_a1_headroom/{orig,T33}`（全量 15,360 token `teacher` vs `cand` / `uniform`，32 视频共 96 题 × 4 排列 = 384 次作答）与 `c3_recovery_{orig,T33}`，定量解剖视觉压缩究竟破坏了多少原本全量答对的题目（`Harm: teacher=1 → comp=0`）、救回了多少原本答错的题目（`Fix: teacher=0 → comp=1`）。
 
 ## 一、总体 Harm vs. Fix 分解（384 次作答）
 
@@ -30,12 +30,19 @@
 |`orig`|diffuse (48q)|`cand_1900`|52.60%|51.04%|28|25|27.7%|27.5%|-1.56 pp|
 |`orig`|diffuse (48q)|`cand_3800`|52.60%|54.69%|23|27|22.8%|29.7%|+2.08 pp|
 
-## 三、被压缩破坏题（`teacher=1 → cand_3800=0`）的可恢复性
+## 三、A1 破坏样本的同轮恢复与跨轮重合
 
-|位置|破坏总数（4排列）|A1 `c_oracle_gt_3800` 救回|破坏总数（C3 留出3排列）|C3 500槽 `conditional_gt` 期望救回|
+|位置|破坏总数（4排列）|A1 `c_oracle_gt_3800` 救回|A1 破坏（留出3排列）|C3 标答辅助答对（跨轮）|
 |---|---:|---:|---:|---:|
 |`T33`|36|31 (86.1%)|26|16.0 (61.5%)|
 |`orig`|35|21 (60.0%)|27|15.0 (55.6%)|
+
+四排列含选段所用原序。下表只评排列 1–3。A1 用 SDPA，C3 用 eager，GPU 不同。跨轮答对不能全部归因于回填。共同失败指 A1 全量答对且两轮 cand 均答错，属于事后子集。
+
+|位置|两轮 cand 正误不一致|A1 同轮救回|C3 cand 已对|共同失败中 C3 标答辅助答对|
+|---|---:|---:|---:|---:|
+|orig|38/288|17/27|5|10.0/22|
+|T33|23/288|24/26|7|9.0/19|
 
 ## 四、高频破坏题型（`T33 cand_1900` 相对 `teacher`，完整见 [by_task.csv](by_task.csv)）
 

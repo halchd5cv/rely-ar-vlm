@@ -256,7 +256,12 @@
       "a1_recovery_rate": 0.6,
       "harm_total_held_shifts": 27,
       "c3_cond_gt_500_recovered_exp": 15.0,
-      "c3_recovery_rate": 0.5555555555555556
+      "cand_disagreements": 38,
+      "a1_held_recovered": 17,
+      "c3_cand_already_right": 5,
+      "both_failed": 22,
+      "both_failed_recovered": 10.0,
+      "cross_run_overlap_rate": 0.5555555555555556
     },
     "T33": {
       "harm_total_4shifts": 36,
@@ -264,7 +269,12 @@
       "a1_recovery_rate": 0.8611111111111112,
       "harm_total_held_shifts": 26,
       "c3_cond_gt_500_recovered_exp": 16.0,
-      "c3_recovery_rate": 0.6153846153846154
+      "cand_disagreements": 23,
+      "a1_held_recovered": 24,
+      "c3_cand_already_right": 7,
+      "both_failed": 19,
+      "both_failed_recovered": 9.0,
+      "cross_run_overlap_rate": 0.6153846153846154
     }
   }
 }
