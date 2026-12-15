@@ -1,0 +1,176 @@
+{
+  "anchor": {
+    "orig": {
+      "full_correct": 3,
+      "cand_correct": 0,
+      "reproduced": true
+    },
+    "T33": {
+      "full_correct": 3,
+      "cand_correct": 0,
+      "reproduced": true
+    }
+  },
+  "region_gate": {
+    "raw": true,
+    "merge": true
+  },
+  "effects": {
+    "orig_raw_vs_base": {
+      "delta_pp": 60.0,
+      "delta_margin": 2.0083333333333333,
+      "loo_min_pp": 50.0,
+      "loo_min_margin": 1.4895833333333333,
+      "passed": true
+    },
+    "orig_raw_vs_outside": {
+      "delta_pp": 60.0,
+      "delta_margin": 1.925,
+      "loo_min_pp": 50.0,
+      "loo_min_margin": 1.40625,
+      "passed": true
+    },
+    "orig_merge_vs_base": {
+      "delta_pp": 60.0,
+      "delta_margin": 2.7,
+      "loo_min_pp": 50.0,
+      "loo_min_margin": 2.15625,
+      "passed": true
+    },
+    "orig_merge_vs_outside": {
+      "delta_pp": 60.0,
+      "delta_margin": 2.7,
+      "loo_min_pp": 50.0,
+      "loo_min_margin": 2.15625,
+      "passed": true
+    },
+    "T33_raw_vs_base": {
+      "delta_pp": 53.333333333333336,
+      "delta_margin": 1.5916666666666666,
+      "loo_min_pp": 41.66666666666667,
+      "loo_min_margin": 1.1666666666666667,
+      "passed": true
+    },
+    "T33_raw_vs_outside": {
+      "delta_pp": 53.333333333333336,
+      "delta_margin": 1.55,
+      "loo_min_pp": 41.66666666666667,
+      "loo_min_margin": 1.125,
+      "passed": true
+    },
+    "T33_merge_vs_base": {
+      "delta_pp": 60.0,
+      "delta_margin": 1.9333333333333333,
+      "loo_min_pp": 50.0,
+      "loo_min_margin": 1.5208333333333333,
+      "passed": true
+    },
+    "T33_merge_vs_outside": {
+      "delta_pp": 60.0,
+      "delta_margin": 1.9333333333333333,
+      "loo_min_pp": 50.0,
+      "loo_min_margin": 1.5208333333333333,
+      "passed": true
+    }
+  },
+  "strict_effects": {
+    "orig_raw_vs_base": {
+      "delta_pp": 60.0,
+      "delta_margin": 2.0083333333333333,
+      "loo_min_pp": 50.0,
+      "loo_min_margin": 1.4895833333333333,
+      "passed": true
+    },
+    "orig_raw_vs_outside": {
+      "delta_pp": 60.0,
+      "delta_margin": 1.925,
+      "loo_min_pp": 50.0,
+      "loo_min_margin": 1.40625,
+      "passed": true
+    },
+    "orig_merge_vs_base": {
+      "delta_pp": 60.0,
+      "delta_margin": 2.7,
+      "loo_min_pp": 50.0,
+      "loo_min_margin": 2.15625,
+      "passed": true
+    },
+    "orig_merge_vs_outside": {
+      "delta_pp": 60.0,
+      "delta_margin": 2.7,
+      "loo_min_pp": 50.0,
+      "loo_min_margin": 2.15625,
+      "passed": true
+    },
+    "T33_raw_vs_base": {
+      "delta_pp": 53.333333333333336,
+      "delta_margin": 1.5916666666666666,
+      "loo_min_pp": 41.66666666666667,
+      "loo_min_margin": 1.1666666666666667,
+      "passed": true
+    },
+    "T33_raw_vs_outside": {
+      "delta_pp": 53.333333333333336,
+      "delta_margin": 1.55,
+      "loo_min_pp": 41.66666666666667,
+      "loo_min_margin": 1.125,
+      "passed": true
+    },
+    "T33_merge_vs_base": {
+      "delta_pp": 53.333333333333336,
+      "delta_margin": 1.9333333333333333,
+      "loo_min_pp": 41.66666666666667,
+      "loo_min_margin": 1.5208333333333333,
+      "passed": true
+    },
+    "T33_merge_vs_outside": {
+      "delta_pp": 53.333333333333336,
+      "delta_margin": 1.9333333333333333,
+      "loo_min_pp": 41.66666666666667,
+      "loo_min_margin": 1.5208333333333333,
+      "passed": true
+    }
+  },
+  "peak_GiB": 18.139526844024658,
+  "post_hoc_slots": {
+    "1113": "10001",
+    "1244": "01110",
+    "1245": "10001"
+  },
+  "c9_segment1_overlap": {
+    "orig": {
+      "segment": 1,
+      "included_post_hoc_slots": [
+        1113,
+        1244
+      ],
+      "selected_credit": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "T33": {
+      "segment": 1,
+      "included_post_hoc_slots": [
+        1113,
+        1244
+      ],
+      "selected_credit": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    }
+  },
+  "max_abs_logit_diff_vs_c9": {
+    "orig": {
+      "full": 0.0,
+      "base_merge": 0.0
+    },
+    "T33": {
+      "full": 0.0,
+      "base_merge": 0.0
+    }
+  }
+}
