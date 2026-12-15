@@ -173,14 +173,15 @@ def evaluate(items, model, processor, sub, option_ids, out):
 
 
 def main():
-    import torch
-    import transformers
-    from transformers import AutoModelForImageTextToText, AutoProcessor
     parser = argparse.ArgumentParser()
     parser.add_argument("--manifest", type=Path, required=True)
     parser.add_argument("--model-name", required=True)
     parser.add_argument("--out-dir", type=Path, required=True)
     args = parser.parse_args()
+    import torch
+    import transformers
+    from transformers import AutoModelForImageTextToText, AutoProcessor
+
     if sha(args.manifest.read_bytes()) != DEV32_MANIFEST_SHA256:
         raise ValueError("Expected frozen dev32 512f manifest")
     items = sorted(load_dev32(args.manifest)[VIDEO], key=lambda x: x["question_id"])
