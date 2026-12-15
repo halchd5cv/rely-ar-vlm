@@ -369,7 +369,7 @@ def evaluate_video(
         stc = estc.STCEngine(cacher_strategy="selective", cache_interval=2, update_token_ratio=0.25, selector_metric="cosine", prune_strategy="gaussian", channel_keep_ratio=0.5, encode_chunk_size=1, token_cap=1900)
         torch.cuda.synchronize()
         ts0 = time.perf_counter()
-        stc_feats, _ = stc.encode_video_with_cache(model=model, submods=sub, pixel_values_videos=px, video_grid_thw=grid, dtype=torch.bfloat16)
+        stc_feats, _ = stc.encode_video_with_cacher(model=model, submods=sub, pixel_values_videos=px, video_grid_thw=grid, dtype=torch.bfloat16)
         stc_feats = stc_feats.to(device=model.device, dtype=torch.bfloat16)
         kept_rel = stc.prune_visual_tokens_torch(stc_feats, num_grids=int(grid[0, 0].item())).cpu().numpy()
         torch.cuda.synchronize()
@@ -393,7 +393,18 @@ def evaluate_video(
     # 3) FluxMem
     if "fluxmem" in methods:
         FluxCls = eflux._load_fluxmem_class(fluxmem_repo)
-        flux = FluxCls(short_frames=2, medium_frames=4, pair_sim_threshold=0.32)
+        v_start = getattr(model.config, "vision_start_token_id", None)
+        if v_start is None:
+            v_start = processor.tokenizer.convert_tokens_to_ids("<|vision_start|>")
+        v_end = getattr(model.config, "vision_end_token_id", None)
+        if v_end is None:
+            v_end = processor.tokenizer.convert_tokens_to_ids("<|vision_end|>")
+        flux = FluxCls(
+            vision_start_token_id=int(v_start),
+            vision_end_token_id=int(v_end),
+            short_term_frames=2,
+            mid_term_frames=4,
+        )
         first_emb = sub["embed_tokens"](first_ids).clone()
         first_emb[0, vis_mask_first] = full_feats
         dummy_pe = torch.zeros((1, 1, first_emb.shape[1], 1), device=model.device, dtype=full_feats.dtype)
