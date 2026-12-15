@@ -228,7 +228,7 @@ def _run_videomemcomp_video(
         for mode in MODES:
             suf_pos_np = apply_teacher_positions(raw_pos, visual_np, mode)[:, :, post_start:]
             suf_pos = torch.as_tensor(suf_pos_np, device=device)
-            pkv_q = evmc._cache_clone(pkv)
+            pkv_q = evmc._cache_clone(pkv, num_layers, config=getattr(submods["language_model"], "config", cfg))
             fcs_q = [fc.clone() for fc in fcs]
             if has_cuda:
                 torch.cuda.synchronize()
