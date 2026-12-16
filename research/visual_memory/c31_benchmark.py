@@ -201,14 +201,22 @@ def main():
 
     parser = argparse.ArgumentParser()
     parser.add_argument("--out-dir",type=Path,required=True)
-    parser.add_argument("--smoke",action="store_true")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--reserve-only",action="store_true")
+    modes.add_argument("--smoke",action="store_true")
     args = parser.parse_args()
     data = Path(os.getenv("DATA_ROOT","/root/autodl-tmp/datasets"))
     manifest = Path(os.getenv("MANIFEST_512F",data/"videomme_unseen_long32_512f.jsonl"))
     model_name = os.getenv("MODEL_PATH","/root/autodl-tmp/hf_cache/Qwen2.5-VL-7B-Instruct")
     out = args.out_dir
     out.mkdir(parents=True,exist_ok=True)
-    groups,report = prepare(data,manifest,args.smoke)
+    if args.reserve_only:
+        from research.visual_memory import c32_reserve
+        groups,report = c32_reserve.prepare(data,manifest,out)
+        if len(groups)!=32 or set(groups).intersection(REFERENCES):
+            raise ValueError("C32 requires exactly 32 reserve videos")
+    else:
+        groups,report = prepare(data,manifest,args.smoke)
     print("Reserve:",report["status"],len(report["reserve"]),flush=True)
     targets = sorted(set(groups)-set(report["reserve"]))+report["reserve"]
     meta = dict(commit=base._git_head_short(base.REPO_ROOT),gpu=torch.cuda.get_device_name(),
@@ -220,6 +228,9 @@ def main():
                 reserve=report,anchors={str(k):v for k,v in ANCHORS.items()},methods=list(METHODS),
                 primary="reserve video-paired accuracy pp: coverage_merge_3500 minus stream_merge_3500",
                 timing="shared encoding incl JPEG load, mean prompt, independent bank write, mean packed query; no KV cache")
+    if args.reserve_only:
+        for p in Path(__file__).parent.glob("c32_*.*"):
+            meta["code"][p.name] = digest(p.read_bytes())
     config = out/"run.json"
     if config.exists() and json.loads(config.read_bytes())!=meta:
         raise ValueError("Inputs, selection or software changed. Use a separate RUN_NAME.")
