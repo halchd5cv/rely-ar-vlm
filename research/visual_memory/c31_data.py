@@ -68,7 +68,7 @@ def frame_digest(paths):
     return h.hexdigest()
 
 
-def prepare(data,manifest,smoke):
+def prepare(data,manifest,smoke,*,reserve_files=None):
     if digest(manifest.read_bytes())!=DEV32_MANIFEST_SHA256:
         raise ValueError("C31 requires the original dev32 manifest")
     dev = load_dev32(manifest)
@@ -78,7 +78,7 @@ def prepare(data,manifest,smoke):
         v = next(v for v in sorted(dev) if not REFERENCES[v][0])
         return {v:dev[v]},dict(status="smoke",reserve=[])
     allowed = reserve_ids(data)
-    files = candidates(data,allowed)
+    files = candidates(data,allowed) if reserve_files is None else reserve_files
     report = dict(eligible=len(allowed),available=len(files),reserve=[],excluded={},status="no-reserve-videos")
     if not files:
         return dev,report
@@ -104,7 +104,7 @@ def prepare(data,manifest,smoke):
         print("Reserve metadata unavailable:",e,flush=True)
         return dev,report
     known = [fingerprint(items[0]["frame_paths"]) for items in dev.values()]
-    cache = data/"c31_frames"
+    cache = data/("c31_frames" if reserve_files is None else "c32_frames")
     for v in allowed:
         if len(report["reserve"])==32:
             break
