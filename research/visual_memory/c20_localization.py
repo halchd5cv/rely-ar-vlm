@@ -97,7 +97,15 @@ def interventions(seg, plans):
     return specs
 
 
-def evaluate(vid, items, model, processor, sub, option_ids):
+def schedule(seg, plans, intersection):
+    specs = interventions(seg, plans)
+    if not intersection:
+        return {a:(src,pos,range(4)) for a,(src,pos) in specs.items()}
+    from research.visual_memory.c21_intersection import grid_schedule
+    return grid_schedule(specs, masks(seg, plans), ENDPOINTS)
+
+
+def evaluate(vid, items, model, processor, sub, option_ids, intersection=False):
     import torch
 
     feats, grid, seconds = encode_video([{"frame_paths": items[0]["frame_paths"]}],
@@ -155,11 +163,14 @@ def evaluate(vid, items, model, processor, sub, option_ids):
 
     case = dict(video_id=vid, grid=grid.tolist(), rows=rows,
                 indices={a:idx.tolist() for a,idx in plans.items()})
-    specs = interventions(seg, plans)
-    for arm,(source,coords) in specs.items():
+    specs = schedule(seg, plans, intersection)
+    for arm,(source,coords,shifts) in specs.items():
+        if intersection and arm == "0_cell_0_0":
+            check_screen(case)
         features = feats.index_select(0, torch.as_tensor(source, device=device))
         for q, shift in prompts:
-            score(q, shift, arm, coords, features)
+            if shift in shifts:
+                score(q, shift, arm, coords, features)
         del features
         if arm == ENDPOINTS[-1]:
             if signature(case) != DIGESTS[vid]:
@@ -168,7 +179,13 @@ def evaluate(vid, items, model, processor, sub, option_ids):
     return case
 
 
-def validate(case, vid, items):
+def check_screen(case):
+    from research.visual_memory.c21_intersection import SCREEN_DIGESTS, screen_digest
+    if screen_digest(case) != SCREEN_DIGESTS[case["video_id"]]:
+        raise ValueError("C20 screen mismatch")
+
+
+def validate(case, vid, items, intersection=False):
     rows = case["rows"]
     if case["video_id"] != vid or signature(case) != DIGESTS[vid]:
         raise ValueError(f"{vid}: C19 anchor mismatch")
@@ -179,9 +196,9 @@ def validate(case, vid, items):
         if (len(idx) != (1900 if a == BASE else 3500) or np.any(np.diff(idx)<=0)
                 or idx.tolist() != case["indices"][a]):
             raise ValueError("Invalid source indices")
-    arms = interventions(seg, plans)
+    arms = schedule(seg, plans, intersection)
     answers = {str(i["question_id"]): i["answer"] for i in items}
-    expected = {(q,s,a) for q in answers for s in range(4) for a in arms}
+    expected = {(q,s,a) for q in answers for a,(_,_,shifts) in arms.items() for s in shifts}
     for r in case["rows"]:
         q, s, a = r["question_id"], r["shift"], r["arm"]
         if (q,s,a) not in expected:
@@ -193,12 +210,14 @@ def validate(case, vid, items):
                 or r["correct"] != int(x.argmax() == gt) or r["pred"] != LETTERS[(int(x.argmax())-s)%4]
                 or r["margin"] != x[gt]-np.delete(x,gt).max() or r["tokens"] != 3500):
             raise ValueError("Inconsistent score or token count")
-    if expected or len(case["rows"]) != 408:
-        raise ValueError("Incomplete C20 video")
+    if expected or len(answers) != 3:
+        raise ValueError("Incomplete video")
+    if intersection:
+        check_screen(case)
     hashes = {(r["question_id"],r["shift"],r["arm"]):r["position_hash"] for r in rows}
     for q in answers:
         for s in range(4):
-            if len({hashes[q,s,a] for a in arms}) != 1:
+            if len({hashes[q,s,a] for a in arms if s in arms[a][2]}) != 1:
                 raise ValueError("Content swap changed position IDs")
 
 
@@ -287,6 +306,7 @@ def main():
     parser.add_argument("--model-name", required=True)
     parser.add_argument("--out-dir", type=Path, required=True)
     parser.add_argument("--smoke", action="store_true")
+    parser.add_argument("--intersection", action="store_true", help="Run C21")
     args = parser.parse_args()
     if hashlib.sha256(args.manifest.read_bytes()).hexdigest() != DEV32_MANIFEST_SHA256:
         raise ValueError("Expected the unchanged C12 dev32 512-frame manifest")
@@ -318,6 +338,13 @@ def main():
                 offsets=[0.25,0.5,0.75], reference="518e9e5", swapped=200, mask_seed=20,
                 screen_shift=0, held_shifts=[1,2,3], screen_uses_labels=True,
                 primary="dev24 held absolute margin change, top local minus top spread, video paired")
+    analyze = summarize
+    if args.intersection:
+        from research.visual_memory import c21_intersection as c21
+        analyze = c21.summarize
+        meta.update(reference="8cc6dde", swapped=25, screen_swapped=200,
+                    grid_sha256=hashlib.sha256(Path(c21.__file__).read_bytes()).hexdigest(),
+                    primary="dev24 held absolute margin change, intersection minus mean of row and column controls, video paired")
     if any(out.iterdir()) and (not config.exists() or json.loads(config.read_bytes()) != meta):
         raise ValueError("Incompatible resume configuration")
     config.write_text(json.dumps(meta, indent=2), encoding="utf8")
@@ -332,19 +359,19 @@ def main():
             path = out/f"case_{q}.json"
             if path.exists():
                 result = json.loads(path.read_bytes())
-                validate(result, q, items)
+                validate(result, q, items, args.intersection)
             else:
                 print("Evaluating", q, flush=True)
                 torch.cuda.reset_peak_memory_stats()
-                result = evaluate(q, items, model, processor, sub, option_ids)
+                result = evaluate(q, items, model, processor, sub, option_ids, args.intersection)
                 result["peak_bytes"] = torch.cuda.max_memory_allocated()
-                validate(result, q, items)
+                validate(result, q, items, args.intersection)
                 tmp = path.with_suffix(".tmp")
                 tmp.write_text(json.dumps(result, allow_nan=False), encoding="utf8")
                 tmp.replace(path)
             results.append(result)
             print(f"[{len(results)}/{len(videos)}] {q}: {len(result['rows'])} scores", flush=True)
-    summary = summarize(results, out)
+    summary = analyze(results, out)
     (out/"summary.json").write_text(json.dumps(summary, indent=2, allow_nan=False), encoding="utf8")
     print(json.dumps(summary["dev24"], indent=2))
 
