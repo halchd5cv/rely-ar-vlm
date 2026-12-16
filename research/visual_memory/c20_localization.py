@@ -97,7 +97,10 @@ def interventions(seg, plans):
     return specs
 
 
-def schedule(seg, plans, intersection, deletion=False):
+def schedule(seg, plans, intersection, deletion=False, budget_test=False):
+    if budget_test:
+        from research.visual_memory.c27_budget import schedule_groups
+        return schedule_groups(c19.interventions(seg, plans), masks(seg, plans))
     specs = interventions(seg, plans)
     if deletion:
         from research.visual_memory.c25_deletion import deletion_schedule
@@ -108,7 +111,7 @@ def schedule(seg, plans, intersection, deletion=False):
     return grid_schedule(specs, masks(seg, plans), ENDPOINTS)
 
 
-def evaluate(vid, items, model, processor, sub, option_ids, intersection=False, deletion=False):
+def evaluate(vid, items, model, processor, sub, option_ids, intersection=False, deletion=False, budget_test=False):
     import torch
 
     feats, grid, seconds = encode_video([{"frame_paths": items[0]["frame_paths"]}],
@@ -166,7 +169,7 @@ def evaluate(vid, items, model, processor, sub, option_ids, intersection=False, 
 
     case = dict(video_id=vid, grid=grid.tolist(), rows=rows,
                 indices={a:idx.tolist() for a,idx in plans.items()})
-    specs = schedule(seg, plans, intersection, deletion)
+    specs = schedule(seg, plans, intersection, deletion, budget_test)
     if deletion:
         from research.visual_memory.c25_deletion import run
         def forward(q, shift, arm):
@@ -197,7 +200,7 @@ def check_screen(case):
         raise ValueError("C20 screen mismatch")
 
 
-def validate(case, vid, items, intersection=False, deletion=False):
+def validate(case, vid, items, intersection=False, deletion=False, budget_test=False):
     rows = case["rows"]
     if case["video_id"] != vid or signature(case) != DIGESTS[vid]:
         raise ValueError(f"{vid}: C19 anchor mismatch")
@@ -208,7 +211,7 @@ def validate(case, vid, items, intersection=False, deletion=False):
         if (len(idx) != (1900 if a == BASE else 3500) or np.any(np.diff(idx)<=0)
                 or idx.tolist() != case["indices"][a]):
             raise ValueError("Invalid source indices")
-    arms = schedule(seg, plans, intersection, deletion)
+    arms = schedule(seg, plans, intersection, deletion, budget_test)
     answers = {str(i["question_id"]): i["answer"] for i in items}
     expected = {(q,s,a) for q in answers for a,(_,_,shifts) in arms.items() for s in shifts}
     for r in case["rows"]:
@@ -228,6 +231,10 @@ def validate(case, vid, items, intersection=False, deletion=False):
         from research.visual_memory.c25_deletion import validate_deletion
         check_screen(case)
         validate_deletion(case, answers)
+        return
+    if budget_test:
+        from research.visual_memory.c27_budget import validate_positions
+        validate_positions(rows, answers)
         return
     if intersection:
         check_screen(case)
@@ -324,6 +331,7 @@ def main():
     parser.add_argument("--out-dir", type=Path, required=True)
     parser.add_argument("--smoke", action="store_true")
     modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--budget-test", action="store_true", help="Run C27")
     modes.add_argument("--deletion", action="store_true", help="Run C25")
     modes.add_argument("--intersection", action="store_true", help="Run C21")
     args = parser.parse_args()
@@ -372,6 +380,14 @@ def main():
                     deletion_sha256=hashlib.sha256(Path(c25.__file__).read_bytes()).hexdigest(),
                     primary="dev24 held accuracy pp, delete matched control minus delete selected, paired by video",
                     random_control="exact uniform expectation over all 64 cells")
+    if args.budget_test:
+        from research.visual_memory import c27_budget as c27
+        analyze = c27.summarize
+        meta.update(reference="847eaa7", screen_shift=None, screen_uses_labels=False,
+                    swapped=0, deleted=200, held_budget=3300, candidates_per_family=8,
+                    budget_sha256=hashlib.sha256(Path(c27.__file__).read_bytes()).hexdigest(),
+                    primary="dev24 per-family hindsight best minus uniform accuracy pp, fixed cell over shifts 1-3",
+                    oracle_uses_labels=True)
     if any(out.iterdir()) and (not config.exists() or json.loads(config.read_bytes()) != meta):
         raise ValueError("Incompatible resume configuration")
     config.write_text(json.dumps(meta, indent=2), encoding="utf8")
@@ -386,13 +402,13 @@ def main():
             path = out/f"case_{q}.json"
             if path.exists():
                 result = json.loads(path.read_bytes())
-                validate(result, q, items, args.intersection, args.deletion)
+                validate(result, q, items, args.intersection, args.deletion, args.budget_test)
             else:
                 print("Evaluating", q, flush=True)
                 torch.cuda.reset_peak_memory_stats()
-                result = evaluate(q, items, model, processor, sub, option_ids, args.intersection, args.deletion)
+                result = evaluate(q, items, model, processor, sub, option_ids, args.intersection, args.deletion, args.budget_test)
                 result["peak_bytes"] = torch.cuda.max_memory_allocated()
-                validate(result, q, items, args.intersection, args.deletion)
+                validate(result, q, items, args.intersection, args.deletion, args.budget_test)
                 tmp = path.with_suffix(".tmp")
                 tmp.write_text(json.dumps(result, allow_nan=False), encoding="utf8")
                 tmp.replace(path)
