@@ -1,20 +1,16 @@
-# C12 · 等资源条件下的跨方法基线比较与共同缺陷分析（离线汇总）
+# C12 · 历史异构条件下的跨方法基线比较与共同缺陷分析（离线汇总）
 
 2026-12-15，基于已核验本地 `dev32`（`512f`，32 视频 / 96 题，原始选项顺序 `shift=0`）与 `dev4_512f`（4 视频 / 12 题，`SDPA`）归档的离线统一口径核查。
 
 ## 结论
 
-1. **参照位置改变了对“压缩纠错”的判断**：以未平移后缀位置的 `Full512 orig`（`45/96 = 46.88%`）为参照时，各压缩方法看似有 `7–16` 题“由错变对”（`13.7%–31.4%`）；但改用仅调整后缀位置、不压缩视觉特征的 `Full512 pos58`（Run 42 `A3`，`62/96 = 64.58%`）作参照后，各压缩方法真正的“纠错”仅剩 **`1–3` 题（`2.94%–8.82%`）**，而破坏率（原本答对被压错）高达 **`19.35%–38.71%`（`12–24 / 62`）**。此前表观的“压缩净增益”很大程度上来自 `Full512 orig` 自身的后缀位置退化。
-2. **三篇 2026 基线与候选方法在资源—时延—准确率上呈明显取舍**：
-   - **`STC`（本地适配）** 写入最快（`dev4` 中位 `1084.4 ms`，受益于 ViT 网格缓存复用）、答案预填充 `210.7 ms`、干净前向 `1298.0 ms`，主缓存 `110.04 MiB`，96 题 `50.0%`；
-   - **`Candidate`（`spatial2x2_merge_only`）** 96 题最高（`54.17%`），破坏率最低（`19.35%` vs `pos58`），主缓存 `110.04 MiB`，但全量 ViT 写入需 `1913.3 ms`、干净前向 `2208.8 ms`；
-   - **`FluxMem`（确定性）** 写入 `1706.9 ms`、干净前向 `2767.5 ms`、96 题 `48.96%`，但 `96q` 均值 KV 达 `129.61 MiB`（超出 110 MiB 档约 `+17.8%`）；
-   - **`VideoMemComp`（`kv1750` 确定性）** 因逐层代理 prefill，写入 `2961.6 ms`、单题回答 `1106.0 ms`、干净前向 `5822.8 ms`，且去重过程 KV 峰值达 `316.42 MiB`（`at_cache_rebuild_handoff` 阶段，为主缓存 `109.08 MiB` 的 `2.90×`），96 题 `41.67%`、破坏率 `38.71%`（vs `pos58`）。
-3. **跨方法存在可观的共同破坏缺陷**：以 `Full512 pos58` 答对的 62 题为分母，4 个核心方法（`cand_merge / stc / vmc / flux`）**全部同时破坏 `8` 题**、至少 3 家破坏 `12` 题（`19.35%`）；两两破坏集的 Jaccard 重合度在 `0.38–0.65`（`cand_merge` 与 `flux` 达 `0.6471`）。说明问题不仅在某一种剪枝启发式，而是盲写高压缩率下普遍丢失局部证据或受位置/上下文竞争影响。
+- 全量 orig 为 45/96，pos58 为 62/96。压缩方法相对前者有 7–16 题由错转对，相对后者为 1–3 题。两种参照的位置不同，跨位置翻转无法单独归因于压缩。
+- pos58 正确的 62 题中，候选、STC、VideoMemComp 和 FluxMem 共同答错 8 题，至少三家答错 12 题。原因需逐题核查。此处单序的 8 题与后续 T33 四排列统计分别计算。
+- 准确率和耗时分别来自 dev32 与 dev4，硬件、实际缓存和计时范围有差异。降级为历史描述，后续见[同机复核](../c12-paired/README.md)。
 
-## 等资源主表（`dev32` 96 题单序 + `dev4` 实测资源/耗时）
+## 历史主表（`dev32` 96 题单序 + `dev4` 实测资源/耗时）
 
-| 方法 | 额外外存 (MiB) | 主缓存 KV 均值 (MiB) | 过程 KV 峰值 (MiB) | 写入中位耗时 (ms) | 单题回答中位耗时 (ms) | 干净前向中位 (ms) | 96 题准确率 | 破坏数/率 (vs `orig` 45) | 纠错数/率 (vs `orig` 51) | 破坏数/率 (vs `pos58` 62) | 纠错数/率 (vs `pos58` 34) |
+| 方法 | 额外外存 (MiB) | 主缓存 KV 均值 (MiB) | 过程 KV 峰值 (MiB) | 写入中位耗时 (ms) | 预填充中位耗时 (ms) | 干净前向中位 (ms) | 96 题准确率 | 破坏数/率 (vs `orig` 45) | 纠错数/率 (vs `orig` 51) | 破坏数/率 (vs `pos58` 62) | 纠错数/率 (vs `pos58` 34) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | `full_orig` | 0.0 | 837.38 | — | — | — | — | 46.88% | — | — | 22 (35.48%) | 5 (14.71%) |
 | `full_pos58` | 0.0 | — | — | — | — | — | 64.58% | 5 (11.11%) | 22 (43.14%) | — | — |
@@ -29,8 +25,8 @@
 
 ## 口径与边界说明
 
-- **写入耗时 vs 回答耗时**：基于 `dev4_512f` 带 profiler 的 4 方法分解（[profile_summary.json](../../../research/results/baselines_2026/profile_512f_dev4/summary/profile_summary.json)），写入耗时取 `vit_ms + select_or_compress_ms + merge_ms` 中位数，单题回答耗时取 `prefill_ms` 中位数；`干净前向中位` 取关闭 profiler 后三轮交错测时（[timing_summary.json](../../../research/results/baselines_2026/interleaved_timing_dev4_run38/summary/timing_summary.json)）。
-- **硬件与排列边界**：`cand_*`、`uniform`、`stc` 与 `full_pos58` 的 96 题单序成绩来自 RTX 6000D，而 Run 37 的确定性 `vmc` 与 `flux` 96 题来自 RTX 5090；以上 `96q` 主比较均为 `shift=0` 单序，尚缺在统一 4 排列 `{orig, T33}` 下的全量同机对照。详细数据见 [methods.csv](methods.csv)、[broken_overlap.csv](broken_overlap.csv) 与 [questions_96q.csv](questions_96q.csv)。
+- **写入耗时 vs 回答耗时**：基于 `dev4_512f` 带 profiler 的 4 方法分解（[profile_summary.json](../../../research/results/baselines_2026/profile_512f_dev4/summary/profile_summary.json)），写入耗时取 `vit_ms + select_or_compress_ms + merge_ms` 中位数，预填充耗时取 `prefill_ms` 中位数；`干净前向中位` 取关闭 profiler 后三轮交错测时（[timing_summary.json](../../../research/results/baselines_2026/interleaved_timing_dev4_run38/summary/timing_summary.json)）。
+- **硬件与排列边界**：`cand_*`、`uniform`、`stc` 与 `full_pos58` 的 96 题单序成绩来自 RTX 6000D，而 Run 37 的确定性 `vmc` 与 `flux` 96 题来自 RTX 5090；以上 `96q` 主比较均为 `shift=0` 单序，后续另有四排列同机对照。详细数据见 [methods.csv](methods.csv)、[broken_overlap.csv](broken_overlap.csv) 与 [questions_96q.csv](questions_96q.csv)。
 
 ## 复现
 
