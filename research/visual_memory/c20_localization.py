@@ -97,15 +97,18 @@ def interventions(seg, plans):
     return specs
 
 
-def schedule(seg, plans, intersection):
+def schedule(seg, plans, intersection, deletion=False):
     specs = interventions(seg, plans)
+    if deletion:
+        from research.visual_memory.c25_deletion import deletion_schedule
+        return deletion_schedule(specs, masks(seg, plans))
     if not intersection:
         return {a:(src,pos,range(4)) for a,(src,pos) in specs.items()}
     from research.visual_memory.c21_intersection import grid_schedule
     return grid_schedule(specs, masks(seg, plans), ENDPOINTS)
 
 
-def evaluate(vid, items, model, processor, sub, option_ids, intersection=False):
+def evaluate(vid, items, model, processor, sub, option_ids, intersection=False, deletion=False):
     import torch
 
     feats, grid, seconds = encode_video([{"frame_paths": items[0]["frame_paths"]}],
@@ -163,7 +166,16 @@ def evaluate(vid, items, model, processor, sub, option_ids, intersection=False):
 
     case = dict(video_id=vid, grid=grid.tolist(), rows=rows,
                 indices={a:idx.tolist() for a,idx in plans.items()})
-    specs = schedule(seg, plans, intersection)
+    specs = schedule(seg, plans, intersection, deletion)
+    if deletion:
+        from research.visual_memory.c25_deletion import run
+        def forward(q, shift, arm):
+            src, coords, _ = specs[arm]
+            features = feats.index_select(0, torch.as_tensor(src, device=device))
+            score(q, shift, arm, coords, features)
+            return rows[-1]["logits"]
+        run(case, sorted({q for q,s in prompts}), specs, forward, torch.cuda.synchronize)
+        return case
     for arm,(source,coords,shifts) in specs.items():
         if intersection and arm == "0_cell_0_0":
             check_screen(case)
@@ -185,7 +197,7 @@ def check_screen(case):
         raise ValueError("C20 screen mismatch")
 
 
-def validate(case, vid, items, intersection=False):
+def validate(case, vid, items, intersection=False, deletion=False):
     rows = case["rows"]
     if case["video_id"] != vid or signature(case) != DIGESTS[vid]:
         raise ValueError(f"{vid}: C19 anchor mismatch")
@@ -196,7 +208,7 @@ def validate(case, vid, items, intersection=False):
         if (len(idx) != (1900 if a == BASE else 3500) or np.any(np.diff(idx)<=0)
                 or idx.tolist() != case["indices"][a]):
             raise ValueError("Invalid source indices")
-    arms = schedule(seg, plans, intersection)
+    arms = schedule(seg, plans, intersection, deletion)
     answers = {str(i["question_id"]): i["answer"] for i in items}
     expected = {(q,s,a) for q in answers for a,(_,_,shifts) in arms.items() for s in shifts}
     for r in case["rows"]:
@@ -208,10 +220,15 @@ def validate(case, vid, items, intersection=False):
         gt = (LETTERS.index(answers[q]) + s) % 4
         if (x.shape != (4,) or not np.isfinite(x).all() or r["answer"] != answers[q]
                 or r["correct"] != int(x.argmax() == gt) or r["pred"] != LETTERS[(int(x.argmax())-s)%4]
-                or r["margin"] != x[gt]-np.delete(x,gt).max() or r["tokens"] != 3500):
+                or r["margin"] != x[gt]-np.delete(x,gt).max() or r["tokens"] != len(arms[a][0])):
             raise ValueError("Inconsistent score or token count")
     if expected or len(answers) != 3:
         raise ValueError("Incomplete video")
+    if deletion:
+        from research.visual_memory.c25_deletion import validate_deletion
+        check_screen(case)
+        validate_deletion(case, answers)
+        return
     if intersection:
         check_screen(case)
     hashes = {(r["question_id"],r["shift"],r["arm"]):r["position_hash"] for r in rows}
@@ -306,7 +323,9 @@ def main():
     parser.add_argument("--model-name", required=True)
     parser.add_argument("--out-dir", type=Path, required=True)
     parser.add_argument("--smoke", action="store_true")
-    parser.add_argument("--intersection", action="store_true", help="Run C21")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--deletion", action="store_true", help="Run C25")
+    modes.add_argument("--intersection", action="store_true", help="Run C21")
     args = parser.parse_args()
     if hashlib.sha256(args.manifest.read_bytes()).hexdigest() != DEV32_MANIFEST_SHA256:
         raise ValueError("Expected the unchanged C12 dev32 512-frame manifest")
@@ -345,6 +364,14 @@ def main():
         meta.update(reference="8cc6dde", swapped=25, screen_swapped=200,
                     grid_sha256=hashlib.sha256(Path(c21.__file__).read_bytes()).hexdigest(),
                     primary="dev24 held absolute margin change, intersection minus mean of row and column controls, video paired")
+    if args.deletion:
+        from research.visual_memory import c25_deletion as c25
+        analyze = c25.summarize
+        meta.update(reference="8cc6dde", selector="C24 direction 0, equal ties",
+                    screen_uses_labels=False, deleted=25, held_budget=3475,
+                    deletion_sha256=hashlib.sha256(Path(c25.__file__).read_bytes()).hexdigest(),
+                    primary="dev24 held accuracy pp, delete matched control minus delete selected, paired by video",
+                    random_control="exact uniform expectation over all 64 cells")
     if any(out.iterdir()) and (not config.exists() or json.loads(config.read_bytes()) != meta):
         raise ValueError("Incompatible resume configuration")
     config.write_text(json.dumps(meta, indent=2), encoding="utf8")
@@ -359,13 +386,13 @@ def main():
             path = out/f"case_{q}.json"
             if path.exists():
                 result = json.loads(path.read_bytes())
-                validate(result, q, items, args.intersection)
+                validate(result, q, items, args.intersection, args.deletion)
             else:
                 print("Evaluating", q, flush=True)
                 torch.cuda.reset_peak_memory_stats()
-                result = evaluate(q, items, model, processor, sub, option_ids, args.intersection)
+                result = evaluate(q, items, model, processor, sub, option_ids, args.intersection, args.deletion)
                 result["peak_bytes"] = torch.cuda.max_memory_allocated()
-                validate(result, q, items, args.intersection)
+                validate(result, q, items, args.intersection, args.deletion)
                 tmp = path.with_suffix(".tmp")
                 tmp.write_text(json.dumps(result, allow_nan=False), encoding="utf8")
                 tmp.replace(path)
