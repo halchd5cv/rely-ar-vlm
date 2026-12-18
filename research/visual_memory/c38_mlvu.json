@@ -1,0 +1,846 @@
+{
+  "revision": "10cac8542cd76b90025d33acd0c27de540ae1569",
+  "jsons": {
+    "plotQA": {
+      "path": "MLVU/json/1_plotQA.json",
+      "sha": "453cdabe10409fe5ed4c0d98dcde2be53e13ae3dacb19fd3173c8b27c4bf388b",
+      "size": 201075
+    },
+    "needle": {
+      "path": "MLVU/json/2_needle.json",
+      "sha": "e31deed2c719f035054f5229f7ea77075eb4b69bf83680e8baf3b272a9eabb1d",
+      "size": 143990
+    },
+    "ego": {
+      "path": "MLVU/json/3_ego.json",
+      "sha": "4566a3e9e19c8cee8183f0368e9a8d0f484098bd2f1eb949c832535764eb9701",
+      "size": 125238
+    },
+    "count": {
+      "path": "MLVU/json/4_count.json",
+      "sha": "4b063074ab8e676e4756e4aaa369c18e38ed49563ec4e0cd0a381c4260dacb8a",
+      "size": 73315
+    },
+    "order": {
+      "path": "MLVU/json/5_order.json",
+      "sha": "c332f83c45a1a28cec156658f8cb6a948fcb181ed0ee5e044a9be3fb95dc6bdb",
+      "size": 168502
+    },
+    "anomaly_reco": {
+      "path": "MLVU/json/6_anomaly_reco.json",
+      "sha": "caccb62cd52775cdcf3989ce15aa2bbb4269c2df2863eb7d0f48e83620a705e8",
+      "size": 78241
+    },
+    "topic_reasoning": {
+      "path": "MLVU/json/7_topic_reasoning.json",
+      "sha": "54a5287703fddc2bc2b6cfdc92918e099d50257c575a12d194423128deefc99d",
+      "size": 94879
+    }
+  },
+  "videos": {
+    "mlvu_plotQA_01": {
+      "task": "plotQA",
+      "path": "MLVU/video/plotQA/movie101_87.mp4",
+      "sha": "bc11f441892c168351619e0d9588e4b06c407625c8b8713d152e438bfd7e98cb",
+      "size": 146604384,
+      "rows": [
+        17,
+        201,
+        378
+      ]
+    },
+    "mlvu_plotQA_02": {
+      "task": "plotQA",
+      "path": "MLVU/video/plotQA/movie101_27.mp4",
+      "sha": "9c8f27086ea5aaa3a477e93706901f278540453356c6338d9bdaae972930bb1f",
+      "size": 103969689,
+      "rows": [
+        33,
+        149,
+        213,
+        391
+      ]
+    },
+    "mlvu_plotQA_03": {
+      "task": "plotQA",
+      "path": "MLVU/video/plotQA/en_tv_37.mp4",
+      "sha": "621e62d552aad3aef74b09f9dba4148a8a2cfcd4a3eb8e4a04b3bba42847cb62",
+      "size": 97806937,
+      "rows": [
+        293,
+        323,
+        469
+      ]
+    },
+    "mlvu_plotQA_04": {
+      "task": "plotQA",
+      "path": "MLVU/video/plotQA/en_tv_31.mp4",
+      "sha": "8bf73eb7971f296a7103b3ef1495f3f53bdec94f365a6421d63e076187d6eea8",
+      "size": 240919382,
+      "rows": [
+        32,
+        217,
+        394
+      ]
+    },
+    "mlvu_plotQA_05": {
+      "task": "plotQA",
+      "path": "MLVU/video/plotQA/movie101_56.mp4",
+      "sha": "ba1e7def556557c1be5a4a4e3d16faa4123fd399175ddfae6e0bdc82ab65d654",
+      "size": 106844086,
+      "rows": [
+        195,
+        356,
+        528
+      ]
+    },
+    "mlvu_plotQA_06": {
+      "task": "plotQA",
+      "path": "MLVU/video/plotQA/en_tv_28.mp4",
+      "sha": "547983895cc6b7c1512a2d5c822c257a3ebdb48d2dbdb0249ea4443aac2cd936",
+      "size": 112888559,
+      "rows": [
+        114,
+        265,
+        295
+      ]
+    },
+    "mlvu_plotQA_07": {
+      "task": "plotQA",
+      "path": "MLVU/video/plotQA/movie101_108.mp4",
+      "sha": "918fc27710a94b1fd7fd2ce5fe49fc969907711b4187f50cc96a03550ceca358",
+      "size": 97718429,
+      "rows": [
+        96,
+        118,
+        477
+      ]
+    },
+    "mlvu_plotQA_08": {
+      "task": "plotQA",
+      "path": "MLVU/video/plotQA/movie101_83.mp4",
+      "sha": "d901ec0fcf7a5f3c7af8c94add187dba43c006fa7649338f6e8daaa4bcf2527f",
+      "size": 181308041,
+      "rows": [
+        79,
+        140,
+        495
+      ]
+    },
+    "mlvu_plotQA_09": {
+      "task": "plotQA",
+      "path": "MLVU/video/plotQA/movie101_51.mp4",
+      "sha": "c6513ae335248b40c4d36e7e1610c143be7f50687777d3c3aeafe76e7728ae1a",
+      "size": 237466841,
+      "rows": [
+        10,
+        41,
+        193
+      ]
+    },
+    "mlvu_plotQA_10": {
+      "task": "plotQA",
+      "path": "MLVU/video/plotQA/movie101_54.mp4",
+      "sha": "e0f4014c2e7c9d0ba6c2ff1579b60db5128663d3ed784d11b5b3eb77d9f4fa71",
+      "size": 206105186,
+      "rows": [
+        346,
+        382,
+        430
+      ]
+    },
+    "mlvu_needle_01": {
+      "task": "needle",
+      "path": "MLVU/video/needle/needle_19.mp4",
+      "sha": "fb3cee80e4f8c1f1139534e9690a40d30139fa5d2821774b070a1210c1875983",
+      "size": 45496759,
+      "rows": [
+        17,
+        18,
+        21
+      ]
+    },
+    "mlvu_needle_02": {
+      "task": "needle",
+      "path": "MLVU/video/needle/needle_90.mp4",
+      "sha": "abc8fb244f06d7efce73bef9b4ee55a95e1f6db0e43174db3933c1f21f4656ea",
+      "size": 49463714,
+      "rows": [
+        331
+      ]
+    },
+    "mlvu_needle_03": {
+      "task": "needle",
+      "path": "MLVU/video/needle/needle_116.mp4",
+      "sha": "752369282532fe1c7420cc227949b2e73d87001a0d6c49ff3041cdce5a527598",
+      "size": 57248110,
+      "rows": [
+        45,
+        68
+      ]
+    },
+    "mlvu_needle_04": {
+      "task": "needle",
+      "path": "MLVU/video/needle/needle_104.mp4",
+      "sha": "bf77da851c0f4de219fa265cbbd7c19c34a6e5feb098f835af2e86fbd4c1267e",
+      "size": 67726401,
+      "rows": [
+        8,
+        35,
+        116
+      ]
+    },
+    "mlvu_needle_05": {
+      "task": "needle",
+      "path": "MLVU/video/needle/needle_73.mp4",
+      "sha": "dc52dd4ddbbe7b3ee3e68fd398a59456f1aaea9ec6104f0738f74852385f67b0",
+      "size": 53124012,
+      "rows": [
+        254
+      ]
+    },
+    "mlvu_needle_06": {
+      "task": "needle",
+      "path": "MLVU/video/needle/needle_67.mp4",
+      "sha": "20dc5270da841be17295a88d72ae9e6ed7b1aa3813080b0308de767375d58b82",
+      "size": 53969724,
+      "rows": [
+        47,
+        59,
+        162,
+        303
+      ]
+    },
+    "mlvu_needle_07": {
+      "task": "needle",
+      "path": "MLVU/video/needle/needle_34.mp4",
+      "sha": "d615e8cc659ac537897584e759cfed251872eb5adce6ccf3ea64083bd964f31e",
+      "size": 49090244,
+      "rows": [
+        108,
+        129,
+        234
+      ]
+    },
+    "mlvu_needle_08": {
+      "task": "needle",
+      "path": "MLVU/video/needle/needle_53.mp4",
+      "sha": "2323291e15a26f8c2ff374a796eefefe641cc73d365dc414b420fd7862b3a84e",
+      "size": 59685299,
+      "rows": [
+        239,
+        351
+      ]
+    },
+    "mlvu_needle_09": {
+      "task": "needle",
+      "path": "MLVU/video/needle/needle_4.mp4",
+      "sha": "79c28b984d12abde95dc5722eb21d0067bafb8acff7384be8baee787b76b912d",
+      "size": 63671629,
+      "rows": [
+        28,
+        29,
+        32,
+        340
+      ]
+    },
+    "mlvu_needle_10": {
+      "task": "needle",
+      "path": "MLVU/video/needle/needle_40.mp4",
+      "sha": "04811b3ae2146e57a8e57e48469657ecdabda34b57dd314e6322e0ec35c0aa63",
+      "size": 44418409,
+      "rows": [
+        69,
+        88,
+        109,
+        190,
+        320
+      ]
+    },
+    "mlvu_ego_01": {
+      "task": "ego",
+      "path": "MLVU/video/ego/ego_31.mp4",
+      "sha": "9f561a8e26ffec21a9593a5a3292f5261cfbc23feecbfd522d0dff0deb36bd90",
+      "size": 235948813,
+      "rows": [
+        240
+      ]
+    },
+    "mlvu_ego_02": {
+      "task": "ego",
+      "path": "MLVU/video/ego/ego_8.mp4",
+      "sha": "6762eb9861b803a454a88ded7294fbd59c687f4faebffdc1e0e08c60e67d5f4b",
+      "size": 195652105,
+      "rows": [
+        322
+      ]
+    },
+    "mlvu_ego_03": {
+      "task": "ego",
+      "path": "MLVU/video/ego/ego_66.mp4",
+      "sha": "dbcc156605883837e8ecf91e7248f249611721157a73e44c67037f43629e6c85",
+      "size": 253294125,
+      "rows": [
+        26,
+        266,
+        284
+      ]
+    },
+    "mlvu_ego_04": {
+      "task": "ego",
+      "path": "MLVU/video/ego/ego_42.mp4",
+      "sha": "6a0673dd86da1044b97e015ef78d840be2ecf72f050fce822e631666daa42565",
+      "size": 253033200,
+      "rows": [
+        82
+      ]
+    },
+    "mlvu_ego_05": {
+      "task": "ego",
+      "path": "MLVU/video/ego/ego_45.mp4",
+      "sha": "7a030b8fc82cfd1bf74ea10feddea590cfb8397ae2c0a7357bee86fdc3510b65",
+      "size": 134992630,
+      "rows": [
+        68,
+        189,
+        303,
+        320
+      ]
+    },
+    "mlvu_ego_06": {
+      "task": "ego",
+      "path": "MLVU/video/ego/ego_4.mp4",
+      "sha": "1820116c4c41bedf65c1e0adbf699210b079d352ac68fc4d2c88d78480a67ef9",
+      "size": 251451793,
+      "rows": [
+        31
+      ]
+    },
+    "mlvu_ego_07": {
+      "task": "ego",
+      "path": "MLVU/video/ego/ego_2.mp4",
+      "sha": "20738bc7ae2204b39b8257978b5136b74de9ea04d9167299fc173d3817e22d01",
+      "size": 242916265,
+      "rows": [
+        200,
+        232,
+        252,
+        255,
+        283,
+        304
+      ]
+    },
+    "mlvu_ego_08": {
+      "task": "ego",
+      "path": "MLVU/video/ego/ego_50.mp4",
+      "sha": "99e1ee733d9fec9c7b31246aba7f71c0206f50ec92aa3498cbe29a1f6219e557",
+      "size": 205457039,
+      "rows": [
+        12,
+        36,
+        117,
+        135,
+        243,
+        275,
+        349
+      ]
+    },
+    "mlvu_ego_09": {
+      "task": "ego",
+      "path": "MLVU/video/ego/ego_25.mp4",
+      "sha": "de8edf9b3e556afc030dda9282befd06ba13681e4ff1e2b02af43242fe87b2c7",
+      "size": 116835324,
+      "rows": [
+        122,
+        123,
+        124,
+        126
+      ]
+    },
+    "mlvu_ego_10": {
+      "task": "ego",
+      "path": "MLVU/video/ego/ego_73.mp4",
+      "sha": "b94a919d78bfe906966cda2f054afed2efd7480083ab8f72c5ba7711ae281b2a",
+      "size": 196115508,
+      "rows": [
+        5,
+        70,
+        109,
+        115,
+        218,
+        234,
+        248,
+        306,
+        323,
+        345,
+        350
+      ]
+    },
+    "mlvu_count_01": {
+      "task": "count",
+      "path": "MLVU/video/count/count_182.mp4",
+      "sha": "6264fb54a1f75e4a4f0aec30de2c764b894e21c23d06118f105701e2867908cb",
+      "size": 78433341,
+      "rows": [
+        177
+      ]
+    },
+    "mlvu_count_02": {
+      "task": "count",
+      "path": "MLVU/video/count/count_103.mp4",
+      "sha": "ed81184920a6c260a410f0efbd3fa76ac3d4ad669639e8aeae60b858a820749e",
+      "size": 47750456,
+      "rows": [
+        30
+      ]
+    },
+    "mlvu_count_03": {
+      "task": "count",
+      "path": "MLVU/video/count/count_175.mp4",
+      "sha": "a0340fb58f26e30b6966dd7d065014f55f2b3cbfa62e6df0a5a7ecc3d64b04f0",
+      "size": 62132067,
+      "rows": [
+        175
+      ]
+    },
+    "mlvu_count_04": {
+      "task": "count",
+      "path": "MLVU/video/count/count_190.mp4",
+      "sha": "15c1ea7038aa64bd31e06068af00a9efec56d44a994ff4ad0e79175b2df3a3f1",
+      "size": 56755785,
+      "rows": [
+        40
+      ]
+    },
+    "mlvu_count_05": {
+      "task": "count",
+      "path": "MLVU/video/count/count_146.mp4",
+      "sha": "166ed815af4fd2794c39f1f37de41498680ed2f3deb5c753a645b28a42ef61f1",
+      "size": 61050129,
+      "rows": [
+        56
+      ]
+    },
+    "mlvu_count_06": {
+      "task": "count",
+      "path": "MLVU/video/count/count_122.mp4",
+      "sha": "3cc850b079b09306d8b03a6666029c1464795017e85943d4e33b2a9edae4e527",
+      "size": 52585678,
+      "rows": [
+        93
+      ]
+    },
+    "mlvu_count_07": {
+      "task": "count",
+      "path": "MLVU/video/count/count_46.mp4",
+      "sha": "dafaef0573c05a0431f33622925f2a59505dd3e41325439c9e40578c75014ab1",
+      "size": 68750684,
+      "rows": [
+        126
+      ]
+    },
+    "mlvu_count_08": {
+      "task": "count",
+      "path": "MLVU/video/count/count_225.mp4",
+      "sha": "7581ce4a2e33ebb314866dd06e3d2b308501235a80b81a482571a8a208453435",
+      "size": 49184941,
+      "rows": [
+        135
+      ]
+    },
+    "mlvu_count_09": {
+      "task": "count",
+      "path": "MLVU/video/count/count_19.mp4",
+      "sha": "eaa569433f92bbfc4a5cc03909cee02bca777425a2b7a7ca09ec3d5217d6a599",
+      "size": 57845339,
+      "rows": [
+        17
+      ]
+    },
+    "mlvu_count_10": {
+      "task": "count",
+      "path": "MLVU/video/count/count_164.mp4",
+      "sha": "f8b9fc8304a8dceda2ff0e2783536f7cade84491011c5868219c43ff84121040",
+      "size": 49980311,
+      "rows": [
+        54
+      ]
+    },
+    "mlvu_order_01": {
+      "task": "order",
+      "path": "MLVU/video/order/order_270.mp4",
+      "sha": "924509b77ad62eeb00c0ca58c4dc9d047bcaff1d43eae936d4e2652ae550aaa7",
+      "size": 72613738,
+      "rows": [
+        234
+      ]
+    },
+    "mlvu_order_02": {
+      "task": "order",
+      "path": "MLVU/video/order/order_90.mp4",
+      "sha": "c3d6ee11b14f6903b64a4c6665f6dcd12915300cb86d438fbe558f0c460cef28",
+      "size": 66042741,
+      "rows": [
+        117
+      ]
+    },
+    "mlvu_order_03": {
+      "task": "order",
+      "path": "MLVU/video/order/order_272.mp4",
+      "sha": "e4d7874e7f5ebd8b7c7af9f27fc7dbb5a51ad8d66754721b128df97a60d239b9",
+      "size": 61081960,
+      "rows": [
+        158
+      ]
+    },
+    "mlvu_order_04": {
+      "task": "order",
+      "path": "MLVU/video/order/order_281.mp4",
+      "sha": "e2cd06500c6fa45ef6187488166f02fe52c5d6bcb5782d9de991442611e08f50",
+      "size": 51403677,
+      "rows": [
+        226
+      ]
+    },
+    "mlvu_order_05": {
+      "task": "order",
+      "path": "MLVU/video/order/order_105.mp4",
+      "sha": "7a98d2ec218fcec11301feacc5234bed79d8108f639faf6425c2659b0219703a",
+      "size": 102071948,
+      "rows": [
+        127
+      ]
+    },
+    "mlvu_order_06": {
+      "task": "order",
+      "path": "MLVU/video/order/order_10.mp4",
+      "sha": "b6089e8be6dc5cfc4b396157c5e62ec4e1590b3e4dd5876ede6a050e3fe013e6",
+      "size": 99856848,
+      "rows": [
+        43
+      ]
+    },
+    "mlvu_order_07": {
+      "task": "order",
+      "path": "MLVU/video/order/order_234.mp4",
+      "sha": "cfe24a983847bfe26117b4d1cffa2609e8c3bd028f46252da2d1a27ed955503a",
+      "size": 68732776,
+      "rows": [
+        94
+      ]
+    },
+    "mlvu_order_08": {
+      "task": "order",
+      "path": "MLVU/video/order/order_124.mp4",
+      "sha": "40608644d97b130ddaa6cf9305981990310e361902ab5b68c6ef18fef9078163",
+      "size": 104786083,
+      "rows": [
+        200
+      ]
+    },
+    "mlvu_order_09": {
+      "task": "order",
+      "path": "MLVU/video/order/order_233.mp4",
+      "sha": "0d624d33959a38d297f0988a543b14434ca587557684bec9fef95e07c8abe462",
+      "size": 56499632,
+      "rows": [
+        252
+      ]
+    },
+    "mlvu_order_10": {
+      "task": "order",
+      "path": "MLVU/video/order/order_94.mp4",
+      "sha": "79f051b792ae28b7798893a0434463f1bc7d1d80d7ec9347930c0e0fac1778af",
+      "size": 79966621,
+      "rows": [
+        113
+      ]
+    },
+    "mlvu_anomaly_reco_01": {
+      "task": "anomaly_reco",
+      "path": "MLVU/video/anomaly_reco/surveil_48.mp4",
+      "sha": "0ba270ad83572e02274ace748c143d79cc8c1e229e9a6c7ca6fdd738861191e1",
+      "size": 95477146,
+      "rows": [
+        114
+      ]
+    },
+    "mlvu_anomaly_reco_02": {
+      "task": "anomaly_reco",
+      "path": "MLVU/video/anomaly_reco/surveil_10.mp4",
+      "sha": "5619b785589ffe95b04fe3f64bc46fd56bb1d64c0a741cabb3a102ff0ca8fb9b",
+      "size": 63844515,
+      "rows": [
+        117
+      ]
+    },
+    "mlvu_anomaly_reco_03": {
+      "task": "anomaly_reco",
+      "path": "MLVU/video/anomaly_reco/surveil_83.mp4",
+      "sha": "703835c690fb622586a32dbbb26ae44ba23ccdbf7002e693b711f4f7e2d13c2c",
+      "size": 99548339,
+      "rows": [
+        157
+      ]
+    },
+    "mlvu_anomaly_reco_04": {
+      "task": "anomaly_reco",
+      "path": "MLVU/video/anomaly_reco/surveil_43.mp4",
+      "sha": "713c53e1bb5807bd45519cd304d8d086a1261e6fc1ea5e28d74d05ed641871b0",
+      "size": 74335056,
+      "rows": [
+        83
+      ]
+    },
+    "mlvu_anomaly_reco_05": {
+      "task": "anomaly_reco",
+      "path": "MLVU/video/anomaly_reco/surveil_167.mp4",
+      "sha": "948bf09d7fc62186b20b7dc968a63a7113e0c9f83529974310bc125011d46671",
+      "size": 91492255,
+      "rows": [
+        69
+      ]
+    },
+    "mlvu_anomaly_reco_06": {
+      "task": "anomaly_reco",
+      "path": "MLVU/video/anomaly_reco/surveil_106.mp4",
+      "sha": "2aa1b6a7b5273398f0a464f97a12adc7972536d5fa6fbfb09434598b2038713b",
+      "size": 107207813,
+      "rows": [
+        116
+      ]
+    },
+    "mlvu_anomaly_reco_07": {
+      "task": "anomaly_reco",
+      "path": "MLVU/video/anomaly_reco/surveil_187.mp4",
+      "sha": "13e95726d1c51b2a0d4f07dd5826d9636ea88c30eb4c5d5cce347a5cbb975a32",
+      "size": 48473956,
+      "rows": [
+        47
+      ]
+    },
+    "mlvu_anomaly_reco_08": {
+      "task": "anomaly_reco",
+      "path": "MLVU/video/anomaly_reco/surveil_80.mp4",
+      "sha": "ff93f542f7f80255ac8fb97245318e19153020a1d82daea7a7f1726d427befc7",
+      "size": 99241152,
+      "rows": [
+        187
+      ]
+    },
+    "mlvu_anomaly_reco_09": {
+      "task": "anomaly_reco",
+      "path": "MLVU/video/anomaly_reco/surveil_30.mp4",
+      "sha": "e3f67342123b8acc85aa3c37f71c39aaaa7181bc893511729bdb6b77900842e0",
+      "size": 32238756,
+      "rows": [
+        34
+      ]
+    },
+    "mlvu_anomaly_reco_10": {
+      "task": "anomaly_reco",
+      "path": "MLVU/video/anomaly_reco/surveil_118.mp4",
+      "sha": "0b5a6ba66d82a02bf223a21b105fcedcf9b3cc741de41f1723c64c0defbfc3d1",
+      "size": 58482169,
+      "rows": [
+        91
+      ]
+    },
+    "mlvu_topic_reasoning_01": {
+      "task": "topic_reasoning",
+      "path": "MLVU/video/topic_reasoning/AWC-3.mp4",
+      "sha": "1001afb0e2e110ef3ed4c6fda52f60db337dce01d560c18e006a4473810e085a",
+      "size": 55336689,
+      "rows": [
+        21
+      ]
+    },
+    "mlvu_topic_reasoning_02": {
+      "task": "topic_reasoning",
+      "path": "MLVU/video/topic_reasoning/en_tv_27.mp4",
+      "sha": "e9898564554cfe9868453d7b62725999db3a46283e76b8f606b183868305fa07",
+      "size": 89289055,
+      "rows": [
+        17
+      ]
+    },
+    "mlvu_topic_reasoning_03": {
+      "task": "topic_reasoning",
+      "path": "MLVU/video/topic_reasoning/en_tv_22.mp4",
+      "sha": "f119b4b038b73fdd0edfeddf0d78bda8056528617c56fde672ff525aea082bb4",
+      "size": 75932755,
+      "rows": [
+        23
+      ]
+    },
+    "mlvu_topic_reasoning_04": {
+      "task": "topic_reasoning",
+      "path": "MLVU/video/topic_reasoning/movie101_106.mp4",
+      "sha": "ef77ac4dcf31f3f4915e12960c47bda1511311dc401e6e5f447162517080bb39",
+      "size": 209729769,
+      "rows": [
+        9,
+        40
+      ]
+    },
+    "mlvu_topic_reasoning_05": {
+      "task": "topic_reasoning",
+      "path": "MLVU/video/topic_reasoning/211.mp4",
+      "sha": "010609363a08df70f4cf10d0a89c5720fffb25b6b0006ff9485429ebfa15a6dd",
+      "size": 130987866,
+      "rows": [
+        90
+      ]
+    },
+    "mlvu_topic_reasoning_06": {
+      "task": "topic_reasoning",
+      "path": "MLVU/video/topic_reasoning/movie101_34.mp4",
+      "sha": "77efccd025331af4dd46e76ee73c9b4a6bd9fef5ce7f88cef320e4a62220679d",
+      "size": 138173896,
+      "rows": [
+        126,
+        217
+      ]
+    },
+    "mlvu_topic_reasoning_07": {
+      "task": "topic_reasoning",
+      "path": "MLVU/video/topic_reasoning/haimian_2.mp4",
+      "sha": "11c4c334a47a243ff7840b5c5c8d65c99d68735144cfe0e0db701ef7b42292ed",
+      "size": 43395114,
+      "rows": [
+        199
+      ]
+    },
+    "mlvu_topic_reasoning_08": {
+      "task": "topic_reasoning",
+      "path": "MLVU/video/topic_reasoning/AWB-1.mp4",
+      "sha": "5eb257e46eade9c83e5008d5a1e125cc0c693f214bb6488999a1a3234764074f",
+      "size": 88036230,
+      "rows": [
+        74
+      ]
+    },
+    "mlvu_topic_reasoning_09": {
+      "task": "topic_reasoning",
+      "path": "MLVU/video/topic_reasoning/en_tv_34.mp4",
+      "sha": "d63fa067fa2c0ca5e48081413c13864b788c057f40fb981190fdaaf1bb47bf5a",
+      "size": 235859937,
+      "rows": [
+        198
+      ]
+    },
+    "mlvu_topic_reasoning_10": {
+      "task": "topic_reasoning",
+      "path": "MLVU/video/topic_reasoning/AWB-4.mp4",
+      "sha": "b139ee90d026a99deef2b4901727901fd4b7602ddfa67bb2ab9c41188b05759b",
+      "size": 82812817,
+      "rows": [
+        85
+      ]
+    }
+  },
+  "answer_sha": {
+    "mlvu_plotQA_01": "6b3f5fd1d69c5a39296223efdf47373afd854a5cb4ff03398e504fff3502e6a4",
+    "mlvu_plotQA_02": "35c2370b1b6223a5f496c5b2bc2e60ddb4fc40831777991cdff30d02cfffefa5",
+    "mlvu_plotQA_03": "1cc58bb587593b84fc1d70af0947fdb42e44389e319676396cfbafb7d9935437",
+    "mlvu_plotQA_04": "7a7a2672fdea4a381040db837089c975ab99042b23f0174a4401117f6818b3a8",
+    "mlvu_plotQA_05": "e325ad099e1f1cb8524e3cf5b2081bc352f08ca2b5a92e8a6c6a2a8e21edbf8f",
+    "mlvu_plotQA_06": "6676f759e31794057a00ebe20820dff36c4c788f972d7f5fc689743a9b91dca2",
+    "mlvu_plotQA_07": "25d744a8c731be732e4cdfabb94a3f083a405bbfb9a0ae95d4b75cedda1ad652",
+    "mlvu_plotQA_08": "a0ac8ed6212363e4be4196cc80dc6d65ac9642a3179c94250f65756e7b2de563",
+    "mlvu_plotQA_09": "a0639ca9bfdf25fbfd65889acf25766b47c08091adb2413d3b745456be42f36e",
+    "mlvu_plotQA_10": "040aa2fc0049e75457a8b2ea82d007d74b62a28ec233df49b6fec8b241f857dc",
+    "mlvu_needle_01": "35d718503e69c5093492eca0403f3e9ab9a1a5a6949b322480b47cc1f69ed5cd",
+    "mlvu_needle_02": "26d51f359eae121bb000a63982e10d3db85e75d9c94503e2ac587cd422801c98",
+    "mlvu_needle_03": "f57718b203b1e2473ff6c6456438330fa9db21e9827d94b77455610865b22596",
+    "mlvu_needle_04": "b905097c150e58cfb087da0e273e2ba564a56c4dc991177674c71471775cb670",
+    "mlvu_needle_05": "b49b19ea3b051695fc2d5c18ebecafdf3c5631d3c3ffd49201f44dc9392eab55",
+    "mlvu_needle_06": "75faa7e10d06fd72f678e9480652a641f44fd1792d6613cbf19102f9ef9e2d28",
+    "mlvu_needle_07": "cdf08d5f7eff18cfdbad9e286575ff176cee1ef462d1f51491c32ffd8d31ae91",
+    "mlvu_needle_08": "4779ca801bfc59b6f7dee865adcd47ae681f5272ef9162528a05b1cb95ed1444",
+    "mlvu_needle_09": "0f20b967255201df11277ca31497fe2dafb5324809b734579a03e1c044b25caf",
+    "mlvu_needle_10": "29a4f6183ca73051a8681b92057f06231cdfc2f074a3deb184db09bb4bf046e9",
+    "mlvu_ego_01": "aeabaeb968b6e510b73c1409d33cbff979eba51eb361b7c55c3a609730110a54",
+    "mlvu_ego_02": "9abc8795f0f3f56d6f175fd1ee0d0b09506f3dd8628ad229c15611eabf24dca4",
+    "mlvu_ego_03": "2c40386a7f56c4a35483b8eb39423dc6891d3c29b1eedfb9d321d89ea5ce72de",
+    "mlvu_ego_04": "50f0be90388c75b647a8506c599d60a2d32eb536db78b16340946aec50102da8",
+    "mlvu_ego_05": "d4c4e861149b74d366ef94d70ea4f05006c30abe73c0013d97bc436d798a5178",
+    "mlvu_ego_06": "10479024dd029e9e77b7767c24b93c8de12412c10968d4c36eb26e6e6ed58c2e",
+    "mlvu_ego_07": "f6cc2d68ef9d048b3e57a4e0a6e05fe48f6a3c17a458388209d28a56dcaaaafa",
+    "mlvu_ego_08": "ac0300166630022d4781c0e371c85b87a82277973f644a64d1b4fe181004bdaa",
+    "mlvu_ego_09": "f50baa500ea254024c45fe9032bbd69b593b8f40fa60599594cb72bc6c9e271f",
+    "mlvu_ego_10": "116e288709c22c76f2ef426339a6f0d9954e36c947c22320ed328c653062e0b8",
+    "mlvu_count_01": "b4ba84b984d78aa11c03a2e1f48fd04a10cb19b46d0b05f3d1f6533454dffd6f",
+    "mlvu_count_02": "e9badf51aaf429dbad89acddee67bdc8814076d3911709dbf92bacf710f22cf3",
+    "mlvu_count_03": "ec7aa387437f0425c6fa941f8f663fbe3bc483f9fa421282291b3eba380c91be",
+    "mlvu_count_04": "e0bc2534962d29dfc6fe3fcd31f8d84d0afebb004e40f6a1baf9eb69e8196504",
+    "mlvu_count_05": "60419c20daab2248abd045188aad4064bb34a26b7d6d01132b3a65dcb7bccbe2",
+    "mlvu_count_06": "c887ac663978ccb3aa5b12b11dbd32ef611137c1246622f233a66d558ce33e99",
+    "mlvu_count_07": "e7080f2b51a2d1ee34bb73051c0341296b007c654c6d8ca11d3ee95db0caceae",
+    "mlvu_count_08": "e7c72d78fe18510d307c3711cb79f57afd1c8df20c40429563e30b63d34dfbfa",
+    "mlvu_count_09": "bdf46cc02778f598e28ed0c918f2fe73fe1ad6400ddb05ac30964fe70915e080",
+    "mlvu_count_10": "4039cf5c230daa92de83d45a20766da65dd96b0fa91c1822d77e008233465bcc",
+    "mlvu_order_01": "b96df11146ecd21867b637609fbb0416a6b0fc7bd0e61a3dfccfcd2d3beb7f4e",
+    "mlvu_order_02": "167419a8dda5b9f5f0369171471a0d2d4735a54965b556171742f643764d02c8",
+    "mlvu_order_03": "361e054f9b03659c00224341b06838964055ececb6b3c85d1fe7f9b881c4b1a8",
+    "mlvu_order_04": "1b9dd28b0f5694bf19f2504d04f779437df79db74f01610b3492b41010aefda2",
+    "mlvu_order_05": "24584665e70649d5860d653618fe742ecfbfa4bfc03ce86b120cd373f3553441",
+    "mlvu_order_06": "9160cbf6d89b9aeed7886207e0cea83d49b927cf02d90818211300d6535d2422",
+    "mlvu_order_07": "b0584b4354c1b4529bd500891f920fc157271b66f749a5042a36505ee3ae700f",
+    "mlvu_order_08": "71df18e0fa23029b07b8c9cf8d4d131e070e0fd31f4ecc3fe6310f6015e6a8bd",
+    "mlvu_order_09": "4904fecb0063f2e3c8f02ca0109972d23101329f80cc668b23d478c7c386ec4b",
+    "mlvu_order_10": "466de3f1ca758b8137673a3b6bf15bffac85d85d9bd617cb0b45b59d8160cf11",
+    "mlvu_anomaly_reco_01": "f0d19248d5c665fe65299522c258e541d6617f07a1883eeb5b18187184ee46f1",
+    "mlvu_anomaly_reco_02": "cb3b347766948bafd4a8bf4c883f57683ccef3c8204b6a0523a409b7b6da7ad1",
+    "mlvu_anomaly_reco_03": "35bc246dba69bf7b88874bc701d06af3f8d839fb2778c8c2c4cba507a913da17",
+    "mlvu_anomaly_reco_04": "86902cd2bb0991d93d80bc32ac18f4480b4fe06de3c7462ef0d758fa2334eec6",
+    "mlvu_anomaly_reco_05": "a629a9be7ce0ab98d3ac8ee0b8fed14f705c2161363d7e62f3bc2c509ee2eaf1",
+    "mlvu_anomaly_reco_06": "b4b48ad09162956e64457478ac1c12e1977df964381b3b7412fe51958d4be800",
+    "mlvu_anomaly_reco_07": "1790d1b358146150d90e7a6b7f68224ff8d4fddb4a6533a0931e73794606b8db",
+    "mlvu_anomaly_reco_08": "19d15c04f4bb8cb9f50b6c438469bc298719dc700390abf1105e6d139fffaf86",
+    "mlvu_anomaly_reco_09": "f0b662674f2b09a268221fe5d16a26807496fe19b40fe9a132272c5d3428724c",
+    "mlvu_anomaly_reco_10": "6af0dc38d8c92d0a348b9e380ad075c1c071301f1fd25e87ba3c716f168841b6",
+    "mlvu_topic_reasoning_01": "3e1e724ae53e508336687ee2a521dd529048976bcf0f5f5bb4c13b2887e7ad01",
+    "mlvu_topic_reasoning_02": "e98e0a354dbb639bace35b7124a508cd357e4d4ce7bbd083d42ea9cc9e747a32",
+    "mlvu_topic_reasoning_03": "875cf552aa8bc55c0888b9473c9ad7c1adbdd8605d907043cc5a9c01134b9ae4",
+    "mlvu_topic_reasoning_04": "007abe31c7508b4e84ed43685cb1f95a82eef6d110a4e09e89f2d993fde10513",
+    "mlvu_topic_reasoning_05": "01404cfd8630ed412fe3b4953e1651aed2da29dd20d4815c0ff2c413df36dacd",
+    "mlvu_topic_reasoning_06": "61850b57c3b2a0fa6d711cced9e05c9622bb3cacd05faf3659b3ff558da909ec",
+    "mlvu_topic_reasoning_07": "0a1ee1b0b9e7fb381847d353aeb39ed8f064b55cb9581870416c47050553b3b0",
+    "mlvu_topic_reasoning_08": "5683de3a223d9f94b3b445c5c27ef1757f8ada3e390a6b80db333672b9c5c0fd",
+    "mlvu_topic_reasoning_09": "c9dc730f904db19c46b1832847b62d755dfe94e57bade63946474d67034347fa",
+    "mlvu_topic_reasoning_10": "00d3d405e68709048a87df6a7691251e457ed49fb5e2d5defc5da01c76640290",
+    "-yWE13LbFd4": "56bf179051e92b2244defb61509d7e666020e7fec13ea55e43c66a7237cf7237",
+    "8UQFaVCV8S8": "98007f56fdb24cfb1391e9fc1220dfc4d7214805f170786230a7baee5a68b9a2",
+    "AF8d72mA41M": "c14e0dda7cb685d04e350ff47f1ddec8e41c6587d365586ada957a62f8c62939",
+    "AnWKOvjFl8k": "9a8e344789f68acd99286a05602f8b39b9c8cd9a918af05e6fdf2922cc59fd1c",
+    "B9He5DVePvk": "e1c88aafc01b5d79c1275fc47cde9899c53360c6ef912b6ea76f206877f30768",
+    "HvKpnaXYUPU": "1b2cd6a914901b7fd90b7c0e8570932d6511231c4567df02c6b3d4305a02272a",
+    "I2dv1jNM7gM": "0c8814ba4d0d499b39cda9b6f640c52ab24ef30954e4f36af06941e2e5a80835",
+    "i7ivyMFsw-w": "c9eaa472e065de599216c733046c071bc16f7882e7f6a7f74785532521566948",
+    "K37YKK9h9pA": "d2b72c0ca12482eb8aed04d25575a856176d870211573b1986a005bb3434eb13",
+    "K7YNoRZMv2k": "e236b8ed24147b5f706cb6630ccc5cc68d3eb3d32750189406a837eada9c7fdd",
+    "kg6L6LL523Q": "9688791584a6a2beeee7b67c53bcca455137c0924fe96516bed2dde443c9bbed",
+    "lMxFbRc3Luk": "24b95e6d86a5da7dcdfbbbce1e7848dad5e660e99ea194b8b2af5fa28291fd89",
+    "NCNeFSJexSY": "c7cdeda97f3534514d5b88a958ae9e3fee3828e3764384f86a9515ca4370c949",
+    "p9CCSG3-dhI": "6a479808e71b57561642888246cb2e2e1d9f0154ddb56145010e4e8a729751b6",
+    "r1PoSdFWvQg": "52c176e79ae5afc273e76029f2657863574aa9bc6d63503c77547b8c506ec1a3",
+    "rj45Omrq6Pk": "3c54e0ffd11071e564f5a8ad58d615462c5db9246ed390fcfbcd32e1f4a2229d",
+    "rSnQR7vGqMY": "b6d823225968b085a6ff7627c24a23ebb3b05c7334c009b7cace1c2d7c0005d6",
+    "Ry2dJuJ-9UE": "093a01bf2f8c0ad30a1b2283d6a8ceddef4a48cd1fe939b2b2bc1e669eaa39c4",
+    "sDWOsWawxPc": "5615e476a7792f03ebf8658310d5170a83e5faf3b8a34b81e64e2c5834e422a9",
+    "SrqTAg6n798": "878e8cb5e7f675818fbbf6a0f2ca0613c321cd68643ed763c23c6aa1093446a3",
+    "sxrx7oCrb3A": "38cc1b8f6d7b88ea079320b87088d2eaf558452d8bef89219201afe310703943",
+    "t23Zi0DBSiI": "7d6272b2715919c6dc7aae1d941db2af2063a53e8aad15d2ffd31f771832cc77",
+    "U9-Qy3H_UBY": "2a6b6b01275fefbee0e50899cd1b7e49baab14d01fa22d94b3a8f0bb85e514eb",
+    "U9mJuUkhUzk": "ade091a383e59801755aa9e2c7c3b9f8ddb502af4c4edd6637bed0cdcae1e3ee",
+    "uC8TK7GH85o": "961fdf0b871f855db7358b701bc8d2272f4ab6b3a2d8791ee031f8e8d3477fae",
+    "uuCVnqV4cNc": "15a09680cd941cd59672a465853d7361ce9e4b228e79062b6a3c7ee43dc85971",
+    "v4YhsooE5xY": "073aa9aa7242ccbecfd7ccba5a72e5511f274503718d8111247c233c96b63ae2",
+    "Vu_NnDWxKY4": "6ae8627540b16f5eff279e98a0f0387456ba50df41104b8de832271897da1235",
+    "Xjf5N9S3jAA": "195376854e5a35851c2dbfd51f5e5dc5492375c8ced61adb1541ef082bb655fa",
+    "yG0W82PGAcQ": "b96f14968d2587c7210f0b624699afd8362655a64724dcbb72de8c607473b1b6",
+    "yGiM3kD12cU": "a59fa26603265cb0c2d68dd8a297db42fd54a931342de257fbdf6ab482538c1d",
+    "z9Wfy8rzwQ4": "f8bd5d7ff2df22666170d749bac7e6988dcf3e46cee66546b21fe6dc0a5b2ca5"
+  }
+}
