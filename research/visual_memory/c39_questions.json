@@ -1,0 +1,690 @@
+{
+  "mlvu_plotQA_01": [
+    {
+      "video_id": "mlvu_plotQA_01",
+      "question_id": "pair01_binding",
+      "kind": "binding",
+      "relation": "床边吹风机颜色 → 白桥上俯身查看的物件",
+      "windows": [
+        [
+          78,
+          86
+        ],
+        [
+          190,
+          198
+        ]
+      ],
+      "question": "The young man who dries the woman's hair is later bent over something on a white bridge. What is it?",
+      "options": [
+        "A. A bicycle",
+        "B. A motorbike",
+        "C. A stroller",
+        "D. A suitcase"
+      ],
+      "answer": "A"
+    },
+    {
+      "video_id": "mlvu_plotQA_01",
+      "question_id": "pair01_joint",
+      "kind": "joint",
+      "relation": "床边吹风机颜色 → 白桥上俯身查看的物件",
+      "windows": [
+        [
+          78,
+          86
+        ],
+        [
+          190,
+          198
+        ]
+      ],
+      "question": "What color is the hair dryer the young man uses by the bed, and what is he bending over on the white bridge later?",
+      "options": [
+        "A. Red, a suitcase",
+        "B. Blue, a bicycle",
+        "C. Red, a bicycle",
+        "D. Blue, a suitcase"
+      ],
+      "answer": "B"
+    },
+    {
+      "video_id": "mlvu_plotQA_01",
+      "question_id": "pair02_binding",
+      "kind": "binding",
+      "relation": "同一对人物合奏的乐器 → 随后用餐的托盘颜色",
+      "windows": [
+        [
+          120,
+          134
+        ],
+        [
+          208,
+          228
+        ]
+      ],
+      "question": "What color are the meal trays used by the pair who play the piano together earlier?",
+      "options": [
+        "A. Green",
+        "B. Brown",
+        "C. Blue",
+        "D. Red"
+      ],
+      "answer": "D"
+    },
+    {
+      "video_id": "mlvu_plotQA_01",
+      "question_id": "pair02_joint",
+      "kind": "joint",
+      "relation": "同一对人物合奏的乐器 → 随后用餐的托盘颜色",
+      "windows": [
+        [
+          120,
+          134
+        ],
+        [
+          208,
+          228
+        ]
+      ],
+      "question": "What instrument does the couple play together, and what color are the trays at their later meal?",
+      "options": [
+        "A. Piano, red",
+        "B. Guitar, red",
+        "C. Piano, green",
+        "D. Guitar, green"
+      ],
+      "answer": "A"
+    }
+  ],
+  "mlvu_plotQA_02": [
+    {
+      "video_id": "mlvu_plotQA_02",
+      "question_id": "pair03_binding",
+      "kind": "binding",
+      "relation": "门外迎人的男子外套颜色 → 同一男子在厨房身前女子的衣纹",
+      "windows": [
+        [
+          6,
+          13
+        ],
+        [
+          39,
+          44
+        ]
+      ],
+      "question": "What pattern is worn by the woman at the kitchen counter when the man who greeted people outside the entrance stands behind her?",
+      "options": [
+        "A. Polka dots",
+        "B. Flowers",
+        "C. Horizontal stripes",
+        "D. Checks"
+      ],
+      "answer": "C"
+    },
+    {
+      "video_id": "mlvu_plotQA_02",
+      "question_id": "pair03_joint",
+      "kind": "joint",
+      "relation": "门外迎人的男子外套颜色 → 同一男子在厨房身前女子的衣纹",
+      "windows": [
+        [
+          6,
+          13
+        ],
+        [
+          39,
+          44
+        ]
+      ],
+      "question": "Outside the entrance, what color is the jacket of the young man greeting people, and what pattern does the woman he stands behind in the kitchen wear?",
+      "options": [
+        "A. White, horizontal stripes",
+        "B. Brown, polka dots",
+        "C. White, polka dots",
+        "D. Brown, horizontal stripes"
+      ],
+      "answer": "D"
+    },
+    {
+      "video_id": "mlvu_plotQA_02",
+      "question_id": "pair04_binding",
+      "kind": "binding",
+      "relation": "办公室女子替男子整理的物件 → 该男子作报告时的衬衫颜色",
+      "windows": [
+        [
+          102,
+          108
+        ],
+        [
+          144,
+          150
+        ]
+      ],
+      "question": "What color shirt is the man whose tie was adjusted at the office wearing when he gives his presentation?",
+      "options": [
+        "A. Red",
+        "B. White",
+        "C. Blue",
+        "D. Black"
+      ],
+      "answer": "B"
+    },
+    {
+      "video_id": "mlvu_plotQA_02",
+      "question_id": "pair04_joint",
+      "kind": "joint",
+      "relation": "办公室女子替男子整理的物件 → 该男子作报告时的衬衫颜色",
+      "windows": [
+        [
+          102,
+          108
+        ],
+        [
+          144,
+          150
+        ]
+      ],
+      "question": "What does the woman adjust for the young man in the office, and what color shirt does he wear while presenting at the screen?",
+      "options": [
+        "A. His tie, black",
+        "B. His glasses, black",
+        "C. His tie, white",
+        "D. His glasses, white"
+      ],
+      "answer": "C"
+    }
+  ],
+  "mlvu_plotQA_03": [
+    {
+      "video_id": "mlvu_plotQA_03",
+      "question_id": "pair05_binding",
+      "kind": "binding",
+      "relation": "俯身照看伤者的男子所见伤处 → 同一男子随后面对的年轻人的头饰",
+      "windows": [
+        [
+          118,
+          126
+        ],
+        [
+          206,
+          213
+        ]
+      ],
+      "question": "At the fair, what is the young man confronted by the injured woman's helper wearing on his head?",
+      "options": [
+        "A. A brimmed hat",
+        "B. A baseball cap",
+        "C. A helmet",
+        "D. A knit cap"
+      ],
+      "answer": "A"
+    },
+    {
+      "video_id": "mlvu_plotQA_03",
+      "question_id": "pair05_joint",
+      "kind": "joint",
+      "relation": "俯身照看伤者的男子所见伤处 → 同一男子随后面对的年轻人的头饰",
+      "windows": [
+        [
+          118,
+          126
+        ],
+        [
+          206,
+          213
+        ]
+      ],
+      "question": "Where is the woman visibly bleeding when the man leans close to her at the fair, and what is the young man he later confronts wearing on his head?",
+      "options": [
+        "A. Forehead, a helmet",
+        "B. Neck, a brimmed hat",
+        "C. Forehead, a brimmed hat",
+        "D. Neck, a helmet"
+      ],
+      "answer": "B"
+    },
+    {
+      "video_id": "mlvu_plotQA_03",
+      "question_id": "pair06_binding",
+      "kind": "binding",
+      "relation": "马甲男子俯身照看的女子发色 → 他随后站在人群里时的衬衫颜色",
+      "windows": [
+        [
+          112,
+          124
+        ],
+        [
+          192,
+          198
+        ]
+      ],
+      "question": "What color is the shirt under the vest of the man who leans over the bleeding woman, when he stands in the crowd later?",
+      "options": [
+        "A. Black",
+        "B. Blue",
+        "C. Green",
+        "D. White"
+      ],
+      "answer": "D"
+    },
+    {
+      "video_id": "mlvu_plotQA_03",
+      "question_id": "pair06_joint",
+      "kind": "joint",
+      "relation": "马甲男子俯身照看的女子发色 → 他随后站在人群里时的衬衫颜色",
+      "windows": [
+        [
+          112,
+          124
+        ],
+        [
+          192,
+          198
+        ]
+      ],
+      "question": "When the man in a vest bends down to the injured woman, what color is her hair, and what color is his shirt under the vest when he later stands in the crowd?",
+      "options": [
+        "A. Blonde, white",
+        "B. Black, white",
+        "C. Blonde, blue",
+        "D. Black, blue"
+      ],
+      "answer": "A"
+    }
+  ],
+  "mlvu_plotQA_05": [
+    {
+      "video_id": "mlvu_plotQA_05",
+      "question_id": "pair07_binding",
+      "kind": "binding",
+      "relation": "霓虹灯下男子的领饰 → 稍后陪女子落座的位置",
+      "windows": [
+        [
+          60,
+          70
+        ],
+        [
+          182,
+          190
+        ]
+      ],
+      "question": "Where does the suited man from the neon-lit conversation later sit beside the woman in the bedroom?",
+      "options": [
+        "A. On the floor",
+        "B. On a bench",
+        "C. On the bed",
+        "D. On a couch"
+      ],
+      "answer": "C"
+    },
+    {
+      "video_id": "mlvu_plotQA_05",
+      "question_id": "pair07_joint",
+      "kind": "joint",
+      "relation": "霓虹灯下男子的领饰 → 稍后陪女子落座的位置",
+      "windows": [
+        [
+          60,
+          70
+        ],
+        [
+          182,
+          190
+        ]
+      ],
+      "question": "What does the man wear at his neck in the early neon-lit conversation, and where does he later sit beside the woman in the bedroom?",
+      "options": [
+        "A. A bow tie, on the bed",
+        "B. A long tie, on a sofa",
+        "C. A bow tie, on a sofa",
+        "D. A long tie, on the bed"
+      ],
+      "answer": "D"
+    },
+    {
+      "video_id": "mlvu_plotQA_05",
+      "question_id": "pair08_binding",
+      "kind": "binding",
+      "relation": "室外交谈女子的衣色 → 室内同一女子身后的柜子颜色",
+      "windows": [
+        [
+          64,
+          76
+        ],
+        [
+          134,
+          140
+        ]
+      ],
+      "question": "What color are the cabinets behind the woman from the neon-lit conversation when she meets the man indoors?",
+      "options": [
+        "A. Red",
+        "B. Turquoise",
+        "C. White",
+        "D. Dark brown"
+      ],
+      "answer": "B"
+    },
+    {
+      "video_id": "mlvu_plotQA_05",
+      "question_id": "pair08_joint",
+      "kind": "joint",
+      "relation": "室外交谈女子的衣色 → 室内同一女子身后的柜子颜色",
+      "windows": [
+        [
+          64,
+          76
+        ],
+        [
+          134,
+          140
+        ]
+      ],
+      "question": "What color is the woman's outfit when she speaks to the man under neon lights, and what color are the cabinets behind her when they meet indoors?",
+      "options": [
+        "A. Black, brown",
+        "B. Red, brown",
+        "C. Black, turquoise",
+        "D. Red, turquoise"
+      ],
+      "answer": "C"
+    }
+  ],
+  "mlvu_plotQA_06": [
+    {
+      "video_id": "mlvu_plotQA_06",
+      "question_id": "pair09_binding",
+      "kind": "binding",
+      "relation": "病床旁戴眼镜的访客外套 → 同一人在病房外的面部遮挡",
+      "windows": [
+        [
+          104,
+          110
+        ],
+        [
+          150,
+          171
+        ]
+      ],
+      "question": "What is visible across the face of the dark-haired visitor in glasses who stood beside the elderly woman's bed when he later talks outside the room?",
+      "options": [
+        "A. Horizontal blinds",
+        "B. A translucent curtain",
+        "C. Wire mesh",
+        "D. A door chain"
+      ],
+      "answer": "A"
+    },
+    {
+      "video_id": "mlvu_plotQA_06",
+      "question_id": "pair09_joint",
+      "kind": "joint",
+      "relation": "病床旁戴眼镜的访客外套 → 同一人在病房外的面部遮挡",
+      "windows": [
+        [
+          104,
+          110
+        ],
+        [
+          150,
+          171
+        ]
+      ],
+      "question": "What color jacket does the bespectacled dark-haired visitor wear at the bedside, and what is visible across his face in the later close-up outside the room?",
+      "options": [
+        "A. Bright blue, a wire mesh",
+        "B. Olive green, horizontal blinds",
+        "C. Bright blue, horizontal blinds",
+        "D. Olive green, a wire mesh"
+      ],
+      "answer": "B"
+    }
+  ],
+  "mlvu_plotQA_07": [
+    {
+      "video_id": "mlvu_plotQA_07",
+      "question_id": "pair10_binding",
+      "kind": "binding",
+      "relation": "院内红衣女子身后的车色 → 她带女孩离开时旁边停放的物品",
+      "windows": [
+        [
+          207,
+          212
+        ],
+        [
+          224,
+          234
+        ]
+      ],
+      "question": "What is parked around the woman who waited in front of the black car as she walks away holding the girl's hand?",
+      "options": [
+        "A. Cars",
+        "B. Motorcycles",
+        "C. Scooters",
+        "D. Bicycles"
+      ],
+      "answer": "D"
+    },
+    {
+      "video_id": "mlvu_plotQA_07",
+      "question_id": "pair10_joint",
+      "kind": "joint",
+      "relation": "院内红衣女子身后的车色 → 她带女孩离开时旁边停放的物品",
+      "windows": [
+        [
+          207,
+          212
+        ],
+        [
+          224,
+          234
+        ]
+      ],
+      "question": "What color car is behind the woman in red in the courtyard, and what is parked around her when she walks away with the girl?",
+      "options": [
+        "A. Black, bicycles",
+        "B. White, bicycles",
+        "C. Black, motorcycles",
+        "D. White, motorcycles"
+      ],
+      "answer": "A"
+    }
+  ],
+  "mlvu_plotQA_08": [
+    {
+      "video_id": "mlvu_plotQA_08",
+      "question_id": "pair11_binding",
+      "kind": "binding",
+      "relation": "餐桌前女子的帽色 → 她拿纸给厨师看时厨师的领巾颜色",
+      "windows": [
+        [
+          49,
+          60
+        ],
+        [
+          232,
+          237
+        ]
+      ],
+      "question": "When the woman who wore the red knit hat outdoors shows the paper to a chef in the kitchen, what color is his neckerchief?",
+      "options": [
+        "A. Blue",
+        "B. Black",
+        "C. Red",
+        "D. Green"
+      ],
+      "answer": "C"
+    },
+    {
+      "video_id": "mlvu_plotQA_08",
+      "question_id": "pair11_joint",
+      "kind": "joint",
+      "relation": "餐桌前女子的帽色 → 她拿纸给厨师看时厨师的领巾颜色",
+      "windows": [
+        [
+          49,
+          60
+        ],
+        [
+          232,
+          237
+        ]
+      ],
+      "question": "What color is the woman's knit hat at the outdoor table, and what color is the chef's neckerchief beside her when she shows the paper in the kitchen?",
+      "options": [
+        "A. Blue, red",
+        "B. Red, green",
+        "C. Blue, green",
+        "D. Red, red"
+      ],
+      "answer": "D"
+    },
+    {
+      "video_id": "mlvu_plotQA_08",
+      "question_id": "pair12_binding",
+      "kind": "binding",
+      "relation": "沙发上男子的毛衣颜色 → 接电话时肩上的物品",
+      "windows": [
+        [
+          132,
+          146
+        ],
+        [
+          198,
+          203
+        ]
+      ],
+      "question": "What does the man who was sitting on the sofa in a yellow sweater have draped over his shoulder during his later phone call?",
+      "options": [
+        "A. A blue jacket",
+        "B. A white towel",
+        "C. A grey shirt",
+        "D. A striped scarf"
+      ],
+      "answer": "B"
+    },
+    {
+      "video_id": "mlvu_plotQA_08",
+      "question_id": "pair12_joint",
+      "kind": "joint",
+      "relation": "沙发上男子的毛衣颜色 → 接电话时肩上的物品",
+      "windows": [
+        [
+          132,
+          146
+        ],
+        [
+          198,
+          203
+        ]
+      ],
+      "question": "What color sweater does the man wear on the sofa, and what does he have draped over his shoulder during the later phone call?",
+      "options": [
+        "A. Yellow, a striped scarf",
+        "B. Green, a striped scarf",
+        "C. Yellow, a white towel",
+        "D. Green, a white towel"
+      ],
+      "answer": "C"
+    }
+  ],
+  "mlvu_plotQA_10": [
+    {
+      "video_id": "mlvu_plotQA_10",
+      "question_id": "pair13_binding",
+      "kind": "binding",
+      "relation": "警员值班时电脑的画面位置 → 他在医院走廊前方医护人员的衣色",
+      "windows": [
+        [
+          12,
+          20
+        ],
+        [
+          192,
+          196
+        ]
+      ],
+      "question": "What color are the scrubs worn by the woman in front of the officer from the opening desk scene when he appears in the hospital corridor?",
+      "options": [
+        "A. Blue",
+        "B. Pink",
+        "C. Green",
+        "D. White"
+      ],
+      "answer": "A"
+    },
+    {
+      "video_id": "mlvu_plotQA_10",
+      "question_id": "pair13_joint",
+      "kind": "joint",
+      "relation": "警员值班时电脑的画面位置 → 他在医院走廊前方医护人员的衣色",
+      "windows": [
+        [
+          12,
+          20
+        ],
+        [
+          192,
+          196
+        ]
+      ],
+      "question": "Which side of the screen is the computer monitor on when the uniformed officer sits at his desk, and what color are the scrubs of the woman in front of him later in the hospital corridor?",
+      "options": [
+        "A. Right, green",
+        "B. Left, blue",
+        "C. Right, blue",
+        "D. Left, green"
+      ],
+      "answer": "B"
+    },
+    {
+      "video_id": "mlvu_plotQA_10",
+      "question_id": "pair14_binding",
+      "kind": "binding",
+      "relation": "伤者在店里穿的外套 → 送医后头下的枕色",
+      "windows": [
+        [
+          160,
+          165
+        ],
+        [
+          184,
+          187
+        ]
+      ],
+      "question": "What is the color of the pillow under the head of the injured man from the shop when he is brought to the hospital?",
+      "options": [
+        "A. Green",
+        "B. Pink",
+        "C. Grey",
+        "D. Pale blue"
+      ],
+      "answer": "D"
+    },
+    {
+      "video_id": "mlvu_plotQA_10",
+      "question_id": "pair14_joint",
+      "kind": "joint",
+      "relation": "伤者在店里穿的外套 → 送医后头下的枕色",
+      "windows": [
+        [
+          160,
+          165
+        ],
+        [
+          184,
+          187
+        ]
+      ],
+      "question": "What does the injured man wear over his patterned shirt in the shop, and what color is the pillow under his head at the hospital?",
+      "options": [
+        "A. A dark jacket, pale blue",
+        "B. A red vest, pale blue",
+        "C. A dark jacket, pink",
+        "D. A red vest, pink"
+      ],
+      "answer": "A"
+    }
+  ]
+}
