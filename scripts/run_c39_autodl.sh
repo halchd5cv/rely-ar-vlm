@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export CUBLAS_WORKSPACE_CONFIG=:4096:8 OPENBLAS_NUM_THREADS=1 PYTHONDONTWRITEBYTECODE=1
+root="${OUTPUT_ROOT:-/root/autodl-tmp/outputs}"
+mkdir -p "$root"
+export PYTHONPATH="$root/.c38_av${PYTHONPATH:+:$PYTHONPATH}"
+if ! python -c 'import av' 2>/dev/null; then
+  python -m pip install --target "$root/.c38_av" --only-binary=:all: --no-deps av==16.0.1
+fi
+tag=$(sha256sum research/visual_memory/c39*.* | sha256sum | cut -c1-12)
+name="c39_links_$tag"
+out="$root/$name"
+exec 9>"$root/$name.lock"
+flock -n 9 || exit 1
+if [[ ! -f "$out.tar.gz" ]]; then
+  python -u -m research.visual_memory.c39_pilot "$out"
+  python -B -m research.visual_memory.c39_pilot "$out" --audit
+  tar -czf "$out/source.tar.gz" --exclude=__pycache__ --exclude=.ipynb_checkpoints research/visual_memory scripts/run_c39_autodl.sh
+  (cd "$out" && sha256sum source.tar.gz run.json summary.json case_*.json case_*.sha256 > SHA256SUMS && sha256sum -c --quiet SHA256SUMS)
+  tar -czf "$out.tar.gz.tmp" --exclude='*.tmp' -C "$root" "$name"
+  tar -tzf "$out.tar.gz.tmp" >/dev/null
+  mv "$out.tar.gz.tmp" "$out.tar.gz"
+fi
+tar -tzf "$out.tar.gz" >/dev/null
+sha256sum "$out.tar.gz"
+echo "DOWNLOAD=$out.tar.gz"
