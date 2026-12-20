@@ -19,3 +19,13 @@
 固定五项双侧配对检验。仅对八个等量交换版本，比较散度最大和最小者的真实题漂移。对包含 STC 的九个候选，比较平均漂移与所选漂移。其余三项为所选准确率分别减 STC、均匀期望、视觉对照。种子 3601，视频 ID 排序，99999 次整视频符号翻转加一修正，五项统一 Holm 校正，阈值 0.05。逐项 95% 区间用 20000 次视频重采样。其余结果仅描述。任何后续方法需另留未看过的视频确认。
 
 执行 bash scripts/run_c36_autodl.sh。两段预检通过后自动执行正式实验，支持同版本续跑。正式 3360 次问答和 1360 次探测。下载 DOWNLOAD 所指压缩包，核对日志 SHA256。解包后在结果目录执行 sha256sum -c SHA256SUMS。单独展开 source.tar.gz 后在源码根目录执行 python -B -m research.visual_memory.c36_audit 结果目录绝对路径。复算从保存的概率、视觉矩阵和 logits 开始，不重跑模型。
+
+## 实测结果记录
+
+- **本地归档**：`.rely-data/c36-results/c36_decision_232b3a2a35a1/`（NVIDIA RTX 6000D，提交 `232b3a2a35a1b0d7e76b3bf8bb2e059196cc7fc4`，含 `SHA256SUMS`，因体积 101.9 MiB 留存于本地忽略目录）。
+- **五项 Holm 校正主检验（均未显著）**：
+  - `far_minus_near_drift`：`+0.0058`，95% CI `[-0.0122, +0.0247]`，`holm = 1.0`
+  - `mean_minus_lm_drift`：`+0.0142`，95% CI `[-0.0014, +0.0303]`，`holm = 0.4972`
+  - `lm_minus_stc_pp`：`+1.39 pp`，95% CI `[0.00, +4.17]`，`holm = 1.0`
+  - `lm_minus_uniform_pp`：`+2.47 pp`，95% CI `[+0.15, +5.40]`，`holm = 0.5005`
+  - `lm_minus_visual_pp`：`+2.78 pp`，95% CI `[0.00, +6.94]`，`holm = 1.0`

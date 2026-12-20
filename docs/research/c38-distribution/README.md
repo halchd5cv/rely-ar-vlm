@@ -19,3 +19,7 @@
 ## 运行
 
 运行 bash scripts/run_c38_autodl.sh。预检 1 段源域及 2 段外部视频，正式共 102 段、236 题。MLVU 原片约 6.92 GiB，另计抽帧及结果空间。中断后同命令续跑。核对 DOWNLOAD 包日志摘要，解包后在结果目录执行 sha256sum -c SHA256SUMS。另行解开 source.tar.gz，在展开目录运行 python -B -m research.visual_memory.c38_audit 结果目录绝对路径。复算从原始选点、格内相似矩阵与 logits 开始，检查候选、标签、别名复用和统计，不重复 GPU 推理。
+
+## 执行状态
+
+- **已取消**：本实验已由研究者取消，未执行云端实测；保留协议与实现供追溯。

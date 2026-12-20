@@ -157,10 +157,10 @@ def run(out):
             if i==1:
                 check_reference(case["scores"])
                 print("C42 first video verified",flush=True)
-    report, review = audit(out)
-    b.save(out/"summary.json",report)
+    summary, review = audit(out)
+    b.save(out/"summary.json",summary)
     b.save(out/"blind_review.json",review)
-    print(report["groups"]["all"],report["evidence"],flush=True)
+    print(summary["groups"]["all"],summary["evidence"],flush=True)
 
 
 if __name__ == "__main__":

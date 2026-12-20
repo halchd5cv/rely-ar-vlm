@@ -54,6 +54,7 @@ def summarize(rows,manual=False):
             table[bound] = dict(delta=sum(delta)/len(rows),ci95=np.percentile(samples,[2.5,97.5]).tolist())
         comparisons[arm] = table
     passed = evidence_stats["ours"]["lost"]<6 and all(
-        v["lower"]["delta"]>0 for k,v in comparisons.items() if k!="full")
+        v["lower"]["delta"]>0 and v["lower"]["ci95"][0]>0
+        for k,v in comparisons.items() if k!="full")
     return dict(groups=groups,evidence=evidence_stats,baseline_to_ours=comparisons,
                 order=["correct","wrong"],development_pass=passed if manual else None,records=rows)

@@ -15,3 +15,11 @@
 矩阵行是改变前、列是改变后，顺序对、错。每次比较剔除任侧未决并报数量。common_full_matrices 用全量和所有可部署组均可判的共同子集。按题计数，同视频题目相关，报告探索性结果。自动评分沿用 C41 两次标签互换，平局与分歧不算翻转。先复核漏答、错答和翻转，再判断增益。
 
 blind_review.json 按题和原答去重，无方法名。复制到包外，判对填 1、错填 0、未决保留 null。要求覆盖所有被问事实。运行 `python -m research.visual_memory.c42 解包目录 --review 复核副本路径` 另存 reviewed.json。复核矩阵只代表已判样本，不覆盖自动结果。
+
+## 实测结果记录
+
+- **本地归档**：`.rely-data/c42-analysis/c42_links_03ae32a8becc/`（NVIDIA RTX 6000D，提交 `03ae32a8becc038d24497914e61329e7a84f703d`，含 `SHA256SUMS`，因体积 89.5 MiB 留存于本地忽略目录）。
+- **自动评分（未人工盲审）**：
+  - `all`（共同可判 `common_n = 111`）：`full = 39`、`stc = 37`、`blind_single = 41`、`blind_pair = 35`、`blind_sham = 41`、`blind_diverse = 39`、`blind_contrast = 37`、`query_single = 40`、`query_pair = 42`、`query_sham = 40`、`query_diverse = 41`、`query_contrast = 41`。
+  - `dual`（共同可判 `common_n = 9`）：`full = 4`、`blind_single = 3`、`stc / blind_pair / blind_diverse / blind_contrast / query_pair / query_diverse = 2`、`blind_sham / query_single / query_sham / query_contrast = 1`。
+  - `strict`（共同可判 `common_n = 4`）：`blind_single / blind_diverse / blind_contrast / query_diverse = 1`，其余均 `0/4`。

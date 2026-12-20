@@ -19,3 +19,14 @@
 ## 运行与复算
 
 运行 bash scripts/run_c35_autodl.sh。先验两段，再执行全部 34 段并自动审核。正式结果 7392 次评分。逐视频断点绑定输入、代码、GPU 和软件版本。中断后同命令恢复。下载最后 DOWNLOAD 对应的压缩包，与日志 SHA256 对照。解包后进入结果目录运行 sha256sum -c SHA256SUMS。在独立目录展开 source.tar.gz，进入展开目录，执行 python -B -m research.visual_memory.c35_audit 结果目录绝对路径。复核范围包含锚点、矩阵到各组位置和特征来源、判分、坐标对照及统计。离线审计不重新推理。
+
+## 实测结果记录
+
+- **本地归档**：`.rely-data/c35-results/c35_stability_3ce1f25ca96d/`（NVIDIA RTX 6000D，提交 `3ce1f25ca96d27df2c15056aa06f65a919638ced`，含 `SHA256SUMS`，因体积 62.3 MiB 留存于本地忽略目录）。
+- **五项 Holm 校正主检验（均未显著）**：
+  - `high_minus_low_drift`：`-0.0170`，95% CI `[-0.0319, -0.0017]`，`holm = 0.1979`（6 正 / 18 负）
+  - `stc_minus_backup_drift`：`+0.0146`，95% CI `[+0.0006, +0.0298]`，`holm = 0.2632`（15 正 / 9 负）
+  - `backup_minus_stc_pp`：`-1.39 pp`，95% CI `[-4.17, 0.00]`，`holm = 1.0`（0 正 / 1 负）
+  - `backup_minus_coverage_pp`：`0.00 pp`，95% CI `[0.00, 0.00]`，`holm = 1.0`（0 正 / 0 负）
+  - `backup_minus_random_pp`：`-0.46 pp`，95% CI `[-1.39, 0.00]`，`holm = 1.0`（0 正 / 1 负）
+- **结论**：未见准确率改善，次高项的独立贡献未确立。

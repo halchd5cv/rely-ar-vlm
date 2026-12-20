@@ -57,10 +57,21 @@ class TestReport(unittest.TestCase):
         self.assertEqual(t["lower"],dict(delta=1/3,ci95=[-1.,1.]))
         self.assertEqual(t["upper"]["delta"],2/3)
         self.assertIsNone(r["development_pass"])
-        self.assertTrue(m.report.summarize(rows,True)["development_pass"])
-        for row in rows:
-            row["correct"]["matched"] = row["correct"]["ours"]
+        # CI95 spans zero [-1.0, 1.0], so development_pass must be False.
         self.assertFalse(m.report.summarize(rows,True)["development_pass"])
+        # Positive across all questions/videos gives lower delta > 0 and ci95[0] > 0.
+        win_rows = []
+        for i in range(2):
+            correct = dict.fromkeys(d.ARMS,0)
+            correct["ours"] = 1
+            keys = dict.fromkeys(["query_single","ours"],[0,12])
+            win_rows.append(dict(id=str(i),video=str(i),split="other",correct=correct,
+                                 review_ids={k:k for k in d.ARMS},
+                                 evidence=m.report.evidence(keys,[[0,0],[12,12]])))
+        self.assertTrue(m.report.summarize(win_rows,True)["development_pass"])
+        for row in win_rows:
+            row["correct"]["matched"] = row["correct"]["ours"]
+        self.assertFalse(m.report.summarize(win_rows,True)["development_pass"])
 
     def test_reference_drift(self):
         scores = {k:dict(mask="changed") for k in d.BASE}

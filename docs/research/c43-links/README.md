@@ -53,3 +53,37 @@
 每视频 case 的 timing 包括编码、共享准备（含历史通用提示）、每题预填充、所有组联合选择、分组生成的同步秒数与峰值分配字节。复用项标记 reused。联合选择耗时不可当作单个方法的部署成本。summary.json 中 baseline_to_ours 的上下界和区间为比例差，乘 100 得百分点。相同原答共用判定。自动结果不做晋级决定。
 
 解包后把 blind_review.json 复制到包外，保持原文，只填 verdict。正确填 1，错误填 0，未决保留 null。执行 `python -m research.visual_memory.c43 解包目录 --review 复核副本路径`，结果为解包目录内的 reviewed.json。development_pass 仅代表开发筛选。
+
+## 实测归档与复核勘误（2026-12-19）
+
+- **实测归档**：[c43_links_07157925844a.tar.gz](../../../research/results/baselines_2026/c43_links_07157925844a.tar.gz)（RTX 6000D，提交 `07157925844acd039afcfabd75acf550a9ba6fde`，37 视频 / 128 题，离线 `--audit` 100% 通过）。
+- **代码修正**：[c43_report.py](../../../research/visual_memory/c43_report.py) 的 `development_pass` 已修正为同时要求最坏下界点估计与 95% 置信区间下界均严格大于零（`lower.delta > 0 and lower.ci95[0] > 0`），同步更新 [test_c43.py](../../../tests/test_c43.py)；[c43.py](../../../research/visual_memory/c43.py) 已修复局部变量 `report` 遮蔽模块名的问题。
+- **消融与分支诊断**：
+  - `shift` 消融实测有 `84/128` 题直接复用 `query_single` 掩码（平均替换仅 `0.38` 格），几乎退化为 `query_single`，后续比较应以等量消融 `matched`（同为 `4.18` 格）为主对照。
+  - 离线复算全部 2048 个提名（接受 847、拒绝 1201），仅 71 个被拒提名（5.9%）输给时间距离 `< 12` 格的相邻锚点；若反向竞争排除 `< 12` 格近邻，双段命中反由 `35` 微降至 `34`（丢失由 `2` 升至 `3`），直接排除“分支 2”。
+  - 自动评分中存在多处明显反判（如 `lvs0226`、`lvs1159`、`lvs2116`），正式结论须以完成 `blind_review.json`（574 条去重回答）人工盲审后生成的 `reviewed.json` 为准；已提供中文双语离线盲审生成脚本 [c43_review.py](../../../scripts/c43_review.py)。
+
+## 正式人工盲审结果（2026-12-20）
+
+基于研究者完成的 `.rely-data/c43-analysis/c43_blind_review_done.json` 生成正式 `reviewed.json`（`development_pass = False`，共同可判 `common_n = 119`）：
+
+- **全量 128 题人工盲审已决准确率**：
+  - `matched`（等量消融）：`38/123`（30.89%，共同 119 题 30.25%）
+  - `query_contrast`：`38/124`（30.65%，共同 30.25%）
+  - `shift`：`37/121`（30.58%，共同 31.09%）
+  - **`ours`**：**`37/122`（30.33%，共同 30.25%）**
+  - `query_sham`：`36/123`（29.27%，共同 29.41%）
+  - `full`：`35/124`（28.23%，共同 29.41%）
+  - `query_single`：`34/121`（28.10%，共同 28.57%）
+  - `query_diverse`：`34/121`（28.10%，共同 28.57%）
+  - `query_pair`：`32/123`（26.02%，共同 26.05%）
+  - `stc`：`32/124`（25.81%，共同 26.05%）
+- **核心配对比较（`baseline → ours`，最坏未决下界 `lower` / 95% CI）**：
+  - `query_pair → ours`：净胜 `+5` 题（11 胜 6 负），`lower = +2.34 pp` `[-3.28, +8.70]`，`upper = +6.25 pp` `[0.00, +13.11]`
+  - `stc → ours`：净胜 `+5` 题（15 胜 10 负），`lower = +0.78 pp` `[-7.20, +7.56]`
+  - `query_single → ours`：净胜 `+2` 题（7 胜 5 负），`lower = -0.78 pp` `[-7.38, +5.26]`
+  - **`matched → ours`：净胜 `0` 题（5 胜 5 负），`lower = -3.12 pp` `[-7.09, +0.93]`**
+  - `query_contrast → ours`：净胜 `0` 题（9 胜 9 负），`lower = -1.56 pp` `[-7.75, +4.62]`
+  - `shift → ours`：净胜 `-1` 题（5 胜 6 负），`lower = -3.12 pp` `[-9.90, +2.76]`
+- **分层子集**：`dual`（12 题）中 `full 4/12`、`ours 3/11`、`query_sham 3/11`、`matched 2/11`、`query_pair 1/11`；`strict`（4 题）全组 `0/4`。
+- **定案结论**：人工盲审证实 `ours` 相对 `query_pair` 的 +5 题领先主要源于**克制替换格数（~10 → 4.18 格）、保护高显著性格不被误删**，而非专属性门控挑选的具体伙伴（与等量消融 `matched` 完全打平 5:5），全部 95% CI 下界跨零，未达开发晋级门槛。

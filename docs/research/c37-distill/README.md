@@ -21,3 +21,15 @@
 stc_s 含历史 NumPy STC 及哈希检查。pool_including_stc_s 再含视觉矩阵与建池。visual_total_s 累计至视觉选择和对照完成。probe_s 仅为同池额外教师探测及散度计算。分别同步 GPU，记录峰值已分配字节。计时排除编码、落盘和问答，仅作实现诊断。
 
 执行 bash scripts/run_c37_autodl.sh 自动先跑 2 训 1 测，再跑正式实验。正式共 5824 次教师前向、9984 次问答。按视频续跑并复核摘要。下载 DOWNLOAD 所示文件，核对日志 SHA256。解包后在结果目录执行 sha256sum -c SHA256SUMS。单独展开 source.tar.gz，在源码根目录运行 python -B -m research.visual_memory.c37_audit 结果目录绝对路径。审计从保存的视觉相似矩阵、概率和 logits 重建候选、拟合权重、选择并复算统计，无需重新推理。
+
+## 实测结果记录
+
+- **本地归档**：`.rely-data/c37-results/c37_distill_095446bf8dd2/`（NVIDIA RTX 6000D，提交 `095446bf8dd23eb091e6b68baec12c1ea8d0e8cd`，含 `SHA256SUMS`，因体积 265.6 MiB 留存于本地忽略目录）。
+- **六项 Holm 校正主检验（全部 `holm = 1.0`）**：
+  - `rank_gain`：`+0.0378`，95% CI `[-0.0794, +0.1536]`
+  - `vs_stc_pp`：`+2.08 pp`，95% CI `[-3.12, +7.29]`
+  - `vs_random_pp`：`+0.62 pp`，95% CI `[-2.96, +4.54]`
+  - `vs_shuffled_pp`：`+2.08 pp`，95% CI `[-3.12, +7.29]`
+  - `vs_visual_pp`：`-1.04 pp`，95% CI `[-7.29, +5.21]`
+  - `vs_small_pp`：`0.00 pp`，95% CI `[-5.21, +6.25]`
+- **结论**：未证明蒸馏选择器具备跨视频迁移收益。

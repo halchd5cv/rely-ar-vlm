@@ -38,3 +38,10 @@
 在 summary.json 的 matrices 中，binding 是全部主问题，dual_binding 是通过准入的主问题。joint 与 dual_joint 为辅助题。各方法的矩阵顺序固定为全量对、错两行，压缩对、错两列。每题计一次，四次排列只用于聚合。flips 保存两类互换的题号、预测、分差、窗口保留数与单段对照。先看 ✓→× 是否减少，再检查 ×→✓ 是否同时被破坏。重点比较同一提示下的配对、独立和随机，再比较有题与无题。两段点数都足够而仍答错时，需进一步区分身份混淆、单段读数、语言先验和选项波动。全量与压缩都错的题也保留。
 
 按原模型配置运行 bash scripts/run_c39_autodl.sh，自动复用 C38 缓存或按校验值下载，逐视频断点续跑。离线使用 python -B -m research.visual_memory.c39_pilot 结果目录 --audit。当前本地验证覆盖原片、帧摘要、问题结构、预算及模拟评分流程。真实模型结果需 AutoDL 运行。本轮是小样本可行性诊断，不进行优越性检验。
+
+## 实测结果记录
+
+- **归档**：[c39_links_a38392909386.tar.gz](../../../research/results/baselines_2026/c39_links_a38392909386.tar.gz)（NVIDIA RTX 6000D，注：`run.json` 中 `commit` 为 `None`）。
+- **`binding`（14 题）**：Full 对 `13/14`，`stc` 对 `13/14`（`[[12, 1], [1, 0]]`），其余 6 组（`blind/query × single/pair/sham`）均为 `12/14`（`[[12, 1], [0, 1]]`）。
+- **`dual_binding`（严格双段准入）**：**`0` 题**（按协议直接报告零题并改进样本）。
+- **`joint`（14 题）**：Full 对 `13/14`，`stc` `12/14`、`single` `11/14`、`sham` `10/14`、`pair` `9/14`；`dual_joint` 仅 `1` 题且各组全对。

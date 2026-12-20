@@ -19,3 +19,11 @@
 四排列还原语义后平均 logits，正确项减最强干扰项大于零为主准确率。逐排列严格正确另列，correct 仅回放旧 argmax。先平均种子和题目，再等权平均视频。固定三项双侧视频符号置换比较，10% 的 complement 减随机、随机减 increase、3500 的 STC 减随机。99999 次随机符号翻转加一修正，三项 Holm 校正，显著性水平 0.05。视频配对 bootstrap 20000 次，95% 区间为逐项区间。其他结果仅作描述。即使差异显著，仍需在新视频上验证。
 
 执行 bash scripts/run_c34_autodl.sh 自动预检、逐视频续跑及审核。只下载最后 DOWNLOAD 指明的 tar.gz。解包后在 run.json 指定的 Git 提交下进入包目录执行 sha256sum -c SHA256SUMS，回仓库根目录执行 python -B -m research.visual_memory.c34_audit 解包目录。离线审核核对归档内评分和统计，不重跑视觉编码。
+
+## 实测结果记录
+
+- **归档**：[c34_abd_f5c2a12e485c.tar.gz](../../../research/results/baselines_2026/c34_abd_f5c2a12e485c.tar.gz)（NVIDIA RTX 6000D，提交 `f5c2a12e485cff71b5bc7149de96cbb1f691b323`，24 视频主分析）。
+- **三项 Holm 校正主检验（均未显著）**：
+  - `complement − random10`：`+1.39 pp`，95% CI `[-1.39, +5.09]`，`holm = 0.6256`
+  - `random10 − increase10`：`-2.78 pp`，95% CI `[-6.94, +0.46]`，`holm = 0.6149`
+  - `stc − random3500`：`+4.17 pp`，95% CI `[-0.93, +9.72]`，`holm = 0.6149`

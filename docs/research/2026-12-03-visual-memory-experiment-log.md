@@ -1463,3 +1463,19 @@ E11m 在每个两帧网格内取 D 保留而 C 缺失的格子中标注内外数
 ### 复验结论（2026-12-14）
 
 清单勾选表示检查已执行。六组数据和实现复核通过，官方基线复现、峰值显存与端到端耗时仍未验收。T33、3800 的 INT4 L26 为 56.25%，相对候选 +0.52 个百分点，视频配对 95% 区间 [−3.13, +4.69]。orig 为 54.43%，相对候选 −1.04 [−4.69, +2.86]。相同路由下 BF16 到 INT4 的持久特征与骨干合计由 116.91 降至 51.97 MiB。下一步优先验证固定骨干时回填的增量价值。见[逐臂数据](cycle2-fixed-audit/arms.csv)与[配对比较](cycle2-fixed-audit/paired.csv)。
+
+## 2026-12-15 至 2026-12-20｜Cycle 2 后续实验总览索引（C3–C43）
+
+以下汇总 C3–C43 各阶段核心实测状态与对应记录入口，与前文 Run 1–44 及六组复验形成完整闭环；各轮统计边界与代码核验详情同步见[纠错记录](../../纠错记录.md#c34-c43-audit)。
+
+| 实验范围 | 核心内容与实测结论 | 状态 | 详细记录入口 |
+| --- | --- | --- | --- |
+| `C3–C9` | 固定 3300 骨干局部恢复潜力验证、无标答注意力/似然/JS/交互选段与 SigLIP 复验；有标答有空间，无标答均未稳定超对照。 | 已完成 | [c3-audit](c3-audit/README.md) · [c4-offline](c4-offline/README.md) · [c5-residual](c5-residual/README.md) · [c6-offline](c6-offline/README.md) · [c7-offline](c7-offline/README.md) · [c8-offline](c8-offline/README.md) · [c9-anatomy](c9-anatomy/ANATOMY_ANALYSIS.md) |
+| `C10–C19` | 典型失败剖析（含 `883-1`）、压缩损失配对拆解、整段恢复、配额/合并/内容与坐标干预；证实合并普遍造成精度退化。 | 已完成 | [c10-failures](c10-failures/README.md) · [c11-dev32](c11-dev32/README.md) · [c12-paired](c12-paired/README.md) · [c13-dev8](c13-dev8/README.md) · [c14-dev8](c14-dev8/README.md) · [c15-dev8](c15-dev8/README.md) · [c16-dev32](c16-dev32/README.md) · [c17-dev32](c17-dev32/README.md) · [c18-dev32](c18-dev32/README.md) · [c19-dev32](c19-dev32/README.md) |
+| `C20–C30` | 8×8 网格特征敏感性定位、单/双向与并列重评筛选、删除 25–200 特征与可靠性判断；敏感特征易改答但方向不稳定，难指导取舍。 | 已完成 | [c20-dev32](c20-dev32/README.md) · [c21-dev32](c21-dev32/README.md) · [c22-dev32](c22-dev32/README.md) · [c23-dev32](c23-dev32/README.md) · [c24-dev32](c24-dev32/README.md) · [c25-dev32](c25-dev32/README.md) · [c26-dev32](c26-dev32/README.md) · [c27-dev32](c27-dev32/README.md) · [c28-dev32](c28-dev32/README.md) · [c29-dev32](c29-dev32/README.md) · [c30-dev32](c30-dev32/README.md) |
+| `C31–C33` | C31 开发集三档预算扫描（3500 档分段合并领先 `+3.12 pp`）；C32 换用 32 段独立预留视频未能复现（`−1.04 pp`），且证实开启合并导致流式/分段同步掉分；C33 跳水/斐济记分牌干预未见稳定联合恢复收益。 | 已完成 | [c31-benchmark](c31-benchmark/README.md) · [c32-reserve](c32-reserve/README.md) · [c33-binding](c33-binding/results.md) |
+| `C34–C37` | 视觉记忆失效诊断（C34）、扰动敏感性与备用代表点（C35）、LM 通用提示 JS 探测（C36）、候选排序蒸馏跨视频迁移（C37）；全部主检验 Holm 校正均不显著（`holm ≥ 0.1979`）。 | 已完成 | [c34-abd](c34-abd/README.md) · [c35-stability](c35-stability/README.md) · [c36-decision](c36-decision/README.md) · [c37-distill](c37-distill/README.md) |
+| `C38` | MLVU 跨数据集视觉分布保持实验（保留协议与代码供追溯，未执行云端实测）。 | 已取消 | [c38-distribution](c38-distribution/README.md) |
+| `C39–C41` | 跨片段人物关联严格双段筛查；C39 `dual_binding` 为 `0` 题，C40 人工复标与严筛后仅余 `1` 题（`p08_left`），C41 在 37 视频 / 128 题中仅 `4` 题通过严格准入。 | 已完成 | [c39-links](c39-links/README.md) · [c40-links](c40-links/README.md) · [c41-links](c41-links/README.md) |
+| `C42` | LongVidSearch 2-Hop 全量 37 视频 / 128 题运行及无标注对比选择器；自动评分 `common_n=111` 下 `full=39`、`stc=37`、`query_single=40`、`query_pair=42`。 | 已完成（自动评分） | [c42-links](c42-links/README.md) |
+| `C43` | 专属性门控选择性配对（`c43_links_07157925844a.tar.gz`，离线 `--audit` 通过）；双段增强命中 `29→35`（丢失 `6→2`）。正式人工盲审（`common_n=119`）：`ours=37/122 (30.33%)` vs `query_pair=32/123 (26.02%)`（净胜 `+5`）、`stc=32/124 (25.81%)`（净胜 `+5`），但与等量消融 `matched=38/123 (30.89%)` 完全打平（5 胜 5 负），95% CI 全跨零，`development_pass=False`。 | 已完成（人工盲审定案） | [c43-links](c43-links/README.md) · [c43_review.py](../../scripts/c43_review.py) |
