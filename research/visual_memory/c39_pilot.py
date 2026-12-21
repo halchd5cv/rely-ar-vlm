@@ -11,8 +11,8 @@ b = c.b
 DATA = Path(__file__).with_name("c39_questions.json")
 
 
-def relevance(text,runtime,feats,grid,seconds,idx):
-    """Use a frozen STC pass to score grids by similarity to final prompt state."""
+def token_relevance(text,runtime,feats,grid,seconds,idx):
+    """Cosine similarity to the final prompt state, in packed visual order."""
     import torch
     model,proc,sub,_ = runtime
     tid = int(model.config.video_token_id)
@@ -32,8 +32,14 @@ def relevance(text,runtime,feats,grid,seconds,idx):
             position_ids=torch.as_tensor(coords,device=ids.device,dtype=torch.long),
             use_cache=False).last_hidden_state[0].float()
     score = torch.nn.functional.cosine_similarity(hidden[packed[0]==tid],hidden[-1:],dim=-1)
+    return score.cpu().numpy()
+
+
+def relevance(text,runtime,feats,grid,seconds,idx):
+    """Use a frozen STC pass to score grids by similarity to final prompt state."""
+    score = token_relevance(text,runtime,feats,grid,seconds,idx)
     groups = idx//(len(feats)//256)
-    return np.bincount(groups,weights=score.cpu().numpy())/np.bincount(groups)
+    return np.bincount(groups,weights=score)/np.bincount(groups)
 
 
 def evaluate(items,paths,runtime):

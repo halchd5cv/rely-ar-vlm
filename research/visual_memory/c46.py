@@ -17,7 +17,7 @@ def check_reference(vid, scores, design=design, references=REFERENCES):
             raise ValueError(f"C{design.SEED-1} drift in {field} for {vid}. Check GPU, model and runtime.")
 
 
-def compare(entry, runtime, encode, design=design, references=REFERENCES):
+def compare(entry, runtime, encode, design=design, references=REFERENCES, probe=None):
     import torch
     vid = entry["video"]
     encoded, encoding = c45.timed(lambda: encode(vid))
@@ -30,9 +30,15 @@ def compare(entry, runtime, encode, design=design, references=REFERENCES):
         relevance, prefill = c45.timed(lambda: ev.pilot.relevance(
             row["question"], runtime, *encoded, np.asarray(plan["stc"])))
         plan["salience"][q] = relevance.tolist()
-        (masks, _, traces[q]), selection = c45.timed(lambda: design.masks(plan, q, features=features))
+        options = {}
+        probe_profile = {}
+        if probe is not None:
+            options["probe"] = lambda idx: probe(row["question"], runtime, encoded, idx, probe_profile)
+        (masks, _, traces[q]), selection = c45.timed(lambda: design.masks(plan, q, features=features, **options))
         results[q], generation = c45.score_masks(row, runtime, encoded, masks)
         profiles[q] = dict(query=prefill, selection_all=selection, generation=generation)
+        if probe_profile:
+            profiles[q]["within_selection"] = probe_profile
         print(q, flush=True)
     check_reference(vid, results, design, references)
     print(f"C{design.SEED-1} references verified", vid, flush=True)
@@ -97,7 +103,7 @@ def audit(out, design=design, references=REFERENCES):
                 control_difference=len(np.setdiff1d(masks[design.PRIMARY], masks[design.CONTROL])),
                 correct={k: ev.verdict(s) for k,s in scores.items()}))
             if "counts" in trace:
-                records[-1]["grid_swaps"] = trace["counts"]
+                records[-1]["grid_swaps"] = trace.get("query_counts", trace["counts"])
     return summarize(records, design=design), dict(sorted(review.items()))
 
 
