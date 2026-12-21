@@ -17,7 +17,7 @@ def check_reference(vid, scores, design=design, references=REFERENCES):
             raise ValueError(f"C{design.SEED-1} drift in {field} for {vid}. Check GPU, model and runtime.")
 
 
-def compare(entry, runtime, encode, design=design, references=REFERENCES, probe=None):
+def compare(entry, runtime, encode, design=design, references=REFERENCES, probe=None, score_fn=c45.score_masks):
     import torch
     vid = entry["video"]
     encoded, encoding = c45.timed(lambda: encode(vid))
@@ -35,13 +35,14 @@ def compare(entry, runtime, encode, design=design, references=REFERENCES, probe=
         if probe is not None:
             options["probe"] = lambda idx: probe(row["question"], runtime, encoded, idx, probe_profile)
         (masks, _, traces[q]), selection = c45.timed(lambda: design.masks(plan, q, features=features, **options))
-        results[q], generation = c45.score_masks(row, runtime, encoded, masks)
+        results[q], generation = score_fn(row, runtime, encoded, masks)
         profiles[q] = dict(query=prefill, selection_all=selection, generation=generation)
         if probe_profile:
             profiles[q]["within_selection"] = probe_profile
         print(q, flush=True)
-    check_reference(vid, results, design, references)
-    print(f"C{design.SEED-1} references verified", vid, flush=True)
+    if references is not None:
+        check_reference(vid, results, design, references)
+        print(f"C{design.SEED-1} references verified", vid, flush=True)
     return dict(plan=plan, scores=results, traces=traces,
                 timing=dict(encoding=encoding, shared=shared, transfer=transfer, items=profiles))
 
@@ -71,13 +72,18 @@ def audit(out, design=design, references=REFERENCES):
     if meta["split"] != SPLIT:
         raise ValueError("Split changed")
     validate(meta["cohort"], (out/"qa.json").read_bytes())
+    return audit_cases(out, meta["cohort"], design, references)
+
+
+def audit_cases(out, cohort, design, references):
     records, review = [], {}
-    for entry in meta["cohort"]:
+    for entry in cohort:
         vid = entry["video"]
         case = checkpoint(out, "case_"+vid)
-        if set(case["scores"]) != set(SPLIT[vid]["ids"]) or set(case["traces"]) != set(case["scores"]):
+        if set(case["scores"]) != {row["id"] for row in entry["items"]} or set(case["traces"]) != set(case["scores"]):
             raise ValueError("Question mismatch")
-        check_reference(vid, case["scores"], design, references)
+        if references is not None:
+            check_reference(vid, case["scores"], design, references)
         plan = case["plan"]
         width = len(plan["priority"])//256
         for row in entry["items"]:
@@ -103,12 +109,16 @@ def audit(out, design=design, references=REFERENCES):
                 control_difference=len(np.setdiff1d(masks[design.PRIMARY], masks[design.CONTROL])),
                 correct={k: ev.verdict(s) for k,s in scores.items()}))
             if "counts" in trace:
-                records[-1]["grid_swaps"] = trace.get("query_counts", trace["counts"])
+                records[-1]["grid_swaps"] = trace.get("learned_counts", trace.get("query_counts", trace["counts"]))
     return summarize(records, design=design), dict(sorted(review.items()))
 
 
 def reviewed(out, path, design=design, references=REFERENCES):
     auto, blind = audit(out, design, references)
+    return apply_review(auto, blind, path, design)
+
+
+def apply_review(auto, blind, path, design):
     labels = json.loads(path.read_bytes())
     if set(labels) != set(blind):
         raise ValueError("Review set mismatch")

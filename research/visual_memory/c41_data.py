@@ -45,7 +45,9 @@ def candidates(raw):
 
 class Stream:
     """Continue only at verified HTTP byte boundaries, even after a dropped connection."""
-    def __init__(self):
+    def __init__(self,parts=None):
+        self.parts = parts or [(LOVR,SIZE)]
+        self.part_start = self.part = 0
         self.offset = 0
         self.response = None
         self.hosts = list(dict.fromkeys([os.getenv("HF_ENDPOINT") or "https://hf-mirror.com",
@@ -57,20 +59,26 @@ class Stream:
             self.response = None
 
     def read(self,n):
-        if self.offset == SIZE:
-            return b""
+        url_path,size = self.parts[self.part]
+        if self.offset == self.part_start+size:
+            if self.part+1 == len(self.parts):
+                return b""
+            self.close()
+            self.part_start = self.offset
+            self.part += 1
+            url_path,size = self.parts[self.part]
         for retry in range(6):
             try:
                 if self.response is None:
-                    start = self.offset
-                    end = min(SIZE,start+128*1024**2)-1
-                    url = self.hosts[retry%len(self.hosts)].rstrip("/")+"/datasets/"+LOVR
+                    start = self.offset-self.part_start
+                    end = min(size,start+128*1024**2)-1
+                    url = self.hosts[retry%len(self.hosts)].rstrip("/")+"/datasets/"+url_path
                     self.response = requests.get(url,stream=True,timeout=(15,100),
                         headers={"Range":f"bytes={start}-{end}","Accept-Encoding":"identity"})
                     if (self.response.status_code != 206 or
-                            self.response.headers.get("Content-Range") != f"bytes {start}-{end}/{SIZE}"):
+                            self.response.headers.get("Content-Range") != f"bytes {start}-{end}/{size}"):
                         raise IOError("Invalid LoVR range")
-                    self.stop = end+1
+                    self.stop = self.part_start+end+1
                 data = self.response.raw.read(min(n,self.stop-self.offset))
                 if not data:
                     raise IOError("Short LoVR read")
@@ -111,10 +119,13 @@ def paths(cache,vid):
     return [str(cache/vid/f"frame_{j:03d}.jpg") for j in range(512)]
 
 
-def prepare(cache):
+def prepare(cache, *, exclude=(), blocks=1, parts=None):
+    target = blocks*TARGET
     cache.mkdir(parents=True,exist_ok=True)
     raw = source.reserve.fetch(QA,cache/"qa.json",5162640,SHA).read_bytes()
     groups = candidates(raw)
+    for vid in exclude:
+        groups.pop(vid,None)
     manifest = cache/"cohort.json"
     if manifest.exists():
         cohort = json.loads(manifest.read_bytes())
@@ -123,7 +134,7 @@ def prepare(cache):
             if source.data.frame_digest(paths(cache,vid)) != entry["frames"]:
                 raise ValueError("Cached frames changed "+vid)
         return cohort
-    stream = Stream()
+    stream = Stream(parts)
     cohort, seen, total = [], {}, 0
     try:
         with tarfile.open(fileobj=stream,mode="r|gz",bufsize=1024**2) as archive:
@@ -153,11 +164,11 @@ def prepare(cache):
                 if stamp.exists() and json.loads(stamp.read_bytes()) != digest:
                     raise ValueError("Invalid cache "+vid)
                 b.save(stamp,digest)
-                rows = groups[vid][:TARGET-total]
+                rows = groups[vid][:TARGET-(total % TARGET)]
                 cohort.append(dict(video=vid,frames=digest,items=rows))
                 total += len(rows)
-                print("LoVR",vid,total,"/",TARGET,"network MiB",stream.offset//2**20,flush=True)
-                if total == TARGET:
+                print("LoVR",vid,total,"/",target,"network MiB",stream.offset//2**20,flush=True)
+                if total == target:
                     b.save(manifest,cohort)
                     return cohort
     finally:

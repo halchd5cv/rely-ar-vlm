@@ -230,10 +230,36 @@ def reviewed(out: Path, path: Path):
     return summarize(auto["records"], manual=True)
 
 
+def load_runtime(path, cache):
+    import torch
+    from transformers import AutoModelForImageTextToText, AutoProcessor
+    proc = AutoProcessor.from_pretrained(path)
+    model = AutoModelForImageTextToText.from_pretrained(
+        path, torch_dtype=torch.bfloat16, device_map={"": 0}, attn_implementation="sdpa"
+    ).eval()
+    runtime = (
+        model,
+        proc,
+        b.base._resolve_qwen_vl_submodules(model),
+        {x: int(proc.tokenizer.encode(x, add_special_tokens=False)[-1]) for x in "AB"},
+    )
+
+    def encode(vid):
+        encoded = b.encode_video(
+            [dict(frame_paths=data.paths(cache, vid))],
+            *runtime[:3],
+            vision_prompt="Describe this video.",
+        )
+        if int(encoded[1][0, 0]) != 256 or len(encoded[0]) % 256 or len(encoded[0]) < 50 * 256:
+            raise ValueError("Invalid visual grid")
+        return encoded
+
+    return runtime, encode
+
+
 def run(out: Path, compare_fn=compare, audit_fn=audit, commit_var="C45_COMMIT"):
     import torch
     import transformers
-    from transformers import AutoModelForImageTextToText, AutoProcessor
 
     cache = Path(os.getenv("DATA_ROOT", "/root/autodl-tmp/datasets")) / "c41_d653521f5a6e"
     cohort = data.prepare(cache)
@@ -261,27 +287,7 @@ def run(out: Path, compare_fn=compare, audit_fn=audit, commit_var="C45_COMMIT"):
         raise ValueError("Resume config changed")
     b.save(config, meta)
     (out / "qa.json").write_bytes(raw)
-    proc = AutoProcessor.from_pretrained(path)
-    model = AutoModelForImageTextToText.from_pretrained(
-        path, torch_dtype=torch.bfloat16, device_map={"": 0}, attn_implementation="sdpa"
-    ).eval()
-    runtime = (
-        model,
-        proc,
-        b.base._resolve_qwen_vl_submodules(model),
-        {x: int(proc.tokenizer.encode(x, add_special_tokens=False)[-1]) for x in "AB"},
-    )
-
-    def encode(vid):
-        encoded = b.encode_video(
-            [dict(frame_paths=data.paths(cache, vid))],
-            *runtime[:3],
-            vision_prompt="Describe this video.",
-        )
-        if int(encoded[1][0, 0]) != 256 or len(encoded[0]) % 256 or len(encoded[0]) < 50 * 256:
-            raise ValueError("Invalid visual grid")
-        return encoded
-
+    runtime, encode = load_runtime(path, cache)
     with torch.inference_mode():
         warm = encode(cohort[0]["video"])
         ev.answer(cohort[0]["items"][0]["question"], runtime, warm, np.arange(3500))

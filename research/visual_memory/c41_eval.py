@@ -13,7 +13,7 @@ def text_ids(proc,text,device):
     return torch.tensor([proc.tokenizer.encode(chat,add_special_tokens=False)],device=device)
 
 
-def answer(question,runtime,encoded,idx):
+def answer_inputs(question,runtime,encoded,idx):
     import torch
     model,proc,sub,_ = runtime
     feats,grid,seconds = encoded
@@ -37,6 +37,13 @@ def answer(question,runtime,encoded,idx):
         pos = np.tile(np.arange(ids.shape[1]),(3,1,1))
         emb = sub["embed_tokens"](ids)
     coords = torch.as_tensor(pos,device=feats.device,dtype=torch.long)
+    return emb,coords
+
+
+def answer(question,runtime,encoded,idx):
+    import torch
+    model,proc,sub,_ = runtime
+    emb,coords = answer_inputs(question,runtime,encoded,idx)
     stop = model.generation_config.eos_token_id
     stop = stop if isinstance(stop,list) else [stop]
     tokens, cache = [], None
