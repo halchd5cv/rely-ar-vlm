@@ -1,17 +1,4 @@
-"""C44: Length-bounded keyframe pooling + prompt-deconfounded salience selection.
-
-Mathematical formulation (zero extra VLM forward passes over C43):
-1. Bounded adjacent merging (`bounded_medoids`, max segment length L=8):
-   Prevent static background shots from absorbing >8 consecutive grids and
-   starving brief evidence segments from the 64-representative candidate pool.
-2. Prompt-deconfounded salience (causal subtraction of generic prompt prior):
-       Delta_s(t) = s(t | q) - alpha * s(t | blind)
-   In C43's 128 questions, Pearson corr(s_q, s_blind) has mean=0.8859, median=0.9136.
-   Subtracting the shared blind-prompt score suppresses generic visual/position bias
-   and isolates question-specific temporal relevance before anchor/partner selection.
-3. Selective exclusivity gating (inherited from C43):
-       d(a, j) = cos(a, j) - max_{b in A, b != a} cos(b, j) > 0
-"""
+"""C44: generic prompt subtraction. Correlation does not establish causation."""
 import numpy as np
 from research.visual_memory import c39_links, c43_design
 

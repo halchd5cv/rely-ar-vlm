@@ -151,7 +151,7 @@ def inherit_review(blind: dict, prior_review_path: Path) -> tuple[dict, int]:
     merged = {}
     reused = 0
     for k, v in blind.items():
-        if k in prior and prior[k]["question"] == v["question"] and prior[k]["response"] == v["response"]:
+        if k in prior and all(prior[k][field] == v[field] for field in ("question", "reference", "response")):
             vd = prior[k].get("verdict")
             merged[k] = dict(v, verdict=vd if vd in (0, 1, None) else None)
             if vd in (0, 1):

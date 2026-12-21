@@ -1,20 +1,4 @@
-"""C45: TDE partial counterfactual deconfounding on original medoids (zero extra forwards).
-
-Motivation from C44 official manual blind review (128 questions, 628 unique responses):
-- Full subtraction (alpha=1.0) + bounded medoids (cap8) strongly purified dual-window hits:
-  both=1 conditional accuracy jumped from 39.39% (c43_ours) / 30.77% (query_single)
-  to 55.88% (cap8_deconf_ours).
-- However, alpha=1.0 over-subtracted generic visual/context priors on missed questions
-  (both=0 dropped from 33.33% to 25.27%), and cap8 disrupted the original medoid pool.
-
-Formulation (TDE-style partial counterfactual subtraction, keeping c39_links.medoids):
-    Delta_s_alpha(t) = s(t | q) - alpha * s(t | blind),   alpha in {0.50, 0.65}
-Offline replay on C44 saved plans (128 items) showed:
-- alpha=0.50: single=32, pair=36, ours=38 (lost=3), matched=32, J(c43_ok)=0.789
-- alpha=0.65: single=28, pair=37, ours=38 (lost=1), matched=31, J(c43_ok)=0.708
-Both outperform alpha=0.00 (ours=34) and alpha=1.00 (ours=34, matched=34) on ours-vs-matched
-dual-window separation while keeping >70% overlap with C43's strong both=0 fallback.
-"""
+"""C45: generic prompt subtraction. Correlation does not establish causation."""
 import numpy as np
 from research.visual_memory import c39_links, c44_design
 

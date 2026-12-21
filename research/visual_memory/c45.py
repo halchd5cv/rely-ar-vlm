@@ -155,13 +155,13 @@ def inherit_review(blind: dict, prior_review_paths) -> tuple[dict, int]:
     merged = {}
     reused = 0
     for k, v in blind.items():
-        vd = None
-        for prior in priors:
-            if k in prior and prior[k]["question"] == v["question"] and prior[k]["response"] == v["response"]:
-                cand = prior[k].get("verdict")
-                if cand in (0, 1):
-                    vd = cand
-                    break
+        votes = {
+            p[k]["verdict"] for p in priors
+            if k in p and p[k].get("verdict") in (0, 1)
+            and all(p[k][field] == v[field] for field in ("question", "reference", "response"))
+        }
+        # Conflicts require a fresh review, independent of file order.
+        vd = votes.pop() if len(votes) == 1 else None
         merged[k] = dict(v, verdict=vd)
         if vd in (0, 1):
             reused += 1

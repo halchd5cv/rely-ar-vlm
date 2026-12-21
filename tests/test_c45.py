@@ -56,7 +56,7 @@ class TestC45ReviewAndGate(unittest.TestCase):
         prior2 = {
             "a": dict(question="Q1", reference="R1", response="A1", verdict=0),
             "b": dict(question="Q2", reference="R2", response="A2", verdict=0),
-            "c": dict(question="Q3", reference="R3", response="A3_old", verdict=1),
+            "c": dict(question="Q3", reference="changed", response="A3_new", verdict=1),
         }
         paths = []
         try:
@@ -68,10 +68,10 @@ class TestC45ReviewAndGate(unittest.TestCase):
         finally:
             for p in paths:
                 p.unlink(missing_ok=True)
-        self.assertEqual(reused, 2)
-        self.assertEqual(merged["a"]["verdict"], 1)  # kept from prior1
+        self.assertEqual(reused, 1)
+        self.assertIsNone(merged["a"]["verdict"])  # conflict
         self.assertEqual(merged["b"]["verdict"], 0)  # filled from prior2
-        self.assertIsNone(merged["c"]["verdict"])    # response mismatch
+        self.assertIsNone(merged["c"]["verdict"])    # reference mismatch
 
     def test_strict_development_pass_gate(self):
         rows = []
