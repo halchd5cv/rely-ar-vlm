@@ -10,14 +10,14 @@ from research.visual_memory.c42 import SPLIT, b, checkpoint, ev, fingerprint, va
 REFERENCES = json.loads(Path(__file__).with_name("c46_reference.json").read_bytes())
 
 
-def check_reference(vid, scores):
-    for field, expected in REFERENCES[vid].items():
+def check_reference(vid, scores, design=design, references=REFERENCES):
+    for field, expected in references[vid].items():
         values = [[scores[q][arm][field] for arm in design.BASE] for q in sorted(scores)]
         if b.digest(json.dumps(values).encode()) != expected:
-            raise ValueError(f"C45 drift in {field} for {vid}. Check GPU, model and runtime.")
+            raise ValueError(f"C{design.SEED-1} drift in {field} for {vid}. Check GPU, model and runtime.")
 
 
-def compare(entry, runtime, encode):
+def compare(entry, runtime, encode, design=design, references=REFERENCES):
     import torch
     vid = entry["video"]
     encoded, encoding = c45.timed(lambda: encode(vid))
@@ -34,13 +34,13 @@ def compare(entry, runtime, encode):
         results[q], generation = c45.score_masks(row, runtime, encoded, masks)
         profiles[q] = dict(query=prefill, selection_all=selection, generation=generation)
         print(q, flush=True)
-    check_reference(vid, results)
-    print("C45 references verified", vid, flush=True)
+    check_reference(vid, results, design, references)
+    print(f"C{design.SEED-1} references verified", vid, flush=True)
     return dict(plan=plan, scores=results, traces=traces,
                 timing=dict(encoding=encoding, shared=shared, transfer=transfer, items=profiles))
 
 
-def summarize(rows, manual=False):
+def summarize(rows, manual=False, design=design):
     common = [r for r in rows if None not in r["correct"].values()]
     accuracy = {}
     for arm in design.ARMS:
@@ -50,17 +50,17 @@ def summarize(rows, manual=False):
                              accuracy=labels.count(1)/n if n else None,
                              common=sum(r["correct"][arm] for r in common)/len(common) if common else None)
     videos, idx = np.unique([r["video"] for r in rows], return_inverse=True)
-    draws = np.random.default_rng(46).integers(len(videos), size=(10000, len(videos)))
+    draws = np.random.default_rng(design.SEED).integers(len(videos), size=(10000, len(videos)))
     denom = np.bincount(idx)[draws].sum(axis=1)
-    tables = c45._pairwise(rows, "local", design.ARMS, idx, draws, denom)
+    tables = c45._pairwise(rows, design.PRIMARY, design.ARMS, idx, draws, denom)
     passed = all(t["lower"]["ci95"][0] > 0 and t["lower"]["delta"] > 0
                  for arm, t in tables.items() if arm != "full")
-    return dict(primary="local", n=len(rows), common_n=len(common), accuracy=accuracy,
-                order=["correct", "wrong"], baseline_to_local=tables,
+    return dict(primary=design.PRIMARY, n=len(rows), common_n=len(common), accuracy=accuracy,
+                order=["correct", "wrong"], **{"baseline_to_"+design.PRIMARY: tables},
                 development_pass=passed if manual else None, records=rows)
 
 
-def audit(out):
+def audit(out, design=design, references=REFERENCES):
     meta = json.loads((out/"run.json").read_bytes())
     if meta["split"] != SPLIT:
         raise ValueError("Split changed")
@@ -71,13 +71,13 @@ def audit(out):
         case = checkpoint(out, "case_"+vid)
         if set(case["scores"]) != set(SPLIT[vid]["ids"]) or set(case["traces"]) != set(case["scores"]):
             raise ValueError("Question mismatch")
-        check_reference(vid, case["scores"])
+        check_reference(vid, case["scores"], design, references)
         plan = case["plan"]
         width = len(plan["priority"])//256
         for row in entry["items"]:
             q = row["id"]
             scores = case["scores"][q]
-            masks, grids, _ = design.masks(plan, q, trace=case["traces"][q])
+            masks, grids, trace = design.masks(plan, q, trace=case["traces"][q])
             if set(scores) != set(design.ARMS):
                 raise ValueError("Arm mismatch")
             review_ids, seen = {}, {}
@@ -93,14 +93,16 @@ def audit(out):
             records.append(dict(id=q, video=vid, review_ids=review_ids,
                 both_enhanced=all(any(i <= t <= j for t in grids) for i,j in row["windows"]),
                 core_counts=[len(np.intersect1d(plan["core"], r)) for r in regions],
-                replaced=len(np.setdiff1d(masks["local"], masks["tde65_single"])),
-                control_difference=len(np.setdiff1d(masks["local"], masks["local_control"])),
+                replaced=len(np.setdiff1d(masks[design.PRIMARY], masks["tde65_single"])),
+                control_difference=len(np.setdiff1d(masks[design.PRIMARY], masks[design.CONTROL])),
                 correct={k: ev.verdict(s) for k,s in scores.items()}))
-    return summarize(records), dict(sorted(review.items()))
+            if "counts" in trace:
+                records[-1]["grid_swaps"] = trace["counts"]
+    return summarize(records, design=design), dict(sorted(review.items()))
 
 
-def reviewed(out, path):
-    auto, blind = audit(out)
+def reviewed(out, path, design=design, references=REFERENCES):
+    auto, blind = audit(out, design, references)
     labels = json.loads(path.read_bytes())
     if set(labels) != set(blind):
         raise ValueError("Review set mismatch")
@@ -109,7 +111,7 @@ def reviewed(out, path):
             raise ValueError("Invalid review")
     for row in auto["records"]:
         row["correct"] = {arm: labels[k]["verdict"] for arm,k in row["review_ids"].items()}
-    return summarize(auto["records"], manual=True)
+    return summarize(auto["records"], manual=True, design=design)
 
 
 if __name__ == "__main__":

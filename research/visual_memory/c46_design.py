@@ -4,6 +4,7 @@ from research.visual_memory import c45_design
 
 BASE = ("full", "stc", "query_single", "c43_ours", "tde65_single", "tde65_ours", "tde65_matched")
 ARMS = (*BASE, "local_control", "local")
+PRIMARY, CONTROL, SEED = "local", "local_control", 46
 
 
 def peers(sim, grids):
