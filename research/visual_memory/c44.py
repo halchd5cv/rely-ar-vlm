@@ -1,4 +1,4 @@
-"""C44 evaluation, reference drift checks, blind-review inheritance & strict audit."""
+"""C44 evaluation, blind-review inheritance and audit."""
 import json
 import os
 import sys
@@ -9,7 +9,7 @@ import numpy as np
 from research.visual_memory import c41, c43, c44_design as design
 from research.visual_memory.c42 import SPLIT, b, checkpoint, data, ev, fingerprint, validate
 
-# C43/C42 first-video reference check on shared baseline arms (zero drift guarantee).
+# Historical arm names alone do not guarantee agreement across runs.
 REF_MAP = {
     "full": "full",
     "stc": "stc",

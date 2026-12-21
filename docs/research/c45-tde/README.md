@@ -4,7 +4,6 @@
 
 ## 方法与离线回放
 
-
 保持总预算 `3500`、核心 `2220` STC token、每格 `40` token、原 `c39_links.medoids` 及 `Qwen2.5-VL-7B` 协议不变，仅调整显著性打分：
 
 $$\Delta s_\alpha(t) = s(t \mid q) - \alpha \cdot s(t \mid \text{blind}), \quad \alpha \in \{0.50, 0.65\}$$
@@ -22,7 +21,7 @@ $$\Delta s_\alpha(t) = s(t \mid q) - \alpha \cdot s(t \mid \text{blind}), \quad 
 
 > 在 `α = 0.50` 和 `α = 0.65` 下，`ours` 均达到离线双段命中峰值 **`38/128`**，且相对同量级 `matched` 分别拉开 **`+6`** 与 **`+7`** 题差距，同时保持 `0.71–0.79` 的 C43 正确题重叠度。
 
-## 三、实验臂（11 个）与多源盲审继承
+## 实验臂（11 个）与多源盲审继承
 
 - **参照臂（4 个）**：`full`、`stc`、`query_single`、`c43_ours`。
 - **主候选 `α = 0.50`（4 个）**：`tde50_single`、`tde50_pair`、`tde50_ours`、`tde50_matched`。
@@ -30,7 +29,7 @@ $$\Delta s_\alpha(t) = s(t \mid q) - \alpha \cdot s(t \mid \text{blind}), \quad 
 - **主门禁（`development_pass`）**：`tde50_ours` 相对 `tde50_single` 丢失 `< 6` 题，且相对所有非 `full` 基线（排除另一候选 `tde65_ours`）的最坏未决下界点估计与 95% CI 下界均严格 `> 0`；同时在 `secondary_comparisons` 中输出 `tde65_ours` 的完整 bootstrap 区间。
 - **多源人工盲审继承**：`--prefill` 支持一次传入 C43 + C44 两份 `blind_review_done.json`，仅需新审新增回答。
 
-## 四、运行与复核命令
+## 运行与复核命令
 
 ```bash
 # AutoDL 云端运行
@@ -48,7 +47,7 @@ python -B -m research.visual_memory.c45 <解包目录> --prefill \
 python -B -m research.visual_memory.c45 <解包目录> --review <终审JSON路径>
 ```
 
-## 五、C45 复核结果与限制
+## C45 复核结果与限制
 
 128 题，37 视频。571 条回答中继承 446 条，新增 125 条有预填判定，22 条与预填不同，3 条未决。不能据此宣称所有条目都经过独立人工复核。历史判分仅在题目、参考答案和回答一致且已判标签无冲突时继承。
 

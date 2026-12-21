@@ -11,6 +11,20 @@ from research.visual_memory.c42 import SPLIT, b, checkpoint, data, ev, fingerpri
 timed = c44.timed
 
 
+def score_masks(row, runtime, encoded, masks):
+    scores, cache, generation = {}, {}, {}
+    for arm, idx in masks.items():
+        h = fingerprint(idx)
+        if h not in cache:
+            response, generation[arm] = timed(lambda: ev.answer(row["question"], runtime, encoded, idx))
+            scores[arm] = dict(ev.grade(row, response, runtime), mask=h)
+            cache[h] = arm
+        else:
+            scores[arm] = scores[cache[h]]
+            generation[arm] = dict(reused=cache[h])
+    return scores, generation
+
+
 def compare(entry, runtime, encode):
     vid = entry["video"]
     encoded, encoding = timed(lambda: encode(vid))
@@ -22,16 +36,7 @@ def compare(entry, runtime, encode):
         relevance, prefill = timed(lambda: ev.pilot.relevance(row["question"], runtime, *encoded, stc))
         plan["salience"][q] = relevance.tolist()
         (masks, _), selection = timed(lambda: design.masks(plan, q))
-        scores, cache, generation = {}, {}, {}
-        for arm, idx in masks.items():
-            h = fingerprint(idx)
-            if h not in cache:
-                response, generation[arm] = timed(lambda: ev.answer(row["question"], runtime, encoded, idx))
-                scores[arm] = dict(ev.grade(row, response, runtime), mask=h)
-                cache[h] = arm
-            else:
-                scores[arm] = scores[cache[h]]
-                generation[arm] = dict(reused=cache[h])
+        scores, generation = score_masks(row, runtime, encoded, masks)
         profiles[q] = dict(query=prefill, selection_all=selection, generation=generation)
         results[q] = scores
         print(q, flush=True)
@@ -225,7 +230,7 @@ def reviewed(out: Path, path: Path):
     return summarize(auto["records"], manual=True)
 
 
-def run(out: Path):
+def run(out: Path, compare_fn=compare, audit_fn=audit, commit_var="C45_COMMIT"):
     import torch
     import transformers
     from transformers import AutoModelForImageTextToText, AutoProcessor
@@ -246,7 +251,7 @@ def run(out: Path):
         transformers=transformers.__version__,
         numpy=np.__version__,
         model=path,
-        commit=os.environ["C45_COMMIT"],
+        commit=os.environ[commit_var],
         split=SPLIT,
         code={p.name: b.digest(p.read_bytes()) for p in Path(__file__).parent.glob("*.py")},
     )
@@ -284,11 +289,11 @@ def run(out: Path):
         for i, entry in enumerate(cohort, 1):
             vid = entry["video"]
             print(i, len(cohort), vid, flush=True)
-            checkpoint(out, "case_" + vid, lambda: compare(entry, runtime, encode))
-    summary, review = audit(out)
+            checkpoint(out, "case_" + vid, lambda: compare_fn(entry, runtime, encode))
+    summary, review = audit_fn(out)
     b.save(out / "summary.json", summary)
     b.save(out / "blind_review.json", review)
-    print(summary["groups"]["all"], summary["evidence"], flush=True)
+    return summary
 
 
 if __name__ == "__main__":
@@ -307,6 +312,7 @@ if __name__ == "__main__":
         b.save(dst, merged)
         print(f"Prefilled {reused}/{len(merged)} items -> {dst}")
     elif len(sys.argv) == 2:
-        run(out)
+        summary = run(out)
+        print(summary["groups"]["all"], summary["evidence"], flush=True)
     else:
         raise ValueError("Unknown arguments")
