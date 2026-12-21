@@ -1,6 +1,6 @@
 # C49 学习跨片段视觉 token 的替换价值
 
-运行 `bash scripts/run_c49_autodl.sh`。沿用 C48 的 Qwen2.5-VL-7B 环境、512 帧输入和 T33 位置编码。首次按 LoVR 分卷顺序流式读取，缓存抽帧至 DATA_ROOT/c49_lovr。完整清单写入前重启会重新读取压缩流，已完整的视频免解码。按视频保存训练和验证进度。
+先运行 `bash scripts/run_c49_autodl.sh --prepare`，看到 C49 DATA READY 后在同一数据盘运行 `bash scripts/run_c49_autodl.sh`。沿用 C48 的 Qwen2.5-VL-7B 环境、512 帧输入和 T33 位置编码。默认并发读取 4 段，按原顺序解压，LOVR_WORKERS 可设为 1 至 8。缓存位于 DATA_ROOT/c49_lovr。出现 LoVR checkpoint 后重启可从最近的解压断点重放至对应归档成员，需保留整个缓存目录。按视频保存训练和验证进度。
 
 ## 固定协议
 

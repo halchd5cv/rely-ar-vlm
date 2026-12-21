@@ -95,14 +95,21 @@ def audit(out):
     return c46.audit_cases(out, held, frozen(out, train), None)
 
 
+def prepare():
+    from research.visual_memory.c49_stream import Reader
+    cache = Path(os.getenv("DATA_ROOT", "/root/autodl-tmp/datasets"))/"c49_lovr"
+    cohort = data.prepare(cache, exclude=SPLIT, blocks=2, parts=PARTS, reader=Reader)
+    raw = (cache/"qa.json").read_bytes()
+    train, held = split(cohort, raw)
+    print("C49 DATA READY", len(train), len(held), "videos", flush=True)
+    return cache, cohort, raw, train, held
+
+
 def run(out):
     import torch
     import transformers
     gpu = torch.cuda.get_device_name()
-    cache = Path(os.getenv("DATA_ROOT", "/root/autodl-tmp/datasets"))/"c49_lovr"
-    cohort = data.prepare(cache, exclude=SPLIT, blocks=2, parts=PARTS)
-    raw = (cache/"qa.json").read_bytes()
-    train, held = split(cohort, raw)
+    cache, cohort, raw, train, held = prepare()
     torch.use_deterministic_algorithms(True)
     torch.manual_seed(42)
     path = os.getenv("MODEL_PATH", "/root/autodl-tmp/hf_cache/Qwen2.5-VL-7B-Instruct")
@@ -135,7 +142,9 @@ def run(out):
 
 if __name__ == "__main__":
     out = Path(sys.argv[1])
-    if sys.argv[2:] == ["--audit"]:
+    if sys.argv[1:] == ["--prepare"]:
+        prepare()
+    elif sys.argv[2:] == ["--audit"]:
         for name, value in zip(("summary", "blind_review"), audit(out)):
             if value != json.loads((out/(name+".json")).read_bytes()):
                 raise ValueError("Audit mismatch "+name)

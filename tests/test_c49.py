@@ -7,6 +7,46 @@ from research.visual_memory import c49 as m, c49_design as d
 
 
 class TestLearned(unittest.TestCase):
+    def test_resume_tar_across_parts(self):
+        import tarfile
+        import tempfile
+        from pathlib import Path
+        from research.visual_memory import c49_stream as stream
+
+        payload = np.random.default_rng(49).bytes(1000000)
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode="w:gz", compresslevel=6) as archive:
+            for i in range(23):
+                info = tarfile.TarInfo(str(i))
+                info.size = len(payload)
+                archive.addfile(info, io.BytesIO(payload))
+        raw = buf.getvalue()
+        chunks = {"a":raw[:17000000], "b":raw[17000000:]}
+        parts = [(k,len(v)) for k,v in chunks.items()]
+
+        def fetch(path, size, start, length):
+            return chunks[path][start:start+length]
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(stream,"fetch",side_effect=fetch):
+            for attempt in range(2):
+                reader = stream.Reader(parts, Path(tmp))
+                seen = reader.state.get("seen", {}).get("v", [])
+                if attempt:
+                    self.assertGreater(reader.initial, 0)
+                    self.assertGreater(len(seen), 0)
+                try:
+                    with tarfile.open(fileobj=reader,mode="r|",bufsize=stream.MIB) as archive:
+                        for member in archive:
+                            reader.save(member, [], {"v":seen})
+                            if not attempt and reader.path.exists():
+                                break
+                            self.assertEqual(int(member.name),len(seen))
+                            self.assertEqual(archive.extractfile(member).read(),payload)
+                            seen.append(int(member.name))
+                finally:
+                    reader.close()
+            self.assertEqual(seen,list(range(23)))
+
     def test_target_alignment(self):
         try:
             import torch

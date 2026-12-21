@@ -119,7 +119,7 @@ def paths(cache,vid):
     return [str(cache/vid/f"frame_{j:03d}.jpg") for j in range(512)]
 
 
-def prepare(cache, *, exclude=(), blocks=1, parts=None):
+def prepare(cache, *, exclude=(), blocks=1, parts=None, reader=None):
     target = blocks*TARGET
     cache.mkdir(parents=True,exist_ok=True)
     raw = source.reserve.fetch(QA,cache/"qa.json",5162640,SHA).read_bytes()
@@ -134,11 +134,19 @@ def prepare(cache, *, exclude=(), blocks=1, parts=None):
             if source.data.frame_digest(paths(cache,vid)) != entry["frames"]:
                 raise ValueError("Cached frames changed "+vid)
         return cohort
-    stream = Stream(parts)
-    cohort, seen, total = [], {}, 0
+    stream = reader(parts,cache) if reader else Stream(parts)
+    state = stream.state if reader else {}
+    cohort = state.get("cohort", [])
+    seen = {vid:set(ids) for vid,ids in state.get("seen", {}).items()}
+    total = sum(len(entry["items"]) for entry in cohort)
     try:
-        with tarfile.open(fileobj=stream,mode="r|gz",bufsize=1024**2) as archive:
+        for entry in cohort:
+            if source.data.frame_digest(paths(cache,entry["video"])) != entry["frames"]:
+                raise ValueError("Cached frames changed "+entry["video"])
+        with tarfile.open(fileobj=stream,mode="r|" if reader else "r|gz",bufsize=1024**2) as archive:
             for member in archive:
+                if reader:
+                    stream.save(member,cohort,seen)
                 if not member.isfile():
                     continue
                 m = re.fullmatch(r"long_video_clip/([A-Za-z0-9_-]+)/\1-Scene-(\d{3})\.mp4",member.name)

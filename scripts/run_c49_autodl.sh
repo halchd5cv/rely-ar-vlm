@@ -15,7 +15,11 @@ tag=${C49_COMMIT:0:12}
 name="c49_learned_$tag"
 out="$root/$name"
 exec 9>"$root/$name.lock"
-flock -n 9 || exit 1
+flock -n 9 || { echo "C49 already running"; exit 1; }
+if [[ ${1:-} == --prepare ]]; then
+  python -u -m research.visual_memory.c49 --prepare
+  exit 0
+fi
 if [[ ! -f "$out.tar.gz" ]]; then
   df -h "$root"
   python -m unittest discover -s tests -p test_c49.py
