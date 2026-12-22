@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
+echo "ERROR: C54 is halted (reused 21-video test set / proxy inversion / no net gain over tde65_single)." >&2
+echo "Use C55 external validation instead: bash scripts/run_c55_autodl.sh" >&2
+exit 1
 cd "$(dirname "$0")/.."
 export CUBLAS_WORKSPACE_CONFIG=:4096:8 OPENBLAS_NUM_THREADS=1 PYTHONDONTWRITEBYTECODE=1
 C54_COMMIT=$(git rev-parse HEAD)

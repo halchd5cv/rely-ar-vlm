@@ -1,4 +1,11 @@
-"""C54: add within-question pairwise ranking to C53's regression objective."""
+"""DEPRECATED / HALTED — C54: add within-question pairwise ranking to C53's regression objective.
+
+Halted before cloud execution due to repeated reuse of the 21-video (68-question)
+held-out split, teacher logp / auto-grade proxy inversion against human blind review,
+and lack of net gain over zero-training ``tde65_single`` across C46-C53.
+Superseded by C55 external validation: ``research/visual_memory/c55.py``.
+Kept intact solely for reproducibility and auditability.
+"""
 import sys
 from pathlib import Path
 
