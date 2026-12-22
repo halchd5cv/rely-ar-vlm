@@ -10,6 +10,35 @@ from research.visual_memory.c42 import SPLIT, b, checkpoint, ev, fingerprint
 
 PARTS = [(data.LOVR, data.SIZE), (data.LOVR[:-2]+"ab", data.SIZE),
          (data.LOVR[:-2]+"ac", 31444963464)]
+PILOT_VIDEOS = 8
+
+
+def pilot_split(raw):
+    groups = data.candidates(raw)
+    videos = sorted(SPLIT, key=lambda vid: b.digest(("c49-pilot:"+vid).encode()))
+    cohort = [
+        dict(video=vid, frames=SPLIT[vid]["frames"],
+             items=[row for row in groups[vid] if row["id"] in SPLIT[vid]["ids"]][:2])
+        for vid in videos[:2*PILOT_VIDEOS]
+    ]
+    if (len(cohort) != 2*PILOT_VIDEOS or any(not e["items"] for e in cohort)
+            or len({e["frames"] for e in cohort}) != len(cohort)):
+        raise ValueError("Invalid C49 pilot split")
+    return cohort[:PILOT_VIDEOS], cohort[PILOT_VIDEOS:]
+
+
+def prepare_pilot():
+    default = Path(os.getenv("DATA_ROOT", "/root/autodl-tmp/datasets"))/"c41_d653521f5a6e"
+    cache = Path(os.getenv("C49_PILOT_CACHE", str(default)))
+    raw = (cache/"qa.json").read_bytes()
+    train, held = pilot_split(raw)
+    for entry in train+held:
+        vid = entry["video"]
+        if data.source.data.frame_digest(data.paths(cache,vid)) != entry["frames"]:
+            raise ValueError(f"Pilot frame digest mismatch: {cache/vid}")
+    print("C49 pilot cache verified", sum(len(e["items"]) for e in train),
+          "train questions,", sum(len(e["items"]) for e in held), "held questions", flush=True)
+    return cache, train+held, raw, train, held
 
 
 def split(cohort, raw):
@@ -91,8 +120,18 @@ def frozen(out, train, create=False):
 
 def audit(out):
     meta = json.loads((out/"run.json").read_bytes())
-    train, held = split(meta["cohort"], (out/"qa.json").read_bytes())
-    return c46.audit_cases(out, held, frozen(out, train), None)
+    raw = (out/"qa.json").read_bytes()
+    pilot = meta.get("mode") == "pilot"
+    if pilot:
+        train, held = pilot_split(raw)
+        if meta["cohort"] != train+held:
+            raise ValueError("Pilot cohort drift")
+    else:
+        train, held = split(meta["cohort"], raw)
+    summary, blind = c46.audit_cases(out, held, frozen(out, train), None)
+    if pilot:
+        summary["mode"] = "pilot"
+    return summary, blind
 
 
 def prepare():
@@ -105,11 +144,11 @@ def prepare():
     return cache, cohort, raw, train, held
 
 
-def run(out):
+def run(out, pilot=False):
     import torch
     import transformers
     gpu = torch.cuda.get_device_name()
-    cache, cohort, raw, train, held = prepare()
+    cache, cohort, raw, train, held = prepare_pilot() if pilot else prepare()
     torch.use_deterministic_algorithms(True)
     torch.manual_seed(42)
     path = os.getenv("MODEL_PATH", "/root/autodl-tmp/hf_cache/Qwen2.5-VL-7B-Instruct")
@@ -117,6 +156,8 @@ def run(out):
                 transformers=transformers.__version__, numpy=np.__version__, model=path,
                 commit=os.environ["C49_COMMIT"], train_videos=[e["video"] for e in train],
                 code={p.name: b.digest(p.read_bytes()) for p in Path(__file__).parent.glob("*.py")})
+    if pilot:
+        meta["mode"] = "pilot"
     out.mkdir(parents=True, exist_ok=True)
     config = out/"run.json"
     if (not config.exists() and any(out.iterdir())) or (config.exists() and json.loads(config.read_bytes()) != meta):
@@ -151,7 +192,7 @@ if __name__ == "__main__":
         print("C49 verified")
     elif len(sys.argv) == 4 and sys.argv[2] == "--review":
         b.save(out/"reviewed.json", c46.apply_review(*audit(out), Path(sys.argv[3]), design))
-    elif len(sys.argv) == 2:
-        run(out)
+    elif sys.argv[2:] in ([], ["--pilot"]):
+        run(out, pilot=sys.argv[2:] == ["--pilot"])
     else:
         raise ValueError("Unknown arguments")

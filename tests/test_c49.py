@@ -7,6 +7,17 @@ from research.visual_memory import c49 as m, c49_design as d
 
 
 class TestLearned(unittest.TestCase):
+    def test_pilot_uses_frozen_questions_and_disjoint_videos(self):
+        split = {f"v{i}": {"frames": str(i), "ids": {f"q{i}": "other"}} for i in range(17)}
+        groups = {vid: [{"id":"excluded"}, {"id":next(iter(entry["ids"]))}]
+                  for vid, entry in split.items()}
+        with patch.object(m, "SPLIT", split), patch.object(m.data, "candidates", return_value=groups):
+            train, held = m.pilot_split(b"")
+            self.assertEqual((len(train),len(held)), (8,8))
+            self.assertEqual(len({entry["video"] for entry in train+held}), 16)
+            self.assertTrue(all(entry["items"][0]["id"] != "excluded" for entry in train+held))
+            self.assertEqual(m.pilot_split(b""), (train, held))
+
     def test_resume_tar_across_parts(self):
         import tarfile
         import tempfile

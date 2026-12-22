@@ -1,5 +1,11 @@
 # C49 学习跨片段视觉 token 的替换价值
 
+## 旧缓存试跑
+
+运行 `bash scripts/run_c49_autodl.sh --pilot`。试跑校验旧 C41 帧摘要并只读取缓存。默认路径为 `DATA_ROOT/c41_d653521f5a6e`，也可用 `C49_PILOT_CACHE` 指向已有缓存。按视频 ID 的固定哈希顺序分配训练与留出视频各 8 个，每个视频最多取 2 道原题。使用相同的训练目标、基线和审计，输出到 `c49_pilot_<commit>`。这些视频曾参与 C41–C48 研究，结果仅用于开发验证。
+
+正式评测候选为 [TempCore](https://huggingface.co/datasets/HJ-AILAB/TempCore) 的 MLVU 子集。获授权后可按标注行的 `video_path` 下载单个视频，并用发布的 SHA256SUMS 校验。利用题型及帧敏感性分数初筛，另行标注证据区间，核对两处证据的必要性和与旧视频的重叠。按原视频划分训练与留出集，固定清单后重新运行全部基线。正式评测需另建数据适配流程。
+
 先运行 `bash scripts/run_c49_autodl.sh --prepare`，看到 C49 DATA READY 后在同一数据盘运行 `bash scripts/run_c49_autodl.sh`。沿用 C48 的 Qwen2.5-VL-7B 环境、512 帧输入和 T33 位置编码。默认并发读取 4 段，按原顺序解压，LOVR_WORKERS 可设为 1 至 8。缓存位于 DATA_ROOT/c49_lovr。出现 LoVR checkpoint 后重启可从最近的解压断点重放至对应归档成员，需保留整个缓存目录。按视频保存训练和验证进度。
 
 ## 固定协议
