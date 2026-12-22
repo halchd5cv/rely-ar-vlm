@@ -4,9 +4,9 @@ import csv
 import hashlib
 import json
 import os
+import subprocess
 import sys
 import time
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -51,6 +51,44 @@ def _save_json(path: Path, payload) -> None:
     tmp = path.with_suffix(path.suffix + ".tmp")
     tmp.write_text(json.dumps(payload, indent=2), encoding="utf-8")
     tmp.replace(path)
+
+
+def _purge_c55_mp4(cache: Path, vid: str) -> None:
+    """Delete only C55's own cached .mp4 / .mp4.part inside c55_sources."""
+    for suffix in (".mp4", ".mp4.part"):
+        (cache / f"{vid}{suffix}").unlink(missing_ok=True)
+
+
+def _extract_512(video_path: Path, folder: Path) -> None:
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import sys; from pathlib import Path; "
+            "from research.visual_memory.prepare_videomme import extract_uniform_frames; "
+            "extract_uniform_frames(Path(sys.argv[1]), Path(sys.argv[2]), 512, 280)",
+            str(video_path),
+            str(folder),
+        ],
+        check=True,
+        timeout=1200,
+    )
+
+
+def _ensure_frames_and_purge_mp4(vid: str, folder: Path, cache: Path, recover_fn, extract_fn) -> list[str]:
+    """Extract 512 frames if missing, never re-download completed frames, and delete c55_sources/{vid}.mp4 immediately."""
+    frames = [str(folder / "f512_s280" / f"frame_{i:03d}.jpg") for i in range(512)]
+    if all(Path(fp).is_file() for fp in frames):
+        _purge_c55_mp4(cache, vid)
+        return frames
+    video_path = recover_fn(vid)
+    try:
+        extract_fn(video_path, folder)
+    except (ValueError, OSError, subprocess.SubprocessError):
+        _purge_c55_mp4(cache, vid)
+        raise
+    _purge_c55_mp4(cache, vid)
+    return frames
 
 
 def prepare_unseen(data_dir: Path, manifest: Path, out: Path, n_videos: int = 32):
@@ -103,54 +141,58 @@ def prepare_unseen(data_dir: Path, manifest: Path, out: Path, n_videos: int = 32
             return candidates[v]
         return res32.fetch(f"yanlaiy/VideoMME/resolve/{res32.REVISION}/{v}.mp4", cache / (v + ".mp4"), size, sha)
 
-    import subprocess
     frames_root = data_dir / "c55_frames"
     frames_root.mkdir(parents=True, exist_ok=True)
     selected = {}
     rejected = {}
-    remaining = list(allowed)
-    with ThreadPoolExecutor(max_workers=4) as executor:
-        while remaining and len(selected) < n_videos:
-            batch = remaining[: n_videos - len(selected)]
-            remaining = remaining[len(batch) :]
-            for v, video_path in zip(batch, executor.map(recover, batch)):
-                if len(metadata[v]) != 3:
-                    rejected[v] = "metadata"
-                    continue
-                folder = frames_root / v
-                frames = [str(folder / "f512_s280" / f"frame_{i:03d}.jpg") for i in range(512)]
-                try:
-                    if not all(Path(fp).is_file() for fp in frames):
-                        subprocess.run(
-                            [
-                                sys.executable,
-                                "-c",
-                                "import sys; from pathlib import Path; "
-                                "from research.visual_memory.prepare_videomme import extract_uniform_frames; "
-                                "extract_uniform_frames(Path(sys.argv[1]), Path(sys.argv[2]), 512, 280)",
-                                str(video_path),
-                                str(folder),
-                            ],
-                            check=True,
-                            timeout=1200,
-                        )
-                    items = prep.validate_manifest_items(
-                        [prep.normalize_videomme_row(r, frames) for r in metadata[v]],
-                        require_frames=True,
-                    )
-                    items.sort(key=lambda item: item["question_id"])
-                    thumb = data31.fingerprint(frames)
-                    if len(np.unique(thumb, axis=0)) < 16 or any(np.abs(thumb - ref).mean() < 3 for ref in known):
-                        rejected[v] = "duplicate-or-static"
-                        continue
-                    known.append(thumb)
-                except (ValueError, OSError, subprocess.SubprocessError) as exc:
-                    rejected[v] = f"decode:{type(exc).__name__}"
-                    continue
-                selected[v] = items
-                print(f"Prepared {len(selected)}/{n_videos}: {v}", flush=True)
-            if rejected:
+
+    # Pre-drain any complete .mp4 files left in c55_sources by a prior interrupted run to free disk space.
+    for v in allowed:
+        if len(metadata[v]) != 3:
+            continue
+        cached_mp4 = cache / f"{v}.mp4"
+        if cached_mp4.is_file() and res32.matches(cached_mp4, *sources[v]):
+            print(f"Draining existing {cached_mp4.name} into 512 frames", flush=True)
+            try:
+                _ensure_frames_and_purge_mp4(v, frames_root / v, cache, lambda _vid, p=cached_mp4: p, _extract_512)
+            except (ValueError, OSError, subprocess.SubprocessError) as exc:
+                rejected[v] = f"decode:{type(exc).__name__}"
                 _save_json(out / "excluded.json", rejected)
+
+    # Sequential one-by-one download -> extract 512 frames -> immediate delete of c55_sources/{v}.mp4.
+    for v in allowed:
+        if len(selected) >= n_videos:
+            break
+        if v in rejected:
+            continue
+        if len(metadata[v]) != 3:
+            rejected[v] = "metadata"
+            _save_json(out / "excluded.json", rejected)
+            continue
+        try:
+            frames = _ensure_frames_and_purge_mp4(v, frames_root / v, cache, recover, _extract_512)
+            items = prep.validate_manifest_items(
+                [prep.normalize_videomme_row(r, frames) for r in metadata[v]],
+                require_frames=True,
+            )
+            items.sort(key=lambda item: item["question_id"])
+            thumb = data31.fingerprint(frames)
+            if len(np.unique(thumb, axis=0)) < 16 or any(np.abs(thumb - ref).mean() < 3 for ref in known):
+                rejected[v] = "duplicate-or-static"
+                _save_json(out / "excluded.json", rejected)
+                continue
+            known.append(thumb)
+        except (ValueError, OSError, subprocess.SubprocessError) as exc:
+            rejected[v] = f"decode:{type(exc).__name__}"
+            _save_json(out / "excluded.json", rejected)
+            continue
+        selected[v] = items
+        print(f"Prepared {len(selected)}/{n_videos}: {v}", flush=True)
+
+    # Clean up any leftover unused .mp4 / .mp4.part inside c55_sources (keep metadata.parquet).
+    for pattern in ("*.mp4", "*.mp4.part"):
+        for leftover in cache.glob(pattern):
+            leftover.unlink(missing_ok=True)
 
     if len(selected) != n_videos:
         raise RuntimeError(f"Only {len(selected)}/{n_videos} unseen videos passed validation")

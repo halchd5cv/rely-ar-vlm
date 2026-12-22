@@ -86,6 +86,49 @@ class TestC55(unittest.TestCase):
         self.assertEqual(summary["primary_vs"]["stc"]["ci95"], [1.0, 1.0])
         self.assertLess(summary["primary_vs"]["query_single"]["p_sign_flip"], 0.01)
 
+    def test_sequential_extract_deletes_c55_mp4_and_skips_redownload(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cache = root / "c55_sources"
+            cache.mkdir()
+            other = root / "other_sources"
+            other.mkdir()
+
+            def write_frames(_video_path, folder):
+                out = folder / "f512_s280"
+                out.mkdir(parents=True, exist_ok=True)
+                for i in range(512):
+                    (out / f"frame_{i:03d}.jpg").write_bytes(b"jpg")
+
+            # Case 1: video inside c55_sources is deleted right after extraction, and resume skips re-download.
+            mp4_1 = cache / "v01.mp4"
+            mp4_1.write_bytes(b"video")
+            part_1 = cache / "v01.mp4.part"
+            part_1.write_bytes(b"partial")
+            calls = []
+
+            def recover_1(vid):
+                calls.append(vid)
+                return mp4_1
+
+            frames_1 = c55._ensure_frames_and_purge_mp4("v01", root / "c55_frames" / "v01", cache, recover_1, write_frames)
+            self.assertEqual(calls, ["v01"])
+            self.assertEqual(len(frames_1), 512)
+            self.assertTrue(all(Path(p).is_file() for p in frames_1))
+            self.assertFalse(mp4_1.exists())
+            self.assertFalse(part_1.exists())
+
+            # Second call (resume): must NOT call recover again.
+            frames_1_again = c55._ensure_frames_and_purge_mp4("v01", root / "c55_frames" / "v01", cache, recover_1, write_frames)
+            self.assertEqual(calls, ["v01"])
+            self.assertEqual(frames_1_again, frames_1)
+
+            # Case 2: external video outside c55_sources is never deleted.
+            mp4_2 = other / "v02.mp4"
+            mp4_2.write_bytes(b"external")
+            c55._ensure_frames_and_purge_mp4("v02", root / "c55_frames" / "v02", cache, lambda _vid: mp4_2, write_frames)
+            self.assertTrue(mp4_2.exists())
+
 
 if __name__ == "__main__":
     unittest.main()
