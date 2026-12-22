@@ -20,7 +20,6 @@ from research.visual_memory import (
 )
 
 C32_AUDIT_CSV = Path(__file__).resolve().parents[2] / "docs/research/c32-reserve/audit.csv"
-DEFAULT_MANIFEST = Path(__file__).resolve().parents[2] / "research/results/baselines_2026/native_videos_long32_128f_v2/manifest.jsonl"
 
 
 def digest(payload: bytes) -> str:
@@ -119,40 +118,35 @@ def prepare_unseen(data_dir: Path, manifest: Path, out: Path, n_videos: int = 32
                     rejected[v] = "metadata"
                     continue
                 folder = frames_root / v
+                frames = [str(folder / "f512_s280" / f"frame_{i:03d}.jpg") for i in range(512)]
                 try:
-                    if not (folder.is_dir() and len(list(folder.glob("*.jpg"))) == 512):
+                    if not all(Path(fp).is_file() for fp in frames):
                         subprocess.run(
                             [
                                 sys.executable,
                                 "-c",
-                                "from research.visual_memory import prepare_videomme as p; "
-                                f"p._extract_frames_pyav({str(video_path)!r}, {str(folder)!r}, 512)",
+                                "import sys; from pathlib import Path; "
+                                "from research.visual_memory.prepare_videomme import extract_uniform_frames; "
+                                "extract_uniform_frames(Path(sys.argv[1]), Path(sys.argv[2]), 512, 280)",
+                                str(video_path),
+                                str(folder),
                             ],
                             check=True,
+                            timeout=1200,
                         )
-                    frame_paths = sorted(str(p) for p in folder.glob("*.jpg"))
-                    if len(frame_paths) != 512:
-                        raise ValueError("Expected 512 frames")
-                    thumb = data31.fingerprint(frame_paths)
-                    if any(np.mean(np.abs(thumb - ref)) < 2.0 for ref in known):
-                        rejected[v] = "duplicate_dev32"
+                    items = prep.validate_manifest_items(
+                        [prep.normalize_videomme_row(r, frames) for r in metadata[v]],
+                        require_frames=True,
+                    )
+                    items.sort(key=lambda item: item["question_id"])
+                    thumb = data31.fingerprint(frames)
+                    if len(np.unique(thumb, axis=0)) < 16 or any(np.abs(thumb - ref).mean() < 3 for ref in known):
+                        rejected[v] = "duplicate-or-static"
                         continue
                     known.append(thumb)
-                except Exception as exc:
+                except (ValueError, OSError, subprocess.SubprocessError) as exc:
                     rejected[v] = f"decode:{type(exc).__name__}"
                     continue
-                items = []
-                for row in metadata[v]:
-                    items.append(
-                        dict(
-                            video_id=v,
-                            question_id=str(row["question_id"]),
-                            question=str(row["question"]),
-                            options=list(row["options"]),
-                            answer=str(row["answer"]).strip().upper(),
-                            frame_paths=frame_paths,
-                        )
-                    )
                 selected[v] = items
                 print(f"Prepared {len(selected)}/{n_videos}: {v}", flush=True)
             if rejected:
@@ -448,7 +442,7 @@ def run(out: Path, n_videos: int = 32):
     from transformers import AutoModelForImageTextToText, AutoProcessor
 
     data_dir = Path(os.getenv("DATA_ROOT", "/root/autodl-tmp/datasets"))
-    manifest = Path(os.getenv("DEV32_MANIFEST", str(DEFAULT_MANIFEST)))
+    manifest = Path(os.getenv("MANIFEST_512F", str(data_dir / "videomme_unseen_long32_512f.jsonl")))
     out.mkdir(parents=True, exist_ok=True)
     selected, data_meta = prepare_unseen(data_dir, manifest, out, n_videos=n_videos)
 
