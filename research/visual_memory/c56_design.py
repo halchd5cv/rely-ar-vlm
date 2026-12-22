@@ -72,7 +72,7 @@ def foreground_plan(features: np.ndarray) -> tuple[list[float], list[list[float]
     return fg_priority.tolist(), fg_sim.tolist()
 
 
-def bilateral_choose(sim: np.ndarray, salience: np.ndarray, reps: np.ndarray) -> dict[str, list[int]]:
+def bilateral_choose(sim: np.ndarray, salience: np.ndarray, reps: np.ndarray, *, bridge=False) -> dict[str, list[int]]:
     """Select 32 keyframes using bilateral incumbent-protected exclusive-link gating."""
     sim = np.asarray(sim, dtype=float)
     salience = np.asarray(salience, dtype=float)
@@ -120,11 +120,15 @@ def bilateral_choose(sim: np.ndarray, salience: np.ndarray, reps: np.ndarray) ->
     kept = [s for s in single if s not in dropped]
 
     out_raw = [j for j in partners if j not in single]
-    return dict(
+    result = dict(
         single=anchors + single,
         ours=anchors + admitted + kept,
         matched=anchors + out_raw[:k] + kept,
     )
+    if bridge:
+        eligible = {j for _, j in out_excl}
+        result["bridge"] = anchors + [j for j in out_raw if j in eligible][:k] + kept
+    return result
 
 
 def masks(plan, qid: str) -> tuple[dict[str, np.ndarray], dict[str, list[int]]]:

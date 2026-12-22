@@ -98,7 +98,7 @@ def decode(data, directory, scene, count):
     start,stop = (scene-1)*256//count,scene*256//count
     total = 0
     for attempt in range(2):
-        with av.open(io.BytesIO(data)) as video:
+        with av.open(str(data) if isinstance(data, Path) else io.BytesIO(data)) as video:
             if not attempt:
                 total = video.streams.video[0].frames
             length = 2*(stop-start)

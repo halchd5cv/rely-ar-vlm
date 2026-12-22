@@ -211,8 +211,9 @@ def prepare_unseen(data_dir: Path, manifest: Path, out: Path, n_videos: int = 64
     )
 
 
-def evaluate_video(vid: str, items: list[dict], runtime):
-    """Evaluate all 8 C57 arms on a single 512-frame Video-MME video."""
+def evaluate_video(vid: str, items: list[dict], runtime, *, mask_fn=design.masks,
+                   assoc_arms=ASSOC_ARMS, letters=bm.LETTERS, make_prompts=None):
+    """Share encoding, selection and rotated MCQA scoring across C57 and C58."""
     import torch
 
     model, proc, sub, option_ids = runtime
@@ -270,24 +271,28 @@ def evaluate_video(vid: str, items: list[dict], runtime):
     for item in items:
         qid = str(item["question_id"])
         tq = now()
-        # Question text ONLY — never options, preventing option leakage into token selection.
-        s_q = pilot.relevance(item["question"], runtime, feats, grid, seconds, stc)
+        s_q = pilot.relevance(item.get("retrieval", item["question"]), runtime, feats, grid, seconds, stc)
         query_times[qid] = now() - tq
         plan["salience"][qid] = s_q.tolist()
 
-        masks, keys = design.masks(plan, qid)
+        masks, keys = mask_fn(plan, qid)
         key_map[qid] = keys
         base_fg = set(keys["fg_single"])
-        k_replaced[qid] = {arm: len(set(keys[arm]) - base_fg) for arm in ASSOC_ARMS}
+        k_replaced[qid] = {arm: len(set(keys[arm]) - base_fg) for arm in assoc_arms}
         mask_hashes[qid] = {arm: c55.mask_fingerprint(idx) for arm, idx in masks.items()}
 
         prompts = {}
-        for perm in bm.base.build_cyclic_option_permutations(item["options"], item["answer"]):
+        if make_prompts is None:
+            texts = {int(p["shift"]): bm.base.build_mcqa_prompt(item["question"], p["options"])
+                     for p in bm.base.build_cyclic_option_permutations(item["options"], item["answer"])}
+        else:
+            texts = make_prompts(item["question"], item["options"])
+        for shift, text in texts.items():
             ids = bm.base._build_prompt_ids_from_video_meta(
                 processor=proc,
                 tokenizer=proc.tokenizer,
                 video_tid=tid,
-                prompt_text=bm.base.build_mcqa_prompt(item["question"], perm["options"]),
+                prompt_text=text,
                 total_vis=n,
                 device=feats.device,
             )
@@ -301,7 +306,7 @@ def evaluate_video(vid: str, items: list[dict], runtime):
             ).cpu().numpy()
             vis = (ids[0] == tid).cpu().numpy()
             pos = bm.apply_teacher_positions(raw, vis, "T33")
-            prompts[int(perm["shift"])] = (ids, vis, pos)
+            prompts[shift] = (ids, vis, pos)
 
         unique_masks = {}
         for arm, idx in masks.items():
@@ -329,13 +334,13 @@ def evaluate_video(vid: str, items: list[dict], runtime):
                     compact_pos=False,
                     option_token_ids=option_ids,
                 )
-                vals = np.array([logits[k] for k in bm.LETTERS], dtype=float)
-                gt = (bm.LETTERS.index(item["answer"]) + shift) % 4
+                vals = np.array([logits[k] for k in letters], dtype=float)
+                gt = (letters.index(item["answer"]) + shift) % len(letters)
                 margin = float(vals[gt] - np.delete(vals, gt).max())
                 per_shift[shift] = dict(
                     logits=vals.tolist(),
                     margin=margin,
-                    pred=bm.LETTERS[(int(vals.argmax()) - shift) % 4],
+                    pred=letters[(int(vals.argmax()) - shift) % len(letters)],
                     correct=int(vals.argmax() == gt),
                     strict_correct=int(margin > 0),
                     lm_ms=lm_ms,
@@ -345,9 +350,9 @@ def evaluate_video(vid: str, items: list[dict], runtime):
             del bank
         prefill_times[qid] = now() - tp
 
-        for arm in design.ARMS:
+        for arm in masks:
             h = mask_hashes[qid][arm]
-            for shift in range(4):
+            for shift in range(len(letters)):
                 entry = cached[h][shift]
                 rows.append(
                     dict(
