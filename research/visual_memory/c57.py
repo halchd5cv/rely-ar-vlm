@@ -76,6 +76,17 @@ def _purge_c57_mp4(cache: Path, vid: str) -> None:
     c55._purge_c55_mp4(cache, vid)
 
 
+def _expected_grid_width(frame_path: str) -> int:
+    """Compute Qwen2.5-VL post-merge spatial token count per temporal grid (factor=28)."""
+    from PIL import Image
+
+    with Image.open(frame_path) as img:
+        w, h = img.size
+    h_bar = max(28, round(h / 28) * 28)
+    w_bar = max(28, round(w / 28) * 28)
+    return (h_bar // 28) * (w_bar // 28)
+
+
 def prepare_unseen(data_dir: Path, manifest: Path, out: Path, n_videos: int = 64):
     """Download/verify n_videos unseen Video-MME long videos into a dedicated c57_frames cache."""
     cache = data_dir / "c57_sources"
@@ -158,6 +169,12 @@ def prepare_unseen(data_dir: Path, manifest: Path, out: Path, n_videos: int = 64
             continue
         try:
             frames = c55._ensure_frames_and_purge_mp4(v, frames_root / v, cache, recover, c55._extract_512)
+            grid_w = _expected_grid_width(frames[0])
+            if grid_w < 50:
+                rejected[v] = f"narrow-grid:{grid_w}"
+                _save_json(out / "excluded.json", rejected)
+                print(f"Skipping {v}: expected grid width {grid_w} < 50", flush=True)
+                continue
             items = prep.validate_manifest_items(
                 [prep.normalize_videomme_row(r, frames) for r in metadata[v]],
                 require_frames=True,

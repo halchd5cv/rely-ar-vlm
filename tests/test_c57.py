@@ -77,6 +77,21 @@ class TestC57(unittest.TestCase):
         self.assertGreaterEqual(len(ids), 135)
         self.assertEqual(ids, ids_again)
 
+    def test_expected_grid_width_filters_narrow_aspect(self):
+        from PIL import Image
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cases = [
+                ("w16x9.jpg", (280, 157), 60),
+                ("h9x16.jpg", (157, 280), 60),
+                ("w21x9.jpg", (280, 117), 40),
+            ]
+            for name, size, expected in cases:
+                p = root / name
+                Image.new("RGB", size).save(p, format="JPEG")
+                self.assertEqual(c57._expected_grid_width(str(p)), expected, name)
+
     def test_summarize_holm_and_audit(self):
         cases = []
         for i in range(12):
