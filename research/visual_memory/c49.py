@@ -90,7 +90,7 @@ def teacher_masks(row, runtime, encoded, masks):
     return scores, timing
 
 
-def refit(out, train):
+def training_examples(out, train):
     examples = []
     for entry in train:
         case = checkpoint(out, "train_"+entry["video"])
@@ -106,7 +106,11 @@ def refit(out, train):
             if scores.keys() != masks.keys() or any(scores[k]["mask"] != fingerprint(v) for k,v in masks.items()):
                 raise ValueError("Training mask mismatch")
             examples.append((changes, [scores[k]["logp"] for k in masks]))
-    return design.fit(examples)
+    return examples
+
+
+def refit(out, train):
+    return design.fit(training_examples(out, train))
 
 
 def frozen(out, train, create=False):
