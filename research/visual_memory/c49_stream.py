@@ -2,9 +2,11 @@
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 import base64
+from email.utils import parsedate_to_datetime
 import hashlib
 import json
 import os
+from threading import Lock
 import time
 import zlib
 
@@ -12,6 +14,32 @@ import requests
 
 MIB = 1024**2
 CHUNK = 4*MIB
+_cooldown = Lock()
+_retry_at = 0.0
+
+
+def wait_for_range():
+    while True:
+        with _cooldown:
+            remaining = _retry_at-time.monotonic()
+        if remaining <= 0:
+            return
+        time.sleep(remaining)
+
+
+def rate_limited(header, attempt):
+    global _retry_at
+    try:
+        delay = int(header)
+    except (TypeError, ValueError):
+        try:
+            delay = parsedate_to_datetime(header).timestamp()-time.time()
+        except (TypeError, ValueError, OverflowError):
+            delay = 0
+    delay = max(delay, min(480, 30*2**attempt))
+    with _cooldown:
+        _retry_at = max(_retry_at, time.monotonic()+delay)
+    return delay
 
 
 def fetch(path, size, start, length):
@@ -19,9 +47,15 @@ def fetch(path, size, start, length):
     host = os.getenv("HF_ENDPOINT") or "https://hf-mirror.com"
     url = host.rstrip("/")+"/datasets/"+path
     for attempt in range(6):
+        wait_for_range()
         try:
             with requests.get(url, stream=True, timeout=(10,45), headers={
                     "Range": f"bytes={start}-{end}", "Accept-Encoding":"identity"}) as response:
+                if response.status_code == 429:
+                    delay = rate_limited(response.headers.get("Retry-After"), attempt)
+                    print(f"LoVR HTTP 429 at {start}, cooldown {delay:.0f}s", flush=True)
+                    if attempt < 5:
+                        continue
                 if response.status_code != 206 or response.headers.get("Content-Range") != f"bytes {start}-{end}/{size}":
                     raise IOError(f"Invalid range response {response.status_code}")
                 block = response.content
