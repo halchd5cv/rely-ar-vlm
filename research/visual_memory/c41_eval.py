@@ -41,13 +41,18 @@ def answer_inputs(question,runtime,encoded,idx):
 
 
 def answer(question,runtime,encoded,idx):
+    tokens = answer_tokens(question,runtime,encoded,idx,64)
+    return runtime[1].tokenizer.decode(tokens,skip_special_tokens=True).strip()
+
+
+def answer_tokens(question,runtime,encoded,idx,limit):
     import torch
     model,proc,sub,_ = runtime
     emb,coords = answer_inputs(question,runtime,encoded,idx)
     stop = model.generation_config.eos_token_id
     stop = stop if isinstance(stop,list) else [stop]
     tokens, cache = [], None
-    for _ in range(64):
+    for _ in range(limit):
         result = sub["language_model"](inputs_embeds=emb,position_ids=coords,
                                        past_key_values=cache,use_cache=True)
         nxt = sub["lm_head"](result.last_hidden_state[:,-1:]).argmax(-1)
@@ -60,7 +65,7 @@ def answer(question,runtime,encoded,idx):
             raise ValueError("Missing generation cache")
         emb = sub["embed_tokens"](nxt)
         coords = coords[:,:,-1:]+1
-    return proc.tokenizer.decode(tokens,skip_special_tokens=True).strip()
+    return tokens
 
 
 def grade(row,response,runtime):
