@@ -43,7 +43,7 @@ def examples(out, entry):
         yield x[changed], d[:,changed], np.array([scores[k]["logp"] for k in masks])
 
 
-def fit_mlp(rows):
+def fit_mlp(rows, pair_gradient=None):
     # u(x) = tanh(z W + b) v. Center both D and teacher log p within each
     # question to remove difficulty. Minimize mean squared error of D u vs y.
     x = np.vstack([r[0] for r in rows])
@@ -74,6 +74,9 @@ def fit_mlp(rows):
         h = np.tanh(z @ w + bias)
         pred = np.bincount(t, weights=s*(h @ v)[j], minlength=y.size).reshape(y.shape)
         error = pred-pred.mean(1, keepdims=True)-y
+        if pair_gradient is not None:
+            # Convert the mean pair loss gradient to the MSE convention below.
+            error += pair_gradient(pred, y) * (y.size/2)
         du = np.bincount(j, weights=s*error.ravel()[t], minlength=len(z)) * (2/y.size)
         dh = du[:,None]*v*(1-h*h)
         grads = (z.T @ dh, dh.sum(0), h.T @ du)
@@ -86,13 +89,13 @@ def fit_mlp(rows):
     return [a.tolist() for a in (mean, scale, w, bias, v*target_scale)]
 
 
-def fit(out, train):
+def fit(out, train, pair_gradient=None):
     groups = [list(examples(out, e)) for e in train]
     rows = [r for group in groups for r in group]
     linear = design.fit([(d @ x, y) for x,d,y in rows])["learned"]
-    models = [fit_mlp(rows)]
+    models = [fit_mlp(rows, pair_gradient)]
     for i in range(len(groups)):
-        models.append(fit_mlp([r for j, group in enumerate(groups) if i != j for r in group]))
+        models.append(fit_mlp([r for j, group in enumerate(groups) if i != j for r in group], pair_gradient))
     return dict(linear=linear, networks=models)
 
 
@@ -106,20 +109,25 @@ class Selector:
         self.linear = models["linear"]
         self.networks = [[np.asarray(a) for a in net] for net in models["networks"]]
 
+    def proposals(self, x, cap):
+        scores = np.column_stack([np.tanh((x-mu)/sd @ w + bias) @ v
+                                  for mu,sd,w,bias,v in self.networks])
+        low, high, k = design.order(scores[:, :1], cap, [1.])
+        # C52 jackknife gate on nonlinear pair gains, with one SE penalty.
+        gain = scores[high[:k]] - scores[low[:k]]
+        active = gain[:,0] > np.sqrt(gain.shape[1]-2)*gain[:,1:].std(axis=1)
+        return low[:k], high[:k], active
+
     def masks(self, plan, qid, *, features=None, trace=None, probe=None):
         old, grids, history = design.previous.masks(plan, qid, features=features, trace=trace, probe=probe)
         base = old["tde65_single"]
         swaps = {a:([], []) for a in self.ARMS[1:]}
         counts = []
         for pool, cap, x in design.slots(plan, grids, history):
-            scores = np.column_stack([np.tanh((x-mu)/sd @ w + bias) @ v
-                                      for mu,sd,w,bias,v in self.networks])
-            low, high, k = design.order(scores[:, :1], cap, [1.])
+            low, high, active = self.proposals(x, cap)
+            k = len(low)
             left, right, n = design.order(x, cap, self.linear)
             counts.append(k)
-            # C52 jackknife gate on nonlinear pair gains, with one SE penalty.
-            gain = scores[high[:k]] - scores[low[:k]]
-            active = gain[:,0] > np.sqrt(gain.shape[1]-2)*gain[:,1:].std(axis=1)
             for name, drop, add in (("linear", left[:n], right[:n]), (self.CONTROL, left[:k], right[:k]),
                                     (self.PRIMARY, low[:k], high[:k]),
                                     ("mlp_gate", low[:k][active], high[:k][active])):
