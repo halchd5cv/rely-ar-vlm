@@ -33,4 +33,17 @@ Native 为 29.67%，Cached 为 26.61%，差值 3.06 个百分点，Holm 校正 p
 
 ## 存储
 
-仅使用 c58_herbench 下的 512 帧缓存、标注、c60_oracle_v1 的 JPEG 与索引，以及 C60 输出。先用 C60 的 --prepare 在隔离原分卷且禁用下载的环境校验全部缓存，核对 31 个视频及 154 题索引可读后再释放四个 videos.tar.part.* 分卷。结果归档不含完整帧缓存。未来改变抽帧窗口、密度或分辨率需重新取得原视频。
+仅使用 c58_herbench 下的 512 帧缓存、标注、c60_oracle_v1 的 JPEG 与索引，以及可选的 C60 输出。C61 的 --prepare 只读验证缓存，不下载或解包视频。看到 C61 READY 后，本轮可脱离四个 videos.tar.part.* 分卷运行。结果归档不含完整帧缓存。未来改变抽帧窗口、密度或分辨率需重新取得原视频。
+
+## AutoDL
+
+在仓库根目录运行以下命令。第一条不需要 GPU，第二条会重复校验后开始推理。
+
+```bash
+bash scripts/run_c61_autodl.sh --prepare
+bash scripts/run_c61_autodl.sh
+```
+
+保留 /root/autodl-tmp/outputs/c60_oracle_46341283537e 目录以复用 N/C。目录缺失或环境不同会重算全部 6930 次评分，历史文件校验失败则停止。按视频续跑时保持版本、环境和复用来源一致，重新执行第二条即可。成功时下载 DOWNLOAD 行指定的 tar.gz。
+
+summary.json 的 N_order-R_order 为交互项。question_means 中的时间误差先按题取平均，再对题等权，与 C60 全部采样位置等权的口径不同。cross_block 统计同一帧首次出现后又出现在多少个其他块，按帧累加。
