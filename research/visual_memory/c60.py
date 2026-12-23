@@ -9,11 +9,35 @@ import numpy as np
 from research.visual_memory import c58, c60_data as oracle
 from research.visual_memory.c58 import b, c57, checkpoint, data
 
-ARMS = ("full", "uniform", "cached", "bare", "shuffled", "ordered")
-PAIRS = (("cached","uniform"), ("cached","full"), ("ordered","shuffled"), ("ordered","bare"), ("full","bare"))
+ARMS = ("full", "uniform", "cached", "native", "bare", "shuffled", "ordered")
+PAIRS = (("cached","uniform"), ("cached","full"), ("native","cached"), ("native","uniform"),
+         ("native","full"), ("ordered","shuffled"), ("ordered","bare"), ("full","bare"))
 SOURCE = "c59_baselines_5ec19023703d"
 RUN_SHA = "220b3c1a971ca0027a0948e7392e4f7ee68f4bd081da09f908333df600180c55"
 FULL_SHA = "a647b063f5fe6f72d0074590f499bf6677141c49c08df4d7cc1e6303662822d0"
+
+
+PREVIOUS = "c60_oracle_8ed90f353800"
+PREVIOUS_SHA = "4a3d093df2b7c1adce38168f30e5e1a4f9af69c2247dffda572d3a10b81735eb"
+
+
+def previous_rows(src, meta):
+    if not (src/"run.json").exists():
+        return {}
+    run = checkpoint(src, "run")
+    if run != dict(meta, commit=run["commit"]):
+        return {}
+    cases = {"case_"+v+".json":checkpoint(src,"case_"+v) for v in meta["frames"]}
+    payload = {"run.json":run, **cases}
+    if b.digest(json.dumps(payload, sort_keys=True).encode()) != PREVIOUS_SHA:
+        raise ValueError("C60 six-arm source drift")
+    return {case["video"]:case["records"] for case in cases.values()}
+
+
+def reusable(record, sample):
+    # Actual timestamps may change which cached frames are nearest.
+    return {a:v for a,v in record["logits"].items() if a!="native"
+            and (a not in ("uniform","cached") or record["sampling"][a]==sample[a])}
 
 
 def full_rows(src, meta):
@@ -67,23 +91,27 @@ def evaluator(out, meta):
     cache = Path(os.getenv("DATA_ROOT","/root/autodl-tmp/datasets"))/"c58_herbench"
     raw = (cache/data.QA).read_bytes()
     ann = oracle.annotations(raw)
-    indices = oracle.prepare(cache, data.cohort(raw), ann)
-    prior = full_rows(out.parent/SOURCE, meta)
-    config = dict(reuse=bool(prior), frames={v:i["digest"] for v,i in indices.items()})
+    root, indices = oracle.prepare(cache, data.cohort(raw), ann)
+    old = previous_rows(out.parent/PREVIOUS, meta)
+    prior = {} if old else full_rows(out.parent/SOURCE, meta)
+    config = dict(reuse=bool(old or prior), previous=PREVIOUS_SHA if old else None,
+                  frames={v:i["digest"] for v,i in indices.items()})
     if checkpoint(out,"oracle",lambda:config) != config:
         raise ValueError("C60 source changed")
-    print("C60 ready, reusing Full:", bool(prior), flush=True)
+    print("C60 reuse:", PREVIOUS if old else SOURCE if prior else "none", flush=True)
 
     def evaluate(vid, items, runtime):
         paths = items[0]["frame_paths"]
-        full = None if prior else encode(paths, runtime)
+        full = None if old or prior else encode(paths, runtime)
         reused = {(r["question_id"],r["shift"]):r["logits"] for r in prior.get("case_"+vid+".json",[])}
         records = {}
         for item in items:
             q = item["question_id"]
             sample = oracle.sampling(indices[vid], ann[q]["targets"])
-            logits = {}
+            logits = reusable(old[vid][q], sample) if old else {}
             for arm in ARMS:
+                if arm in logits:
+                    continue
                 if arm=="full" and prior:
                     logits[arm] = [reused[q,i] for i in range(5)]
                     continue
@@ -91,8 +119,8 @@ def evaluator(out, meta):
                 question = item["question"]
                 if arm=="full":
                     encoded = full
-                elif arm in ("cached","uniform"):
-                    files = [paths[i] for i in sample[arm]]
+                elif arm in ("native","cached","uniform"):
+                    files = [str(root/vid/f"{i}.jpg") if arm=="native" else paths[i] for i in sample[arm]]
                     encoded = encode(files, runtime)
                 elif arm in ("ordered","shuffled"):
                     question = "Event log in sequence:\n"+"\n".join(ann[q][arm])+"\n\n"+question
@@ -108,7 +136,7 @@ def audit(out):
     raw = (out/data.QA).read_bytes()
     ann, groups = oracle.annotations(raw), data.cohort(raw)
     config = checkpoint(out,"oracle")
-    people, errors = {}, {"cached":[]}
+    people, errors = {}, {"native":[], "cached":[]}
     for vid, items in groups.items():
         case = checkpoint(out,"case_"+vid)
         if (case["video"]!=vid or case["index"]["digest"]!=config["frames"][vid]
@@ -130,7 +158,7 @@ def audit(out):
         people.setdefault(vid.split("-")[0],[]).append(np.mean(scores,axis=(0,2)))
     result = c58.paired_summary(people,groups,ARMS,PAIRS,{})
     result.pop("different_masks")
-    result["estimated_mean_abs_time_error_ms"] = {k:float(np.mean(v)) for k,v in errors.items()}
+    result["mean_abs_time_error_ms"] = {k:float(np.mean(v)) for k,v in errors.items()}
     result["reused_full"] = config["reuse"]
     return result
 
@@ -139,7 +167,7 @@ if __name__ == "__main__":
     out = Path(sys.argv[1])
     if sys.argv[2:] == ["--prepare"]:
         cache = Path(os.getenv("DATA_ROOT","/root/autodl-tmp/datasets"))/"c58_herbench"
-        groups, _ = oracle.prepare_cache(cache)
+        groups, _ = data.prepare(cache)
         oracle.prepare(cache,groups,oracle.annotations((cache/data.QA).read_bytes()))
         print("C60 READY")
     elif sys.argv[2:] == ["--audit"]:
@@ -147,6 +175,6 @@ if __name__ == "__main__":
             raise ValueError("Summary drift")
         print("C60 verified")
     elif not sys.argv[2:]:
-        c58.run(out,False,prepare_evaluator=evaluator,audit_fn=audit,commit_var="C60_COMMIT",prepare_data=oracle.prepare_cache)
+        c58.run(out,False,prepare_evaluator=evaluator,audit_fn=audit,commit_var="C60_COMMIT")
     else:
         raise ValueError("Unknown arguments")

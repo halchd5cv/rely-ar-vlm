@@ -3,8 +3,10 @@ import json
 import random
 
 import numpy as np
+from PIL import ImageOps
 
 from research.visual_memory import c58_data as data
+from research.visual_memory.c42 import checkpoint
 
 OFFSETS = (-600, -200, 200, 600)  # milliseconds around each annotated event
 
@@ -44,38 +46,74 @@ def nearest(times, targets):
     return (j-use_left.astype(int)).tolist()
 
 
-def prepare_cache(cache):
-    """Read local annotations and verified frames only. Missing inputs stop here."""
-    raw = (cache/data.QA).read_bytes()
-    groups = data.cohort(raw)
-    hashes = {}
-    for vid in groups:
-        stamp = cache/vid/"frames.sha256"
-        digest = data.reserve.data31.frame_digest(data.frames.paths(cache, vid))
-        if digest != json.loads(stamp.read_bytes()):
-            raise ValueError("Cached frame drift "+vid)
-        hashes[vid] = digest
-    return groups, hashes
+def extract(path, folder, targets):
+    """Decode once. Resolve nearest native frames and the actual C58 midpoint PTS."""
+    import av
+    wanted = sorted(set(targets))
+    times, selected = [], set()
+    previous = None
+    pos = 0
+    with av.open(str(path)) as video:
+        for i, frame in enumerate(video.decode(video=0)):
+            if frame.time is None:
+                raise ValueError("Missing video timestamps")
+            if not i:
+                start = frame.time
+            now = round((frame.time-start)*1000)
+            if times and now < times[-1]:
+                raise ValueError("Non-monotonic timestamps")
+            while pos < len(wanted) and wanted[pos] <= now:
+                idx = i-1 if times and wanted[pos]-times[-1] <= now-wanted[pos] else i
+                if idx not in selected:
+                    save_frame(previous if idx<i else frame, folder, idx)
+                    selected.add(idx)
+                pos += 1
+            times.append(now)
+            previous = frame
+        if len(times)<512 or wanted[-1]>times[-1]+2000:
+            raise ValueError("Video timebase mismatch")
+        if pos<len(wanted):
+            save_frame(previous, folder, len(times)-1)
+    native = nearest(times, wanted)
+    # C41 decode, used by C58, takes integer midpoint frame indices.
+    cache_times = [times[(2*j+1)*len(times)//1024] for j in range(512)]
+    cached = nearest(cache_times, wanted)
+    files = [folder/f"{i}.jpg" for i in sorted(set(native))]
+    return dict(times=wanted, native=native, cached=cached,
+                native_ms=[times[i] for i in native], cached_ms=[cache_times[i] for i in cached],
+                digest=data.reserve.data31.frame_digest(files))
+
+
+def save_frame(frame, folder, idx):
+    image = ImageOps.pad(frame.to_image().convert("RGB"), (280,168), color=(0,0,0))
+    image.save(folder/f"{idx}.jpg", quality=90)
 
 
 def prepare(cache, groups, ann):
-    # The original PTS are unavailable. Use annotation duration and C58's
-    # uniform midpoint sampling convention, explicitly recording the estimate.
-    raw = json.loads((cache/data.QA).read_bytes())
-    durations = {r["video_id"]:r["metadata"]["duration"]*1000 for r in raw
-                 if r["task_type"] == "Action Sequence Integrity Identification"}
+    root = cache/"c60_oracle_v1"
+    root.mkdir(exist_ok=True)
+    pending = {items[0]["path"]:vid for vid,items in groups.items() if not (root/vid/"index.sha256").exists()}
+    for vid, path in data.source_videos(cache, pending):
+        folder = root/vid
+        folder.mkdir(exist_ok=True)
+        targets = [t for item in groups[vid] for t in ann[item["question_id"]]["targets"]]
+        checkpoint(folder, "index", lambda:extract(path,folder,targets))
+    if pending:
+        raise ValueError("Missing source videos")
     indices = {}
-    for vid, items in groups.items():
-        targets = sorted(set(t for item in items for t in ann[item["question_id"]]["targets"]))
-        times = [(2*j+1)*durations[vid]/1024 for j in range(512)]
-        cached = nearest(times, targets)
-        indices[vid] = dict(times=targets, cached=cached, cached_ms=[times[i] for i in cached],
-                           digest=data.reserve.data31.frame_digest(data.frames.paths(cache,vid)))
-    return indices
+    for vid in groups:
+        folder = root/vid
+        index = checkpoint(folder, "index")
+        files = [folder/f"{i}.jpg" for i in sorted(set(index["native"]))]
+        if data.reserve.data31.frame_digest(files) != index["digest"]:
+            raise ValueError("Oracle frame drift "+vid)
+        indices[vid] = index
+    return root, indices
 
 
 def sampling(index, targets):
     lookup = {t:i for i,t in enumerate(index["times"])}
-    result = {k:[index[k][lookup[t]] for t in targets] for k in ("cached","cached_ms")}
-    result["uniform"] = [(2*j+1)*512//(2*len(targets)) for j in range(len(targets))]
+    n = len(targets)
+    result = {k:[index[k][lookup[t]] for t in targets] for k in ("native","cached","native_ms","cached_ms")}
+    result["uniform"] = [(2*j+1)*512//(2*n) for j in range(n)]
     return result
