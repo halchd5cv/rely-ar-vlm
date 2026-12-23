@@ -9,9 +9,8 @@ import numpy as np
 from research.visual_memory import c58, c60_data as oracle
 from research.visual_memory.c58 import b, c57, checkpoint, data
 
-ARMS = ("full", "uniform", "cached", "native", "bare", "shuffled", "ordered")
-PAIRS = (("cached","uniform"), ("native","cached"), ("native","uniform"),
-         ("native","full"), ("ordered","shuffled"), ("ordered","bare"), ("full","bare"))
+ARMS = ("full", "uniform", "cached", "bare", "shuffled", "ordered")
+PAIRS = (("cached","uniform"), ("cached","full"), ("ordered","shuffled"), ("ordered","bare"), ("full","bare"))
 SOURCE = "c59_baselines_5ec19023703d"
 RUN_SHA = "220b3c1a971ca0027a0948e7392e4f7ee68f4bd081da09f908333df600180c55"
 FULL_SHA = "a647b063f5fe6f72d0074590f499bf6677141c49c08df4d7cc1e6303662822d0"
@@ -68,7 +67,7 @@ def evaluator(out, meta):
     cache = Path(os.getenv("DATA_ROOT","/root/autodl-tmp/datasets"))/"c58_herbench"
     raw = (cache/data.QA).read_bytes()
     ann = oracle.annotations(raw)
-    root, indices = oracle.prepare(cache, data.cohort(raw), ann)
+    indices = oracle.prepare(cache, data.cohort(raw), ann)
     prior = full_rows(out.parent/SOURCE, meta)
     config = dict(reuse=bool(prior), frames={v:i["digest"] for v,i in indices.items()})
     if checkpoint(out,"oracle",lambda:config) != config:
@@ -92,8 +91,8 @@ def evaluator(out, meta):
                 question = item["question"]
                 if arm=="full":
                     encoded = full
-                elif arm in ("native","cached","uniform"):
-                    files = [str(root/vid/f"{i}.jpg") if arm=="native" else paths[i] for i in sample[arm]]
+                elif arm in ("cached","uniform"):
+                    files = [paths[i] for i in sample[arm]]
                     encoded = encode(files, runtime)
                 elif arm in ("ordered","shuffled"):
                     question = "Event log in sequence:\n"+"\n".join(ann[q][arm])+"\n\n"+question
@@ -109,7 +108,7 @@ def audit(out):
     raw = (out/data.QA).read_bytes()
     ann, groups = oracle.annotations(raw), data.cohort(raw)
     config = checkpoint(out,"oracle")
-    people, errors = {}, {"native":[], "cached":[]}
+    people, errors = {}, {"cached":[]}
     for vid, items in groups.items():
         case = checkpoint(out,"case_"+vid)
         if (case["video"]!=vid or case["index"]["digest"]!=config["frames"][vid]
@@ -131,7 +130,7 @@ def audit(out):
         people.setdefault(vid.split("-")[0],[]).append(np.mean(scores,axis=(0,2)))
     result = c58.paired_summary(people,groups,ARMS,PAIRS,{})
     result.pop("different_masks")
-    result["mean_abs_time_error_ms"] = {k:float(np.mean(v)) for k,v in errors.items()}
+    result["estimated_mean_abs_time_error_ms"] = {k:float(np.mean(v)) for k,v in errors.items()}
     result["reused_full"] = config["reuse"]
     return result
 
@@ -140,7 +139,7 @@ if __name__ == "__main__":
     out = Path(sys.argv[1])
     if sys.argv[2:] == ["--prepare"]:
         cache = Path(os.getenv("DATA_ROOT","/root/autodl-tmp/datasets"))/"c58_herbench"
-        groups, _ = data.prepare(cache)
+        groups, _ = oracle.prepare_cache(cache)
         oracle.prepare(cache,groups,oracle.annotations((cache/data.QA).read_bytes()))
         print("C60 READY")
     elif sys.argv[2:] == ["--audit"]:
@@ -148,6 +147,6 @@ if __name__ == "__main__":
             raise ValueError("Summary drift")
         print("C60 verified")
     elif not sys.argv[2:]:
-        c58.run(out,False,prepare_evaluator=evaluator,audit_fn=audit,commit_var="C60_COMMIT")
+        c58.run(out,False,prepare_evaluator=evaluator,audit_fn=audit,commit_var="C60_COMMIT",prepare_data=oracle.prepare_cache)
     else:
         raise ValueError("Unknown arguments")

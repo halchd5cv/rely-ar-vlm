@@ -23,23 +23,15 @@ class OracleInputs(unittest.TestCase):
     def test_nearest(self):
         self.assertEqual(oracle.nearest([10,20,30], [0,15,16,32]), [0,0,1,2])
 
-    def test_native_decoder(self):
-        import av
-        with tempfile.TemporaryDirectory() as d:
-            folder = Path(d)
-            video = folder/"test.mp4"
-            with av.open(str(video),"w") as out:
-                stream = out.add_stream("mpeg4",rate=25)
-                stream.width = stream.height = 32
-                stream.pix_fmt = "yuv420p"
-                for i in range(1024):
-                    frame = av.VideoFrame.from_ndarray(np.full((32,32,3),i%255,dtype=np.uint8),format="rgb24")
-                    for packet in stream.encode(frame):
-                        out.mux(packet)
-                for packet in stream.encode():
-                    out.mux(packet)
-            targets = [0, 40, 85, 41000]
-            index = oracle.extract(video,folder,targets)
-            self.assertEqual(index["native"], [0,1,2,1023])
-            self.assertEqual(index["cached"], [0,0,1,511])
-            self.assertTrue(all((folder/f"{i}.jpg").exists() for i in index["native"]))
+    def test_local_missing_inputs_never_download(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as d, patch.object(oracle.data.reserve, "fetch", side_effect=AssertionError("network")):
+            with self.assertRaises(FileNotFoundError):
+                oracle.prepare_cache(Path(d))
+
+    def test_estimated_sampling(self):
+        index = dict(times=[0,100],cached=[0,1],cached_ms=[50,150])
+        result = oracle.sampling(index,[0,100])
+        self.assertEqual(result["cached"],[0,1])
+        self.assertEqual(len(result["uniform"]),2)
+        self.assertNotIn("native",result)

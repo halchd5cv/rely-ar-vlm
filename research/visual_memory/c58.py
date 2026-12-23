@@ -102,9 +102,9 @@ def audit(out):
     return summarize(cases, groups)
 
 
-def run(out, prepare_only, *, prepare_evaluator=None, audit_fn=audit, commit_var="C58_COMMIT"):
+def run(out, prepare_only, *, prepare_evaluator=None, audit_fn=audit, commit_var="C58_COMMIT", prepare_data=data.prepare):
     cache = Path(os.getenv("DATA_ROOT", "/root/autodl-tmp/datasets"))/"c58_herbench"
-    groups, hashes = data.prepare(cache)
+    groups, hashes = prepare_data(cache)
     if prepare_only:
         return
     import torch
