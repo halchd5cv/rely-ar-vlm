@@ -75,6 +75,10 @@ def summarize(cases, groups, *, arms=ARMS, pairs=PAIRS):
         if expected:
             raise ValueError("Missing rows "+vid)
         people.setdefault(vid.split("-")[0], []).append([np.mean(scores[a], axis=0) for a in arms])
+    return paired_summary(people, groups, arms, pairs, distinct)
+
+
+def paired_summary(people, groups, arms, pairs, distinct):
     values = np.array([np.mean(v, axis=0) for v in people.values()])
     acc = dict(zip(arms, values.mean(0).tolist()))
     signs = np.array(list(itertools.product((-1,1), repeat=len(people))))

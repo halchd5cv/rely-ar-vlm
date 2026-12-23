@@ -95,6 +95,19 @@ def prepare(cache):
                 raise ValueError("Damaged frames "+vid)
         else:
             pending[items[0]["path"]] = vid
+    for vid, path in source_videos(cache, pending):
+        folder = cache/vid
+        frames.decode(path, folder, 1, 1)
+        hashes[vid] = reserve.data31.frame_digest(frames.paths(cache, vid))
+        c42.b.save(folder/"frames.sha256", hashes[vid])
+    if pending or len(set(hashes.values())) != len(groups) or set(hashes.values()) & {v["frames"] for v in c42.SPLIT.values()}:
+        raise ValueError("Missing or overlapping videos")
+    print("C58 READY", len(groups), "videos, 154 questions", flush=True)
+    return groups, hashes
+
+
+def source_videos(cache, pending):
+    """Yield one temporary MP4 at a time from the verified source parts."""
     if pending:
         with closing(Parts(cache)) as stream, tarfile.open(fileobj=stream, mode="r|", bufsize=2**20) as tar:
             for member in tar:
@@ -108,12 +121,6 @@ def prepare(cache):
                 with tempfile.NamedTemporaryFile(dir=cache, suffix=".mp4") as video:
                     shutil.copyfileobj(tar.extractfile(member), video, 2**20)
                     video.flush()
-                    frames.decode(Path(video.name), folder, 1, 1)
-                hashes[vid] = reserve.data31.frame_digest(frames.paths(cache, vid))
-                c42.b.save(folder/"frames.sha256", hashes[vid])
+                    yield vid, Path(video.name)
                 if not pending:
                     break
-    if pending or len(set(hashes.values())) != len(groups) or set(hashes.values()) & {v["frames"] for v in c42.SPLIT.values()}:
-        raise ValueError("Missing or overlapping videos")
-    print("C58 READY", len(groups), "videos, 154 questions", flush=True)
-    return groups, hashes
