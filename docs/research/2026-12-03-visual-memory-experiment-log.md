@@ -1490,3 +1490,20 @@ E11m 在每个两帧网格内取 D 保留而 C 缺失的格子中标注内外数
 | `C55` | **预注册外部确认**：免训练、复用通用提示前向的 `tde65_single` 在 **32 段全新未见 Video-MME 预留长视频**（`c55_tde_external_8e26f88222df.tar.gz`，RTX 6000D，`SHA256SUMS 35/35`，`--audit` 通过，与 `dev32`/Run 39/Run 44/C32 零重叠，`15,360→3,500` token = `22.79%`，仅最终 LM prefill 快 `4.89×`）。`tde65_single=206/384 (53.65%, shift0 52/96=54.17%, all4 36/96=37.50%)` > `stc=202/384 (52.60%)` > `query_single=198/384 (51.56%)`，`full=211/384 (54.95%)`；相对 `query_single` `+2.08 pp` (`+13/-5`, `Δmargin=+0.0977`, CI `[-1.04, +5.47]`, `p=0.3086`)，相对 `stc` `+1.04 pp` (CI `[-3.91, +6.25]`, `p=0.7686`)。零重调 `α` 曲线呈倒 U 型并在预注册 **`0.65`** 处达峰（`0.35/0.50/0.65/0.80/1.00`: `51.04/52.34/53.65/52.86/52.60%`）；因 `N=32` 簇区间跨零，`external_pass=False`。 | 已完成（离线核验通过） | [c55-tde-external](c55-tde-external/README.md) |
 | `C56` | **导师五步法主线**：去静态背景前景关联 `fg_sim` + 时空前景新颖度填充 $\nu(t,u)$ + 双侧保护门控 + 初筛消融（`c56_fg_assoc_e5f280a5241b.tar.gz`，RTX 6000D，`SHA256SUMS 79/79`，`--audit` 通过，37 视频零漂移）。正式人工盲审（`622` 条：继承 `513` + 历史未决 `3` + 新增 `106`，修改 `9/106`，`common_n=125`）：**`c56_matched=49/127 (38.58%, +8/-5 vs tde65_single)`** > **`c56_ours=47/127 (37.01%, +8/-7 vs tde65_single, +10/-5 vs tde65_ours, +21/-8 vs stc)`** > `tde65_single=45/126 (35.71%)` > `fg_single=44/126` > `c56_bg_ours=43/125` > `tde65_ours=41/126` > `c56_fgmed_ours=40/127` > `full=query_single=37/126` > `stc=34/128`；`development_pass=False`（`c56_ours` 落后按锚点显著性排序的 `c56_matched` `-2` 且 CI 跨零）。初筛上限：`bg_medoids_64=68/128` > `fg_medoids_64=58/128`。**勘误**：等量对照同时改变准入和排序，101 题接纳了非正专属性候选。对 TDE65 的配对区间跨零，独立收益未确认。 | 已完成 | [C56](c56-fg-assoc/README.md) |
 | `C57` | **预注册外部确认**：将 C56 胜出主臂 `fg_anchor_assoc`（=`c56_matched`）及对照臂（`fg_single`/`fg_bg_assoc`/`fg_excl_assoc`）零超参重调带到 **64 段全新未见 Video-MME 长视频**（`c57_fg_external_013f076a4471.tar.gz`，RTX 6000D，`SHA256SUMS 68/68`，`--audit` 通过，剔除 `dev32`/Run 39/Run 44/C32/C55 并自动跳过 `xGcfBRkJSWQ` `narrow-grid:40`，`192` 题 × `4` 循环排列 = `768` 次评分，`15,320→3,500` token = `22.85%`，仅最终 LM prefill 快 `4.88×`）。`fg_bg_assoc=372/768 (48.44%, shift0 97/192, all4 73/192)` > `fg_anchor_assoc=369/768 (48.05%, shift0 97/192, all4 73/192)` = `stc=369/768` > `fg_excl_assoc=368/768 (47.92%)` > `query_single=367/768 (47.79%)` > `tde65_single=fg_single=365/768 (47.53%)`，`full=377/768 (49.09%)`；全部预注册配对 CI 跨零（`holm_p=1.0000`，`external_pass=False`）。**勘误**：主臂和 TDE65 严格计分均为 356，并列均分均为 366.67。4.88 倍未计入编码、通用提示与题干前向和选择，端到端未测。 | 已完成 | [C57](c57-fg-external/README.md) |
+
+
+## 2026-12-24｜C58–C62 HERBench 多片段时间关联诊断
+
+[导师建议](../../研究方向.md) · [六题逐例复核](c62-order-loss/six-cases.md) · [30 个事件的帧索引与掩码计数](c62-order-loss/six-events.csv)
+
+同一开发集共 31 个 HD-EPIC 视频、9 位拍摄者、154 道五选一事件排序题。Qwen2.5-VL-7B-Instruct，五种选项轮换，主指标在并列最高时均分，依次按轮换、题、视频和拍摄者等权。以下各包位于本地 research/results/baselines_2026/，已核对各自 SHA256SUMS。轮次间有预测复用，不计作独立重复验证。
+
+| 轮次与结果包 | 要检验的问题 | 实测与判读 |
+|---|---|---|
+| [C58](c58-abd/README.md) · c58_abd_ae0dff4f7233.tar.gz | 3500 Token 下的候选排序及准入 | A 26.01%、B 25.68%、D 25.83%。A−B 与 B−D 的 Holm p 分别为 0.297、0.719，未证实收益。 |
+| [C59](c59-baselines/README.md) · c59_baselines_5ec19023703d.tar.gz | 加入 Full 与强基线 | Full 512 帧 15360 Token 为 29.18%，STC 27.02%，TDE65 Single 24.91%。差值未区分事件缺失、关联和一般难度。 |
+| [C60](c60-oracle/README.md) · c60_oracle_46341283537e.tar.gz | 标注辅助定位与文本顺序 | Uniform 25.17%、Cached 26.61%、Native 29.67%。Native−Cached 校正 p=0.4375。纯题 21.99%、乱序文本 16.08%、有序文本 69.99%，有字面匹配优势。使用含 Native 的七组最终包。 |
+| [C61](c61-order/README.md) · c61_order_cf406cbfd349.tar.gz | 局部重复与全局顺序 | N/R/NS/RS 为 29.67/30.73/21.22/21.06%。N−NS 为 +8.45 个百分点，校正 p=0.0156。重复与顺序交互 −1.22 个百分点，校正 p=0.4297。 |
+| [C62](c62-order-loss/README.md) · c62_order_loss_c1fa51736ba0.tar.gz | 固定选择集合后测量压缩前后顺序效应差 | Full 原序 29.18%、乱序 19.12%，差 10.06 个百分点，校正 p=0.0195。STC、Blind、Stem、Actions 顺序效应分别缩小 2.39、2.13、2.27、3.48 个百分点，对应校正 p 为 0.3203、0.2695、0.2695、0.1875。尚未证实压缩损害跨片段关联。 |
+
+C62 的逐题二值诊断按五次轮换至少三次严格答对，四格依次为对→对、对→错、错→对、错→错。STC 为 19/11/12/112，Blind 为 19/11/6/118，Stem 为 19/11/8/116，Actions 为 21/9/6/118。至少一组退化 14 题、改善 16 题。共同退化 6 题均恰好以 3/5 通过 Full。本次已核验对应 5 个视频的 2560 帧和局部掩码，未确认任何一题满足严格双片段充分性。593 先查局部证据，495 先做定向交换。未完成独立人工核查和单因素恢复干预。
