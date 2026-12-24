@@ -64,13 +64,17 @@ def check_masks(masks):
 
 
 def prompts(item, runtime, encoded):
+    return prompt_tensors(c58.prompts(item["question"],item["options"]).values(),runtime,encoded)
+
+
+def prompt_tensors(texts, runtime, encoded):
     import torch
     model, proc, sub, _ = runtime
     feats, grid, seconds = encoded
     tid = int(model.config.video_token_id)
     base = BM.base
     result = []
-    for text in c58.prompts(item["question"],item["options"]).values():
+    for text in texts:
         ids = base._build_prompt_ids_from_video_meta(processor=proc,tokenizer=proc.tokenizer,
             video_tid=tid,prompt_text=text,total_vis=N,device=feats.device)
         raw = base._compute_video_rope_position_ids(sub["get_rope_index"],input_ids=ids,
@@ -82,9 +86,12 @@ def prompts(item, runtime, encoded):
 
 
 def score(runtime, feats, texts, idx, order):
+    return score_layout(runtime,feats,texts,*layout(idx,order))
+
+
+def score_layout(runtime, feats, texts, source, dest):
     import torch
     model, _, sub, options = runtime
-    source, dest = layout(idx,order)
     bank = feats.index_select(0,torch.as_tensor(source,device=feats.device))
     rows = []
     for ids, vis, pos in texts:
