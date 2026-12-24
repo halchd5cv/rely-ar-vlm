@@ -41,3 +41,15 @@ bash scripts/run_c63_autodl.sh
 ```
 
 共 2310 次五选一、1044 次二选一评分。下载 DOWNLOAD 行中的归档。summary.json 的 gains 顺序为 A、B、AB，单位为比例差。base_flips 为本次 Full 到压缩原掩码的四格计数，若不同于各组 6 题均由对变错，先排查复现差异。details.json 提供每组平均得分、二选一正确方向的 logit 差及逐种子门槛。case 文件保存原始分数与逐条件掩码摘要。可用归档源码和 masks.npz 重建干预。
+
+## C63 实测结果与复现漂移核查（2026-12-24）
+
+- **归档与完整性**：`research/results/baselines_2026/c63_evidence_swap_a421d78988f3.tar.gz`，`SHA256SUMS` **`16/16` 全部通过**。
+- **触发复现漂移红线（`base_flips` 偏离 6/6）**：
+  - `stc`：`10=5, 00=1`；`blind`：`10=5, 01=1`；`stem`：`10=5, 00=1`；`actions`：`11=1, 10=4, 00=1`。
+  - 偏离来自两道原本恰以 `3/5` 踩线通过的边界题：`ASII_590`（`Full 0.60→0.50 False`，`blind →0.60 True`）和 `ASII_1828`（`actions →0.60 True`）。
+- **根因已定位**：对比 C62 与 C63 的 `run.json` 与逐 shift 原始 logits，两轮**更换了不同架构 GPU**：C62 为 `NVIDIA RTX PRO 6000 Blackwell Server Edition`，C63 为 `NVIDIA RTX 6000D`（`torch/transformers/numpy` 版本完全一致）。在 `ASII_590` 与 `ASII_1828` 的全部 5 个臂（含 `full`）上，每个 shift 的 `max|Δlogit|` 均为 **`0.125–0.25`**（BF16 典型 1–2 ULP 舍入差），足以翻转原本 `3/5` 踩线的决策。
+- **机制诊断结论（阴性）**：
+  - **空间恢复（S）**：6 题 × 4 臂 × 3 种子的 `restore - random` 增益绝大多数落在 **`0.00 ~ ±0.033`** 噪声带内，未见跨种子稳定的恢复收益（`ASII_593` 在 `blind/stem/actions` 上全为 `0.00`）。
+  - **时间交换（T，主例 `ASII_495`）**：连 **`Full` 自身**也未通过双向顺序交换检查（`recognized=True, pair_both=False, long_both=False`）；`stc` 同样 `recognized=True, pair_both=False, long_both=False`。因此当前样本不支持“压缩破坏了跨片段顺序绑定”的机制归因。
+  - 基于上述阴性诊断，后续拟在同 31 视频 / 9 拍摄者上构造无监督边界目标的 **C64 已在运行前叫停并清理**（详见 [纠错记录](../../../纠错记录.md#c56-c64-audit)）。
