@@ -860,7 +860,10 @@ def audit(out: Path, c73_ref: Path | None = None, strict_c73_logits: bool = Fals
         alignment = compare_with_c73(out, c73_ref, strict_logits=strict_c73_logits)
         align_path = out / "c73_alignment.json"
         if align_path.exists():
-            if json.loads(align_path.read_bytes()) != alignment:
+            saved_align = json.loads(align_path.read_bytes())
+            saved_cmp = {k: v for k, v in saved_align.items() if k != "strict_logits"}
+            recomp_cmp = {k: v for k, v in alignment.items() if k != "strict_logits"}
+            if saved_cmp != recomp_cmp:
                 raise ValueError("Audit c73_alignment.json mismatch")
         else:
             _save_json(align_path, alignment)

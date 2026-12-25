@@ -337,6 +337,50 @@ class TestC74Design(unittest.TestCase):
             with self.assertRaises(ValueError):
                 c74.compare_with_c73(out74, out73)
 
+    def test_audit_strict_c73_logits_ignores_saved_flag(self):
+        cases74 = [_make_synthetic_case("v00"), _make_synthetic_case("v01")]
+        cases73 = []
+        for c in cases74:
+            rows73 = []
+            for r in c["rows"]:
+                if r["arm"] in d.C73_OVERLAP_MAP:
+                    rc = dict(r)
+                    rc["arm"] = d.C73_OVERLAP_MAP[r["arm"]]
+                    rows73.append(rc)
+            cases73.append(dict(video=c["video"], rows=rows73))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            out74 = t / "c74"
+            out73 = t / "c73"
+            out74.mkdir()
+            out73.mkdir()
+            meta = dict(targets=["v00", "v01"], gpu="mock", commit="abc")
+            (out74 / "run.json").write_text(json.dumps(meta), encoding="utf8")
+            (out73 / "run.json").write_text(json.dumps(meta), encoding="utf8")
+            for c in cases74:
+                (out74 / f"case_{c['video']}.json").write_text(json.dumps(c), encoding="utf8")
+            for c in cases73:
+                (out73 / f"case_{c['video']}.json").write_text(json.dumps(c), encoding="utf8")
+            summary = c74.summarize(cases74)
+            (out74 / "summary.json").write_text(json.dumps(summary), encoding="utf8")
+
+            # First audit saves c73_alignment.json with strict_logits=False.
+            c74.audit(out74, c73_ref=out73, strict_c73_logits=False)
+            saved = json.loads((out74 / "c73_alignment.json").read_bytes())
+            self.assertFalse(saved["strict_logits"])
+
+            # Re-auditing with strict_c73_logits=True passes when logits match exactly.
+            c74.audit(out74, c73_ref=out73, strict_c73_logits=True)
+
+            # Mutating actual alignment results still triggers ValueError.
+            bad_align = json.loads((out74 / "c73_alignment.json").read_bytes())
+            first_key = next(iter(bad_align["arms"]))
+            bad_align["arms"][first_key]["n_pred_flips"] = 1
+            (out74 / "c73_alignment.json").write_text(json.dumps(bad_align), encoding="utf8")
+            with self.assertRaises(ValueError):
+                c74.audit(out74, c73_ref=out73, strict_c73_logits=True)
+
 
 @unittest.skipUnless(HAS_TORCH, "PyTorch not installed")
 class TestC74Torch(unittest.TestCase):
