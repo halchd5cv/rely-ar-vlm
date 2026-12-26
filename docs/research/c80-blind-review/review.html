@@ -1,0 +1,476 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>C80 · 视频证据盲审</title>
+<link rel="icon" href="data:,">
+<meta name="description" content="LongVideoBench 本地审阅工具，定位作答所需的时间段与画面区域。">
+<style>
+*{box-sizing:border-box} :root{--ink:#172334;--muted:#5b6c7c;--line:#dce3e9;--green:#006e61;--tint:#e6f6f1;--blue:#245ab2}
+body{margin:0;background:#f2f5f7;color:var(--ink);font:14px/1.6 "Microsoft YaHei UI","PingFang SC",system-ui,sans-serif}
+button,select,input,textarea{font:inherit;color:inherit;border:1px solid var(--line);border-radius:8px;background:white;padding:7px 12px;min-width:0}
+button,select{cursor:pointer;font-weight:550;transition:background .14s,border-color .14s,transform .14s}
+button:hover:not(:disabled),select:hover{background:#f1faf7;border-color:#70b6a8}
+button:active:not(:disabled){transform:translateY(1px)}button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid #3b95dc;outline-offset:2px}
+button.primary{background:var(--green);border-color:var(--green);color:white}button.primary:hover:not(:disabled){background:#005346}
+button.chosen,.chosen{color:var(--green);background:var(--tint);border-color:#229581}
+[hidden]{display:none!important}
+h1,h2,h3,p{margin:0}h1{font-size:18px;letter-spacing:.4px}h2{font-size:18px;line-height:1.65;font-weight:600}h3{font-size:15px}
+.row,header,.tools,.nav,.bar{display:flex;align-items:center;gap:10px}.wrap{flex-wrap:wrap}.grow{flex:1}.end{justify-content:space-between}
+header{background:white;border-bottom:1px solid var(--line);padding:14px max(3vw,(100vw - 1520px)/2);flex-wrap:wrap}
+.mark{display:grid;place-items:center;color:white;font:bold 16px Arial;background:#006e61;width:50px;height:34px;border-radius:8px;letter-spacing:.4px}
+.sub,small{font-size:12px;color:var(--muted)}.sub{font-size:13px}.mono,time{font-family:Consolas,monospace;font-variant-numeric:tabular-nums}
+main{width:min(94%,1520px);margin:auto;padding-bottom:32px}
+.nav{margin:18px 0;flex-wrap:wrap}.nav strong{font-size:16px}progress{width:112px;height:7px;border:0;accent-color:var(--green)}
+progress::-webkit-progress-bar{background:#dce5e9;border-radius:5px}progress::-webkit-progress-value{background:#008575;border-radius:5px}
+.layout{display:grid;grid-template-columns:minmax(0,1.52fr) minmax(385px,1fr);gap:22px;align-items:start}
+.left{min-width:0;position:sticky;top:12px}.panel{background:white;border:1px solid var(--line);border-radius:15px;overflow:hidden;box-shadow:0 3px 12px #17365406}
+#player{background:#0e1722;color:#fff;border-radius:13px;overflow:hidden}
+#stage{position:relative;margin:auto;width:min(100%,calc(66dvh * var(--ratio,1.7778)));aspect-ratio:16/9;user-select:none;line-height:0}
+video{width:100%;height:100%;display:block;background:#0a0e14;object-fit:contain;cursor:pointer}
+#box{position:absolute;box-shadow:0 0 0 1px #003b38,0 0 0 2000px #00142444;border:2px solid #4dfada;background:#42f6cf16;pointer-events:none}
+#stage{overflow:hidden}#stage.draw{cursor:crosshair;touch-action:none}#stage.draw video{pointer-events:none}
+#hint{position:absolute;top:10px;left:10px;background:#102333de;border-radius:6px;padding:6px 10px;font-size:13px;line-height:1.6;pointer-events:none}
+#controls{padding:6px 14px 10px}
+#scrub{display:block;width:100%;cursor:pointer;accent-color:#5adbc1;margin:0;height:18px;padding:0}
+.tools{gap:5px;flex-wrap:wrap;margin-top:5px}.tools button,.tools select{color:#edf5fc;background:transparent;border:1px solid transparent;padding:4px 8px;font-size:13px}
+.tools button:hover:not(:disabled),.tools select:hover{background:#294256;border-color:#41617a}.tools select{background:#233341}.tools .mono{color:#cfdae5;font-size:13px}
+#play{min-width:42px;font-size:17px;color:#69ead3}.ticks{margin-top:14px;padding:14px 16px}.strip{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:5px;margin:11px 0 2px}
+button.thumb{padding:0;border-radius:5px;overflow:hidden;position:relative;aspect-ratio:16/9;background-size:800% 800%;border:0;background-color:#172334}
+.thumb span{position:absolute;right:2px;bottom:2px;font:11px Consolas,monospace;background:#03070cc9;color:white;border-radius:3px;padding:1px 3px}
+button.thumb:hover:not(:disabled),.thumb.current{outline:3px solid #16b199;outline-offset:0;z-index:1;background-color:#172334}
+.tabs{display:flex;border-bottom:1px solid var(--line);padding:0 18px;gap:22px}
+.tabs button{color:var(--muted);border:0;border-bottom:3px solid transparent;border-radius:0;padding:14px 3px;background:none}
+.tabs button.chosen{border-color:var(--green);color:var(--green)}
+.pad{padding:20px 22px}#qtext{margin:12px 0 16px;overflow-wrap:anywhere;font-size:17px}
+#answers{display:grid;gap:8px}.choice{display:flex;gap:12px;align-items:center;text-align:left;padding:10px 12px;font-weight:400;line-height:1.55}
+.choice b{display:grid;place-items:center;min-width:27px;height:27px;background:#eef2f5;color:#425264;border-radius:6px;font:600 14px system-ui}
+.choice.chosen b{background:var(--green);color:white}.choice.chosen{font-weight:600}
+#foot{border-top:1px solid var(--line);padding:14px 20px}.slim{font-size:13px;padding:5px 9px}
+textarea{width:100%;resize:vertical;min-height:54px;display:block;padding:8px 10px}
+label.field,.field{display:block;margin-top:12px;font-size:13px;font-weight:600}
+.field textarea,.field select{margin-top:5px;font-weight:400}
+#evi{margin-top:14px;border-top:1px solid var(--line);padding-top:14px}
+.segment{display:flex;gap:6px;flex-wrap:wrap}.segment button{flex:auto;padding:6px 8px;font-size:13px}
+#picked{color:#185e58;font-size:14px;font-weight:600}.times{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}.timeField{display:flex;gap:4px;margin-top:4px}.timeField input{width:100%;padding:6px 7px}.timeField button{white-space:nowrap}
+#zone{background:#f6f9fb;border:1px solid #e4eaef;padding:12px;border-radius:10px;margin-top:10px}
+#zone button{font-size:13px}.warning{color:#9c4c16;font-size:13px;margin-top:10px}
+dialog{border:0;border-radius:16px;color:var(--ink);padding:22px;max-height:90dvh;width:min(94%,610px);box-shadow:0 16px 55px #0a20363d}dialog::backdrop{background:#0a17269c}
+#gallery{width:min(95%,1300px)}#gallery .strip{grid-template-columns:repeat(8,1fr);gap:7px}
+#gallery .bar{position:sticky;top:-22px;background:white;padding:8px 0;z-index:3;flex-wrap:wrap}
+.numbers{display:grid;grid-template-columns:repeat(8,1fr);gap:7px;margin:10px 0 18px}
+.numbers button{padding:9px 0;position:relative}.numbers .done{background:#e1f4ed;color:#006755}.numbers .current{outline:2px solid #007866}
+.draft:after{content:'';position:absolute;background:#d98324;width:6px;height:6px;top:5px;right:5px;border-radius:50%}
+ol{padding-left:20px}li{margin:10px 0}
+#toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#112435;color:white;padding:11px 18px;border-radius:9px;z-index:10;max-width:95%;width:max-content}
+#player:fullscreen{display:flex;flex-direction:column;justify-content:center}#player:fullscreen #stage{width:min(100vw,calc((100dvh - 112px)*var(--ratio,1.7778)));margin:0 auto}
+@media(min-width:1600px){.pad{padding:24px}#qtext{font-size:18px}}
+@media(max-width:1100px){.layout{gap:14px;grid-template-columns:minmax(0,1.35fr) minmax(350px,1fr)}.pad{padding:16px}.tools{gap:2px}.tools button{padding:4px 5px}.strip{grid-template-columns:repeat(4,1fr)}.nav{margin:12px 0}#gallery .strip{grid-template-columns:repeat(6,1fr)}}
+@media(max-width:820px){.layout{grid-template-columns:100%}.left{position:static}header{gap:7px;padding:10px 3%}h1{font-size:16px}.nav{gap:6px}button,select{font-size:13px;min-height:40px}.nav progress,#brandSub,#shortcuts{display:none}.ticks{padding:9px 12px;margin-top:9px}.strip{grid-template-columns:repeat(8,1fr)}#gallery .strip{grid-template-columns:repeat(4,1fr)}.tools button,.tools select{min-height:34px}.tools .mono{font-size:12px}#controls{padding:4px 8px 8px}.thumb{min-height:0}.thumb span{font-size:10px}.numbers{grid-template-columns:repeat(6,1fr)}}
+@media(max-width:580px){header .grow{display:none}header h1{flex:1}header #saved{order:2;width:100%}.nav strong{font-size:14px}.strip{grid-template-columns:repeat(4,1fr)}#gallery .strip{grid-template-columns:repeat(2,1fr)}#gallery{padding:12px}#gallery .bar{top:-12px}.nav button{padding:6px 8px}#saved{font-size:11px}#qtext{font-size:16px}.numbers{grid-template-columns:repeat(5,1fr)}.times{grid-template-columns:1fr}.bar{gap:5px}#foot{padding:12px}.tools .grow{display:none}#stage.draw{outline:2px solid #1ed7bb}}
+button.thumb:hover:not(:disabled){background-size:800% 800%}
+#reviewQ{white-space:nowrap}
+@media(max-width:580px){
+ header{display:grid;grid-template-columns:auto 1fr auto auto;gap:6px}
+ header h1{grid-column:2/4;white-space:nowrap}
+ header #saved{order:0}
+ #who{grid-area:1/4;padding:4px}
+ #guide{grid-area:2/1}#restore{grid-area:2/2}#export{grid-area:2/3/3/5}
+ header #saved{grid-column:1/5;text-align:right}
+ .nav{display:grid;grid-template-columns:auto 1fr auto auto}
+ #menu{grid-area:1/1}#number{grid-area:1/2;white-space:nowrap}
+ #progress{grid-area:2/1/3/5;text-align:right;line-height:1}
+ #prev{grid-area:1/3}#next{grid-area:1/4}.nav .grow{display:none}
+ .ticks .row{gap:5px}#frameNum{order:5;width:100%}
+ .nav button{padding:4px 6px}#who,#number,.nav button{font-size:12px}
+ #number{white-space:normal}#saved{line-height:1}
+}
+@media(prefers-reduced-motion:reduce){button,select{transition:none}}
+</style>
+</head>
+<body>
+<header><span class="mark">C80</span><h1>视频证据盲审</h1><span class="sub" id="brandSub">LongVideoBench</span><span class="grow"></span><span id="saved" class="sub" role="status"></span>
+<select id="who" aria-label="审核员"><option value="A">审核员 A</option><option value="B">审核员 B</option></select>
+<button id="guide">说明</button><button id="restore">导入</button><input id="file" type="file" accept=".json" hidden>
+<button id="export" class="primary">导出 JSON</button></header>
+<main>
+<div class="nav">
+<button id="menu">☷　题目目录</button><strong id="number"></strong><span class="grow"></span>
+<span class="sub" id="progress"></span><progress id="meter" max="36" value="0" aria-label="完成进度"></progress>
+<button id="prev">上一题</button><button id="next">下一题</button></div>
+<div class="layout">
+<div class="left">
+<div id="player">
+<div id="stage"><video id="video" muted playsinline preload="metadata" aria-label="原视频，无声播放"></video><div id="box" hidden></div><span id="hint" hidden></span></div>
+<div id="controls">
+<input type="range" id="scrub" min="0" max="1" value="0" step=".01" aria-label="视频进度">
+<div class="tools"><button id="play" aria-label="播放或暂停">▶</button><span class="mono" id="clock"></span><span class="grow"></span>
+<button id="back" title="后退 5 秒">−5 秒</button><button id="forward" title="前进 5 秒">+5 秒</button>
+<select id="speed" aria-label="播放速度"><option>0.5</option><option selected>1</option><option>1.5</option><option>2</option><option>3</option><option>4</option><option>8</option></select>
+<button id="expand">全屏</button></div></div>
+</div>
+<div class="ticks panel"><div class="row wrap"><h3>画面速览</h3><span id="frameNum" class="sub"></span><span class="grow"></span><button id="minus" class="slim" title="上一采样帧">‹</button><button id="plus" class="slim" title="下一采样帧">›</button><button class="slim" id="all">浏览 512 帧</button></div>
+<div class="strip" id="film"></div></div>
+<div id="shortcuts" class="sub" style="margin-top:12px">空格 播放 / 暂停　　← → 跳转 5 秒　　[ ] 切换采样帧　　仅看画面，音频已关闭</div>
+</div>
+<section class="panel" id="card">
+<div class="tabs"><button id="answerTab">01　独立作答</button><button id="evidenceTab">02　标注证据</button></div>
+<div class="pad">
+<div class="row end"><span class="sub" id="phase"></span><button class="slim" id="lang">English</button></div>
+<div id="question"><h2 id="qtext"></h2><div id="answers"></div></div>
+<div id="evidence" hidden>
+<div class="row end" style="margin-top:12px"><div id="picked"></div><button class="slim" id="reviewQ">查看原题</button></div>
+<div id="evi"></div>
+</div>
+<div id="error" class="warning" role="alert"></div></div>
+<div class="row end" id="foot"><button id="later">稍后复核</button><button class="primary" id="continue">标注证据　→</button></div>
+</section></div></main>
+<dialog id="directory"><div class="row end"><h2>题目目录</h2><button data-close>关闭</button></div><p class="sub">绿色为已完成，橙点为草稿。先做第一批，再做补充题。</p><div id="grid"></div><button id="resume" class="primary">前往首道未完成题</button></dialog>
+<dialog id="gallery"><div class="bar"><h2>采样帧</h2><span class="sub" id="rangeLabel"></span><span class="grow"></span><button id="pagePrev">上一页</button><select id="page" aria-label="画面页码"></select><button id="pageNext">下一页</button><button data-close>关闭</button></div><div class="strip" id="frameGrid"></div></dialog>
+<dialog id="help"><div class="row end"><h2>如何审核</h2><button data-close>关闭</button></div>
+<ol><li>全程独立作答。先做 1–22 题，再做 23–36 题。中文为辅助翻译，有歧义请切回英文。请勿根据常识猜测或查询答案。</li>
+<li>点击速览图或“浏览 512 帧”定位场景。缩略图按实验采帧规则生成，不能代替原视频。播放原视频核实细节，标注时间按秒记录。</li>
+<li>选答案后，标出能支持答案的最短片段。暂停后使用“取当前”设置起止时间，拖框圈出证据，记录看到的事实。若整幅画面都重要，可选全画面。瞬间证据允许起止时间相同。</li>
+<li>如需另一段，点“添加第 2 段”。分别判断单看每一段和合看两段能否答题，说明关联或冲突。单段足够时无需凑成两段。</li>
+<li>缺少旁白、画面模糊、题意不清或涉及无法可靠判断的属性时，选择“仅凭画面无法判断”，填写原因。未看完可先跳过。</li>
+<li>进度按审核员保存在当前浏览器。两位审核员应使用各自的浏览器或设备，独立提交。导出 JSON 可备份、换机续审或交回分析。不要只保存 HTML 而移走视频和预览目录。</li></ol>
+</dialog>
+<dialog id="original"><div class="row end"><h2>题目与选项</h2><button data-close>关闭</button></div><div id="origBody" style="white-space:pre-wrap;margin-top:14px"></div></dialog>
+<div id="toast" role="status" hidden></div>
+<script>
+'use strict';
+const data=/*C80_DATA*/null;
+const $=id=>document.getElementById(id);
+if(!data){
+ document.querySelector('main').textContent='这是 C80 模板。请运行 build.py，打开生成的 .rely-data/c80-review/index.html。';
+ throw Error('Run build.py to prepare the local dataset.');
+}
+const {questions,times}=data, v=$('video'),stage=$('stage'), letters='ABCDE';
+const make=tag=>document.createElement(tag);
+const blank=()=>({start:null,end:null,at:null,box:null,fact:'',alone:''});
+const fresh=()=>({answer:'',clips:[blank()],together:'',shortcut:'',note:'',reason:'',done:false});
+const empty=()=>({index:0,items:{}});
+const fmt=t=>Math.floor(t/60).toString().padStart(2,'0')+':'+Math.floor(t%60).toString().padStart(2,'0');
+let user='A',state=empty(),q,a,clip=0,marking=false,drawing=false,drag=null,language='zh',timer,queued=null;
+const key=()=> 'rely.c80.v1.'+user;
+const current=()=>a.clips[clip];
+const text=()=>q[language]||q.en;
+const stamp=()=>Math.round(v.currentTime*1000)/1000;
+function notify(msg){
+ $('toast').textContent=msg;$('toast').hidden=false;clearTimeout(timer);
+ timer=setTimeout(()=>$('toast').hidden=true,3200)
+}
+function fail(msg){$('error').textContent=msg}
+function count(){return questions.filter(r=>state.items[r.id]?.done).length}
+function save(){
+ const n=count();$('progress').textContent='已完成 '+n+' / '+questions.length;$('meter').value=n;
+ $('number').textContent='第 '+String(state.index+1).padStart(2,'0')+' 题'+(a.done?' · 已完成':'');
+ try{localStorage.setItem(key(),JSON.stringify(state));$('saved').textContent='已保存在本机'}
+ catch{$('saved').textContent='本机保存失败，请导出备份'}
+}
+function change(){
+ a.done=false;state.items[q.id]=a;fail('');save()
+}
+function loadUser(){
+ try{state=JSON.parse(localStorage.getItem(key()))||empty()}catch{state=empty()}
+ $('who').value=user;show(state.index);
+}
+function show(i){
+ if(i<0||i>=questions.length)return;
+ v.pause();state.index=i;q=questions[i];a=state.items[q.id]||fresh();clip=0;queued=null;
+ $('prev').disabled=i===0;$('next').disabled=i===questions.length-1;
+ $('phase').textContent=(i<22?'第一批 · '+(i+1)+' / 22':'补充题 · '+(i-21)+' / 14')+'　单选';
+ $('lang').hidden=!q.zh;
+ $('hint').hidden=true;$('scrub').max=q.duration;$('scrub').value=0;
+ stage.style.aspectRatio='16/9';v.src='videos/'+q.video+'.mp4';v.load();
+ $('film').replaceChildren(...Array.from({length:8},(_,k)=>thumbnail(32+64*k)));
+ renderQuestion();step(false);save();update();
+ window.scrollTo(0,0)
+}
+function renderQuestion(){
+ $('lang').textContent=language==='zh'?'English':'中文';
+ $('qtext').textContent=text()[0];
+ $('answers').replaceChildren();
+ const options=[...text().slice(1),'仅凭画面无法判断'];
+ options.forEach((option,i)=>{
+  const value=i===options.length-1?'?':letters[i],button=make('button'),label=make('b');
+  label.textContent=value;button.className='choice';button.classList.toggle('chosen',a.answer===value);
+  button.setAttribute('aria-pressed',a.answer===value);
+  button.append(label,document.createTextNode(option));button.onclick=()=>{
+   if(a.answer!==value){a.answer=value;change();renderQuestion()}
+  };
+  $('answers').append(button)
+ })
+}
+function step(on){
+ if(on&&!a.answer){fail('请先选择一个答案，或选择无法判断。');return}
+ marking=on;drawMode(false);fail('');
+ $('question').hidden=on;$('evidence').hidden=!on;
+ $('answerTab').classList.toggle('chosen',!on);$('evidenceTab').classList.toggle('chosen',on);
+ $('continue').textContent=on?(state.index===35?'完成并检查进度':'完成并下一题　→'):'标注证据　→';
+ if(on)renderEvidence();update();
+ if(on&&window.innerWidth<=820)$('card').scrollIntoView({block:'start'})
+}
+$('lang').onclick=()=>{language=language==='zh'?'en':'zh';renderQuestion();if(marking)renderEvidence()};
+$('answerTab').onclick=()=>step(false);$('evidenceTab').onclick=()=>step(true);
+$('reviewQ').onclick=()=>{
+ $('origBody').textContent=text().map((s,i)=>i?letters[i-1]+'. '+s:s).join('\n\n');$('original').showModal()
+};
+$('prev').onclick=()=>show(state.index-1);$('next').onclick=()=>show(state.index+1);
+$('later').onclick=()=>state.index<35?show(state.index+1):directory();
+$('who').onchange=()=>{user=$('who').value;loadUser()};
+$('guide').onclick=()=>$('help').showModal();
+document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
+function directory(){
+ $('grid').replaceChildren();
+ for(const [lo,hi,label] of [[0,22,'第一批'],[22,36,'补充题']]){
+  const g=make('div'),head=make('h3');head.textContent=label;head.style.marginTop='14px';g.className='numbers';
+  for(let i=lo;i<hi;i++){
+   const entry=state.items[questions[i].id],b=make('button');
+   b.textContent=i+1;b.className=(entry?(entry.done?'done':'draft'):'')+(state.index===i?' current':'');
+   b.onclick=()=>{$('directory').close();show(i)};g.append(b)
+  }
+  $('grid').append(head,g)
+ }
+ $('resume').textContent=count()===36?'全部完成，导出 JSON':'前往首道未完成题';$('directory').showModal()
+}
+$('menu').onclick=directory;
+$('resume').onclick=()=>{
+ $('directory').close();const i=questions.findIndex(r=>!state.items[r.id]?.done);if(i<0)download();else show(i)
+};
+function nearest(){
+ const ts=times[q.video];let i=0;
+ while(i<511 && ts[i]+ts[i+1]<2*v.currentTime)i++;
+ return i
+}
+function update(){
+ const t=v.currentTime||0, i=nearest();
+ $('clock').textContent=fmt(t)+' / '+fmt(q.duration);
+ $('scrub').value=t;$('frameNum').textContent='最近采样帧 '+(i+1)+' / 512';
+ const part=current();
+ const visible=marking&&a.answer!=='?'&&part.box&&Math.abs(part.at-t)<.055;
+ if(!drag){$('box').hidden=!visible;if(visible)paint(part.box)}
+ if($('live')&&marking)$('live').textContent=t.toFixed(2)+' 秒';
+}
+function seek(t){
+ v.pause();const target=Math.max(0,Math.min(t,q.duration));
+ if(v.readyState<1){queued=target;return}
+ v.currentTime=Math.min(target,v.duration-.001);update()
+}
+function toggle(){
+ if(drawing)drawMode(false);
+ if(v.paused)v.play().catch(()=>notify('无法播放，请检查本地视频。'));else v.pause()
+}
+v.onloadedmetadata=()=>{
+ const ratio=v.videoWidth/v.videoHeight;
+ stage.style.aspectRatio=String(ratio);$('player').style.setProperty('--ratio',ratio);
+ v.playbackRate=Number($('speed').value);$('scrub').max=v.duration;
+ if(queued!==null){seek(queued);queued=null}update()
+};
+v.onerror=()=>{ $('hint').textContent='视频无法打开，请检查 videos/'+q.video+'.mp4';$('hint').hidden=false };
+v.onplay=()=>{$('play').textContent='Ⅱ';drawMode(false)};
+v.onpause=()=>{$('play').textContent='▶';update()};
+v.ontimeupdate=v.onseeked=update;
+v.onclick=$('play').onclick=toggle;
+$('scrub').oninput=e=>seek(+e.target.value);
+$('back').onclick=()=>seek(v.currentTime-5);$('forward').onclick=()=>seek(v.currentTime+5);
+for(const opt of $('speed').options){opt.value=opt.textContent;opt.textContent+='×'}
+$('speed').onchange=()=>v.playbackRate=+$('speed').value;
+$('expand').onclick=()=>document.fullscreenElement?document.exitFullscreen():$('player').requestFullscreen().catch(()=>notify('此浏览器不支持全屏'));
+function jump(delta){
+ const ts=times[q.video];let i=nearest();
+ if(delta>0&&ts[i]<=v.currentTime+.001)i++;else if(delta<0&&ts[i]>=v.currentTime-.001)i--;
+ seek(ts[Math.min(511,Math.max(0,i))])
+}
+$('minus').onclick=()=>jump(-1);$('plus').onclick=()=>jump(1);
+function thumbnail(i){
+ const b=make('button'),s=make('span'),t=times[q.video][i];b.className='thumb';
+ b.style.backgroundImage='url("preview/'+q.video+'-'+Math.floor(i/64)+'.jpg")';
+ b.style.backgroundPosition=(i%8)*100/7+'% '+(Math.floor(i/8)%8)*100/7+'%';
+ b.title='第 '+(i+1)+' 帧 · '+t.toFixed(2)+' 秒';s.textContent=fmt(t);b.append(s);
+ b.onclick=()=>{if($('gallery').open)$('gallery').close();seek(t)};
+ return b
+}
+function gallery(p){
+ $('page').value=p;$('pagePrev').disabled=p===0;$('pageNext').disabled=p===7;
+ $('rangeLabel').textContent=fmt(times[q.video][p*64])+' – '+fmt(times[q.video][p*64+63]);
+ $('frameGrid').replaceChildren(...Array.from({length:64},(_,k)=>{
+  const i=p*64+k,b=thumbnail(i);b.classList.toggle('current',i===nearest());return b
+ }));
+ $('gallery').scrollTop=0;
+}
+for(let i=0;i<8;i++)$('page').add(new Option((i+1)+' / 8',i));
+$('all').onclick=()=>{v.pause();gallery(Math.floor(nearest()/64));$('gallery').showModal()};
+$('pagePrev').onclick=()=>gallery(+$('page').value-1);$('pageNext').onclick=()=>gallery(+$('page').value+1);
+$('page').onchange=()=>gallery(+$('page').value);
+document.addEventListener('keydown',e=>{
+ if(document.querySelector('dialog[open]')||e.target.matches('input,textarea,select')||e.metaKey||e.ctrlKey||e.altKey)return;
+ if(e.code==='Space'&&e.target.matches('button'))return;
+ const actions={Space:toggle,ArrowLeft:()=>seek(v.currentTime-5),ArrowRight:()=>seek(v.currentTime+5),BracketLeft:()=>jump(-1),BracketRight:()=>jump(1),Escape:()=>drawMode(false)};
+ if(actions[e.code]){e.preventDefault();actions[e.code]()}
+});
+function drawMode(on){
+ drawing=on;drag=null;stage.classList.toggle('draw',on);
+ if(on){
+  v.pause();$('hint').textContent='在画面上拖动框选证据 · Esc 取消';$('hint').hidden=false;
+  stage.scrollIntoView({block:'nearest'})
+ }else if(!v.error)$('hint').hidden=true;
+ if($('draw'))$('draw').textContent=on?'取消框选':'在画面上框选';
+ update()
+}
+function paint([x,y,r,b]){
+ Object.assign($('box').style,{left:x*100+'%',top:y*100+'%',width:(r-x)*100+'%',height:(b-y)*100+'%'});
+ $('box').hidden=false
+}
+function point(e){
+ const rect=stage.getBoundingClientRect(),clamp=x=>Math.min(1,Math.max(0,x));
+ return [clamp((e.clientX-rect.left)/rect.width),clamp((e.clientY-rect.top)/rect.height)]
+}
+function region(e){
+ const [x,y]=point(e),[u,w]=drag;
+ return [Math.min(u,x),Math.min(w,y),Math.max(u,x),Math.max(w,y)].map(f=>+f.toFixed(5))
+}
+function setBox(b){
+ const c=current();c.box=b;c.at=stamp();
+ if(c.start===null)c.start=c.at;if(c.end===null)c.end=c.at;
+ change();drawMode(false);renderEvidence()
+}
+stage.onpointerdown=e=>{
+ if(!drawing||e.button!==0)return;
+ e.preventDefault();stage.setPointerCapture(e.pointerId);drag=point(e)
+};
+stage.onpointermove=e=>{if(drag)paint(region(e))};
+stage.onpointercancel=()=>drawMode(false);
+stage.onpointerup=e=>{
+ if(!drag)return;
+ const b=region(e);drag=null;
+ if(b[2]-b[0]<.003||b[3]-b[1]<.003){update();notify('请拖出一个可见的矩形');return}
+ setBox(b)
+};
+function selectGroup(parent,label,target,key,options=['是','否','不明']){
+ const head=make('div'),buttons=make('div');
+ head.className='field';head.textContent=label;buttons.className='segment';
+ for(const value of options){
+  const b=make('button');b.textContent=value;b.classList.toggle('chosen',target[key]===value);
+  b.setAttribute('aria-pressed',target[key]===value);
+  b.onclick=()=>{
+   target[key]=value;change();
+   for(const btn of buttons.children){btn.classList.toggle('chosen',btn===b);btn.setAttribute('aria-pressed',btn===b)}
+  };
+  buttons.append(b)
+ }
+ parent.append(head,buttons)
+}
+function memo(parent,label,target,key,placeholder){
+ const field=make('label'),note=make('textarea');field.className='field';field.textContent=label;
+ note.rows=2;note.placeholder=placeholder;note.value=target[key];
+ note.oninput=()=>{target[key]=note.value;change()};field.append(note);parent.append(field)
+}
+function renderEvidence(){
+ const root=$('evi');root.replaceChildren();
+ $('picked').textContent=a.answer==='?'?'仅凭画面无法判断':'已选 '+a.answer+' · '+text()[letters.indexOf(a.answer)+1];
+ drawMode(false);
+ if(a.answer==='?'){
+  selectGroup(root,'主要原因',a,'reason',['需要声音或字幕','画面不足','题意不清','其他']);
+  memo(root,'判断依据',a,'note','请说明缺少什么信息，或为什么无法确认。');
+  return
+ }
+ const c=current(),two=a.clips.length===2;
+ root.innerHTML='<div class="row wrap"><button id="one">片段 1</button><button id="two">'+(two?'片段 2':'＋ 添加第 2 段')+'</button><span class="grow"></span><span class="mono sub" id="live"></span></div>'+
+ '<div id="zone"><div class="row end"><strong>片段 '+(clip+1)+' · 最短证据区间</strong><button class="slim" id="locate">回看</button></div><div class="times" id="times"></div>'+
+ '<div class="row wrap"><button id="draw"></button><button id="whole">全画面</button><button id="viewBox" hidden></button></div><small id="boxStatus"></small></div>';
+ $('one').classList.toggle('chosen',clip===0);$('two').classList.toggle('chosen',clip===1);
+ $('one').onclick=()=>{clip=0;renderEvidence()};
+ $('two').onclick=()=>{if(!two){a.clips.push(blank());change()}clip=1;renderEvidence()};
+ for(const k of ['start','end']){
+  const cell=make('div'),label=make('label'),input=make('input'),btn=make('button'),row=make('div');
+  label.htmlFor=k;label.textContent=(k==='start'?'开始':'结束')+'（秒）';
+  row.className='timeField';input.type='number';input.id=k;input.step='.001';input.min=0;input.max=q.duration+.1;
+  input.placeholder='未设置';input.value=c[k]??'';
+  input.oninput=()=>{c[k]=input.value===''?null:Number(input.value);change()};
+  btn.textContent='取当前';btn.onclick=()=>{input.value=c[k]=stamp();change()};
+  row.append(input,btn);cell.append(label,row);$('times').append(cell)
+ }
+ $('locate').onclick=()=>{if(c.start===null)return fail('请先标记开始时间。');seek(c.start);stage.scrollIntoView({block:'nearest'})};
+ $('draw').onclick=()=>{if(v.readyState<2)return fail('请等待视频画面加载。');drawMode(!drawing)};
+ $('whole').onclick=()=>{if(v.readyState<2)return fail('请等待视频画面加载。');v.pause();setBox([0,0,1,1])};
+ $('viewBox').hidden=!c.box;$('viewBox').textContent='定位 '+(c.at??0).toFixed(2)+' 秒';
+ $('viewBox').onclick=()=>{seek(c.at);stage.scrollIntoView({block:'nearest'})};
+ $('boxStatus').textContent=c.box?(c.box.join()==='0,0,1,1'?'已选全画面':'已记录区域')+' · 可重新框选':'在关键时刻暂停并框选。瞬间证据可直接框选。';
+ memo($('zone'),'可见事实',c,'fact','只描述这一段实际看到的内容。');
+ selectGroup($('zone'),'只看这一段就能确定答案吗？',c,'alone');
+ if(two){
+  if(clip===1){
+   const remove=make('button');remove.textContent='移除第 2 段';remove.style.marginTop='10px';
+   remove.onclick=()=>{if(confirm('移除第 2 段的标注？')){a.clips.pop();a.together='';clip=0;change();renderEvidence()}};
+   $('zone').append(remove)
+  }
+  selectGroup(root,'合看两段足够作答吗？',a,'together')
+ }
+ selectGroup(root,'有没有一帧能直接给出答案？',a,'shortcut');
+ memo(root,two?'两段如何关联，或哪里有冲突？':'备注（选填）',a,'note',two?'说明两段分别提供了什么线索。':'可记录其他线索或歧义。');
+ drawMode(false);
+}
+const yesNo=x=>['是','否','不明'].includes(x);
+function validate(r,item){
+ if(!r.answer)return '请先作答。';
+ if(r.answer==='?')return r.reason&&r.note.trim()?'':'请选择原因并写明判断依据。';
+ for(const [i,c] of r.clips.entries()){
+  const prefix='片段 '+(i+1)+' · ';
+  if(!Number.isFinite(c.start)||!Number.isFinite(c.end)||c.start<0||c.end<c.start||c.end>item.duration+.1)return prefix+'请检查开始和结束时间。';
+  if(!c.box||!Number.isFinite(c.at))return prefix+'请框选证据或选择全画面。';
+  if(c.at<c.start-.001||c.at>c.end+.001)return prefix+'框选时刻需在区间内，请调整时间或重新框选。';
+  if(!c.fact.trim()||!yesNo(c.alone))return prefix+'请填写可见事实和单段充分性。'
+ }
+ if(r.clips.length===2&&(!yesNo(r.together)||!r.note.trim()))return '请填写合看判断与两段关系。';
+ if(r.clips.length===1&&r.clips[0].alone==='否')return '请补充第 2 段，或回到作答选择仅凭画面无法判断。';
+ return yesNo(r.shortcut)?'':'请判断是否有一帧能直接作答。'
+}
+$('continue').onclick=()=>{
+ if(!marking){step(true);return}
+ const error=validate(a,q);if(error)return fail(error);
+ if(a.answer==='?'){a.clips=[blank()];a.together='';a.shortcut=''}else a.reason='';
+ a.done=true;state.items[q.id]=a;save();
+ if(state.index===35||count()===36||state.index===21&&questions.slice(0,22).some(r=>!state.items[r.id]?.done)){directory();return}
+ const boundary=state.index===21;
+ show(state.index+1);
+ if(boundary)notify('进入补充题。可从题目目录返回第一批。')
+};
+function download(){
+ const result={version:'c80-v1',reviewer:user,exportedAt:new Date().toISOString(),index:state.index,
+  completed:count(),responses:questions.map((r,i)=>({number:i+1,id:r.id,video:r.video,entry:state.items[r.id]||null}))};
+ const url=URL.createObjectURL(new Blob([JSON.stringify(result,null,2)],{type:'application/json'}));
+ const link=make('a');link.href=url;link.download='C80-'+user+'-'+count()+'of36-'+Date.now()+'.json';
+ link.click();setTimeout(()=>URL.revokeObjectURL(url),5000)
+}
+$('export').onclick=download;$('restore').onclick=()=>$('file').click();
+function validEntry(r,item){
+ const validBox=b=>b===null||(Array.isArray(b)&&b.length===4&&b.every(n=>Number.isFinite(n)&&n>=0&&n<=1)&&b[0]<b[2]&&b[1]<b[3]);
+ return typeof r.done==='boolean'&&['answer','together','shortcut','note','reason'].every(k=>typeof r[k]==='string')
+  &&['','?',...letters.slice(0,item.en.length-1)].includes(r.answer)&&Array.isArray(r.clips)&&[1,2].includes(r.clips.length)
+  &&r.clips.every(c=>['start','end','at'].every(k=>c[k]===null||Number.isFinite(c[k]))&&validBox(c.box)&&typeof c.fact==='string'&&typeof c.alone==='string')
+  &&(!r.done||!validate(r,item))
+}
+$('file').onchange=async e=>{
+ const file=e.target.files[0];e.target.value='';if(!file)return;
+ try{
+  const d=JSON.parse(await file.text());
+  if(d.version!=='c80-v1'||!Array.isArray(d.responses)||d.responses.length!==36||!Number.isInteger(d.index)||!questions[d.index])throw Error();
+  if(d.reviewer!==user)return notify('审核员不匹配，请先切换到对应审核员。');
+  const restored=empty();restored.index=d.index;
+  d.responses.forEach(({id,video,entry},i)=>{
+   const item=questions[i];
+   if(id!==item.id||video!==item.video||(entry!==null&&!validEntry(entry,item)))throw Error();
+   if(entry)restored.items[id]=entry
+  });
+  if(confirm('导入此备份将替换审核员 '+user+' 的本机进度。确认已备份当前记录？')){
+   state=restored;show(state.index);notify('已恢复 '+count()+' 道完成记录')
+  }
+ }catch{notify('导入失败，请选择这个版本的 C80 审核 JSON。')}
+};
+loadUser();
+</script>
+</body>
+</html>
