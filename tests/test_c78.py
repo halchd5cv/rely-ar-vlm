@@ -1,5 +1,7 @@
+import hashlib
 import importlib.util
 import json
+import tarfile
 import tempfile
 import unittest
 from pathlib import Path
@@ -13,6 +15,10 @@ HAS_TORCH = importlib.util.find_spec("torch") is not None
 C77_ARCHIVE = (
     Path(__file__).resolve().parents[1]
     / "research/results/baselines_2026/c77_joint_reduction_gate_474328399399.tar.gz"
+)
+C78_ARCHIVE = (
+    Path(__file__).resolve().parents[1]
+    / "research/results/baselines_2026/c78_uniform_slim_pareto_c47daf4d8239.tar.gz"
 )
 
 
@@ -379,6 +385,25 @@ class TestC78Design(unittest.TestCase):
             al["c77_ref"] = "/root/autodl-tmp/outputs/c77_joint_reduction_gate_474328399399.tar.gz"
             (out / "c77_alignment.json").write_text(json.dumps(al), encoding="utf-8")
             c78.audit(out, c77_ref=C77_ARCHIVE, strict_c77_logits=True)
+
+    @unittest.skipUnless(C78_ARCHIVE.is_file() and C77_ARCHIVE.is_file(), "C78 or C77 archive not present")
+    def test_real_c78_archive_strict_audit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with tarfile.open(C78_ARCHIVE, "r:gz") as tf:
+                tf.extractall(tmp)
+            root = Path(tmp) / "c78_uniform_slim_pareto_c47daf4d8239"
+            lines = [ln.strip() for ln in (root / "SHA256SUMS").read_text(encoding="utf-8").splitlines() if ln.strip()]
+            self.assertEqual(len(lines), 188)
+            for ln in lines:
+                digest, rel = ln.split()
+                self.assertEqual(hashlib.sha256((root / rel).read_bytes()).hexdigest(), digest, rel)
+
+            summary = c78.audit(root, c77_ref=C77_ARCHIVE, strict_c77_logits=True)
+            self.assertEqual(summary["decision_diagnostics"]["route"], "stop_l0_slim12")
+            align = c78.compare_with_c77(root, C77_ARCHIVE, strict_logits=True)
+            for arm in d.C77_OVERLAP_ARMS:
+                self.assertEqual(align["arms"][arm]["max_abs_logit_diff"], 0.0)
+                self.assertEqual(align["arms"][arm]["prediction_flips"], 0)
 
 
 @unittest.skipUnless(HAS_TORCH, "PyTorch not installed")
