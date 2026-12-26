@@ -1,5 +1,7 @@
+import hashlib
 import importlib.util
 import json
+import tarfile
 import tempfile
 import unittest
 from pathlib import Path
@@ -12,6 +14,10 @@ HAS_TORCH = importlib.util.find_spec("torch") is not None
 C76_ARCHIVE = (
     Path(__file__).resolve().parents[1]
     / "research/results/baselines_2026/c76_cross_dataset_sensitivity_a9be113ffb11.tar.gz"
+)
+C77_ARCHIVE = (
+    Path(__file__).resolve().parents[1]
+    / "research/results/baselines_2026/c77_joint_reduction_gate_474328399399.tar.gz"
 )
 
 
@@ -410,6 +416,25 @@ class TestC77Design(unittest.TestCase):
             (out / f"case_{cases[0]['video']}.json").write_text(json.dumps(bad_case), encoding="utf-8")
             with self.assertRaises(ValueError):
                 c77.compare_with_c76(out, C76_ARCHIVE, strict_logits=True)
+
+    @unittest.skipUnless(C77_ARCHIVE.is_file() and C76_ARCHIVE.is_file(), "C77 or C76 archive not present")
+    def test_real_c77_archive_strict_audit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with tarfile.open(C77_ARCHIVE, "r:gz") as tf:
+                tf.extractall(tmp)
+            root = Path(tmp) / "c77_joint_reduction_gate_474328399399"
+            lines = [ln.strip() for ln in (root / "SHA256SUMS").read_text(encoding="utf-8").splitlines() if ln.strip()]
+            self.assertEqual(len(lines), 187)
+            for ln in lines:
+                digest, rel = ln.split()
+                self.assertEqual(hashlib.sha256((root / rel).read_bytes()).hexdigest(), digest, rel)
+
+            summary = c77.audit(root, c76_ref=C76_ARCHIVE, strict_c76_logits=True)
+            self.assertEqual(summary["decision_diagnostics"]["route"], "pareto_savings_saturation_win")
+            align = c77.compare_with_c76(root, C76_ARCHIVE, strict_logits=True)
+            for arm in d.C76_OVERLAP_ARMS:
+                self.assertEqual(align["arms"][arm]["max_abs_logit_diff"], 0.0)
+                self.assertEqual(align["arms"][arm]["prediction_flips"], 0)
 
 
 @unittest.skipUnless(HAS_TORCH, "PyTorch not installed")

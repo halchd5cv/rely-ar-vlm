@@ -1061,8 +1061,8 @@ def audit(out: Path, *, c76_ref: Path | None = None, strict_c76_logits: bool = F
         align_path = out / "c76_alignment.json"
         if align_path.is_file():
             saved_align = json.loads(align_path.read_bytes())
-            saved_cmp = {k: v for k, v in saved_align.items() if k != "strict_logits"}
-            recomp_cmp = {k: v for k, v in alignment.items() if k != "strict_logits"}
+            saved_cmp = {k: v for k, v in saved_align.items() if k not in ("strict_logits", "c76_ref")}
+            recomp_cmp = {k: v for k, v in alignment.items() if k not in ("strict_logits", "c76_ref")}
             if saved_cmp != recomp_cmp:
                 raise ValueError("Audit c76_alignment.json mismatch")
         else:
