@@ -32,7 +32,7 @@ class Target(NamedTuple):
     edge: bool | None
 
 
-def map_track(track, meta):
+def map_track(track, meta, *, keep_empty=False):
     """Map visible annotations to the padded grid. Never fill unobserved frames."""
     h, w = meta["resolution"]
     scale = min(280 / w, 168 / h)
@@ -51,12 +51,12 @@ def map_track(track, meta):
     slots = np.rint(frames * 255 / (meta["num_frames"] - 1)).astype(int)
     cells = {}
     for t, m in zip(slots, hit @ BITS):
-        if m:
+        if m or keep_empty:
             cells[int(t)] = cells.get(int(t), 0) | int(m)
     return Target(cells, hit.sum(0), edge)
 
 
-def load_split(root, split, exclude=()):
+def load_split(root, split, exclude=(), *, keep_empty=False):
     path = root / f"grounded_question_{split}_annotations.zip"
     if hashlib.sha256(path.read_bytes()).hexdigest() != DIGESTS[split]:
         raise ValueError(f"Unexpected {split} annotation archive")
@@ -71,7 +71,8 @@ def load_split(root, split, exclude=()):
             continue
         raw = {x["id"]: x for x in video["object_tracking"]}
         questions = [q["answers"] for q in video["grounded_question"]]
-        targets = {i: map_track(raw[i], meta) for i in sorted(set().union(*questions))}
+        targets = {i: map_track(raw[i], meta, keep_empty=keep_empty)
+                   for i in sorted(set().union(*questions))}
         videos[key] = [[targets[i] for i in ids] for ids in questions]
     return videos, len(data) - len(videos)
 
