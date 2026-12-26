@@ -10,7 +10,7 @@ if [[ -f C79_RELEASE ]]; then
   C79_COMMIT=$(cat C79_RELEASE)
 else
   git diff --quiet HEAD -- research/visual_memory scripts/run_c79_autodl.sh tests/test_c79.py \
-    tests/test_post78_evidence.py docs/research/post78-evidence/coverage.json
+    tests/test_post78_evidence.py docs/research/post78-evidence/{coverage,spread}.json
   C79_COMMIT=$(git rev-parse HEAD)
 fi
 export C79_COMMIT
@@ -34,7 +34,7 @@ if [[ ! -f "$out.tar.gz" ]]; then
   python -B -u -m research.visual_memory.c79 "$out" --manifest "$manifest" --smoke-videos "$smoke"
   python -B -m research.visual_memory.c79 "$out" --audit
   tar -czf "$out/source.tar.gz" research/visual_memory/*.py scripts/run_c79_autodl.sh \
-    tests/test_c79.py tests/test_post78_evidence.py docs/research/post78-evidence/coverage.json
+    tests/test_c79.py tests/test_post78_evidence.py docs/research/post78-evidence/{coverage,spread}.json
   (cd "$out" && sha256sum source.tar.gz *.json > SHA256SUMS && sha256sum -c --quiet SHA256SUMS)
   tar -czf "$out.tar.gz.tmp" -C "$root" "$name"
   python -B -m research.visual_memory.c79 "$out.tar.gz.tmp" --audit

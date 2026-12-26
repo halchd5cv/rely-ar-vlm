@@ -23,6 +23,7 @@ COVERAGE = ROOT / "docs/research/post78-evidence/coverage.json"
 MANIFEST_SHA = "6b44430ee1f4a1f817d8f692857ea1ef5b25b04c4f31b7c886d11183f79f8502"
 SEEDS = (79, 179, 279, 379, 479)
 CONTROLS = ("flat", "power_2.5", "matched")
+DISTANCE_CONTROLS = ("spread", "power_spread")
 MIB = 1024**2
 
 
@@ -53,6 +54,21 @@ def frozen_distributions():
                     "guarded": (1-floor)*d["pair"] + floor*d["power_0"]}
         w[w > 0] *= np.sqrt(target[w > 0] / actual[w > 0])
     raise ValueError("Failed to match inclusion probabilities")
+
+
+def qa_distributions():
+    """Add distance controls without changing the locked geometry comparisons."""
+    dist = frozen_distributions()
+    table = json.loads(COVERAGE.with_name("spread.json").read_bytes())
+    entries = [table["spread_units"], table["power_spread"]]
+    if hashlib.sha256(json.dumps(entries).encode()).hexdigest() != "66ead43c284d52a7b9f09d3f0066dab8fd50e2a196cc32a249699490cd4dfcb6":
+        raise ValueError("Distance controls changed")
+    for name, rows, scale in zip(DISTANCE_CONTROLS, entries, (90300, 1)):
+        p = np.zeros(len(ev.PAIRS))
+        for j, weight in rows:
+            p[j] = weight / scale
+        dist[name] = p
+    return dist
 
 
 def masks(vid, distributions):
@@ -115,7 +131,7 @@ def question_scores(runs, ref):
 
 
 def summarize(cases, refs):
-    dist = frozen_distributions()
+    dist = qa_distributions()
     names = ["flat", "shuffle", *dist]
     if sorted(c["video"] for c in cases) != sorted(refs):
         raise ValueError("Wrong video set")
@@ -141,28 +157,42 @@ def summarize(cases, refs):
             runs = [banks[k]["logits"] for k in keys]
             by_seed = np.stack([question_scores([run], ref) for run in runs])
             mean_q = by_seed.mean(0)
+            # Decompose before averaging seeds, so opposite flips cannot cancel.
             rec[name] = dict(score=float(mean_q.mean()), seed=by_seed.mean(1),
-                             lost=float(np.maximum(f-mean_q, 0).mean()),
-                             gained=float(np.maximum(mean_q-f, 0).mean()),
+                             lost=float(np.maximum(f-by_seed, 0).mean()),
+                             gained=float(np.maximum(by_seed-f, 0).mean()),
+                             lost_strict=((f == 1) & (by_seed == 0)).sum(1),
+                             gained_strict=((f == 0) & (by_seed == 1)).sum(1),
                              cost=float(np.mean([banks[k]["cost_ms"] for k in keys])))
         records.append(rec)
     perf = {}
     for name in names:
         vals = [r[name] for r in records]
+        seeds = 100*np.mean([v["seed"] for v in vals], axis=0)
         perf[name] = dict(video_equal_pct=100*float(np.mean([v["score"] for v in vals])),
-                          seed_pct=(100*np.mean([v["seed"] for v in vals], axis=0)).tolist(),
+                          seed_pct=seeds.tolist(), seed_sd_pp=float(seeds.std()),
+                          full_one_to_zero_by_seed=np.sum([v["lost_strict"] for v in vals], axis=0).tolist(),
+                          full_zero_to_one_by_seed=np.sum([v["gained_strict"] for v in vals], axis=0).tolist(),
                           lost_pp=100*float(np.mean([v["lost"] for v in vals])),
                           gained_pp=100*float(np.mean([v["gained"] for v in vals])),
                           mean_write_and_all_reads_ms=float(np.mean([v["cost"] for v in vals])))
-    delta = np.array([[r["pair"]["score"]-r[k]["score"] for k in CONTROLS] for r in records])
-    tests = dict(zip(CONTROLS, ev.compare(delta)))
-    for name, p in c76_design.holm_adjust({k: v["p"] for k, v in tests.items()}).items():
-        tests[name]["holm"] = p
+    def contrasts(controls):
+        delta = np.array([[r["pair"]["score"]-r[k]["score"] for k in controls] for r in records])
+        tests = dict(zip(controls, ev.compare(delta)))
+        for name, p in c76_design.holm_adjust({k: v["p"] for k, v in tests.items()}).items():
+            tests[name]["holm"] = p
+        return tests
+
+    tests, distance = contrasts(CONTROLS), contrasts(DISTANCE_CONTROLS)
+    def passed(group):
+        return all(c["holm"] < .05 and c["ci95_pp"][0] > 0 for c in group.values())
+
+    gain = len(refs) == 180 and passed(tests)
     return dict(videos=len(refs), questions=sum(r["shift"] == 0 for rows in refs.values() for r in rows),
-                arms=perf, primary=tests,
+                arms=perf, primary=tests, distance_controls=distance,
                 mean_encode_s=float(np.mean([c["encode_s"] for c in cases])),
-                supports_gain=len(refs) == 180 and
-                all(c["holm"] < .05 and c["ci95_pp"][0] > 0 for c in tests.values()))
+                supports_gain=gain, beats_distance_controls=gain and passed(distance))
+
 
 def evaluate_video(vid, items, runtime, ref, dist):
     model, proc, sub, _ = runtime
@@ -215,7 +245,7 @@ def run(out, manifest, smoke, refs, digests):
     if smoke == len(refs):
         raise ValueError("Use smoke=0 for the full cohort")
     targets = sorted(groups)[:smoke or None]
-    dist = frozen_distributions()
+    dist = qa_distributions()
     for vid in targets:
         paths = groups[vid][0]["frame_paths"]
         if any(q["frame_paths"] != paths for q in groups[vid]) or c31_data.frame_digest(paths) != digests[vid]:
