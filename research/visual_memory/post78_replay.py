@@ -20,6 +20,7 @@ def replay(review_path=None):
     u = "uniform_512_kv"
     pairs = defaultdict(list)
     labels = []
+    comparisons = ("stc_512_kv", "kv_uni28_grid_512")
     geometry = {}
     masks = {}
     for b in (512, 256, 220):
@@ -48,12 +49,13 @@ def replay(review_path=None):
                 gt = entries[u][1]
                 assert all(entries[k][1] == gt for k in arms)
                 return float(logits[gt] == logits.max()) / int((logits == logits.max()).sum())
-            video[qid].append([credit("full_kv"), credit(u), credit("uniform_256_kv", "uniform_220_kv")])
+            video[qid].append([credit("full_kv"), credit(u), credit("uniform_256_kv", "uniform_220_kv"),
+                               *(credit(k) for k in comparisons)])
         for qid, rows in video.items():
             pairs[ref["video"]].append(np.mean(rows, axis=0))
             labels.append((ref["video"], qid))
     scores = np.vstack(list(pairs.values()))
-    f, a, _ = scores.T
+    f, a = scores[:, :2].T
     macro = np.mean([np.mean(x, 0) for x in pairs.values()], 0)
     losses = np.mean([np.maximum(np.array(x)[:, 0] - np.array(x)[:, 1], 0).mean() for x in pairs.values()])
     diffs = np.array([np.mean(x, 0)[2] - np.mean(x, 0)[1] for x in pairs.values()])
@@ -66,8 +68,18 @@ def replay(review_path=None):
             writer.writerow(["video_id", "question_id"])
             for i in rng.permutation(np.flatnonzero(np.abs(f - a) == 1)):
                 writer.writerow(labels[i])
+    lost, gained = (f == 1) & (a == 0), (f == 0) & (a == 1)
+    recovery = {}
+    for j, name in enumerate(comparisons, 3):
+        x = scores[:, j]
+        recovery[name] = dict(video_equal_pct=float(100*macro[j]),
+                              recovered_full=int(sum(x[lost] == 1)),
+                              recovered_any=int(sum(x[lost] > 0)),
+                              retained_gain=int(sum(x[gained] == 1)),
+                              all_full_one_to_zero=int(sum((f == 1) & (x == 0))),
+                              all_full_zero_to_one=int(sum((f == 0) & (x == 1))))
     return dict(geometry=geometry, videos=len(pairs), questions=len(f),
-                full_uniform_dual_pct=(macro * 100).tolist(),
+                full_uniform_dual_pct=(macro[:3] * 100).tolist(), exploratory_recovery=recovery,
                 loss_gain_pp=[float(losses*100), float((losses - macro[0] + macro[1])*100)],
                 lower_same_higher=[int(z.sum()) for z in (a < f, a == f, a > f)],
                 full_uniform_zero_one=[[int(((f == i) & (a == j)).sum()) for j in (1, 0)] for i in (1, 0)],

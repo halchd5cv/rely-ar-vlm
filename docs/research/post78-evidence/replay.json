@@ -199,5 +199,23 @@
         "p": 0.5096449035509645
       }
     }
+  },
+  "exploratory_recovery": {
+    "stc_512_kv": {
+      "video_equal_pct": 47.23765432098765,
+      "recovered_full": 2,
+      "recovered_any": 4,
+      "retained_gain": 0,
+      "all_full_one_to_zero": 26,
+      "all_full_zero_to_one": 5
+    },
+    "kv_uni28_grid_512": {
+      "video_equal_pct": 50.580246913580254,
+      "recovered_full": 4,
+      "recovered_any": 10,
+      "retained_gain": 2,
+      "all_full_one_to_zero": 20,
+      "all_full_zero_to_one": 6
+    }
   }
 }
